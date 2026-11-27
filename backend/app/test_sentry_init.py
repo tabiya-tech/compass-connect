@@ -1,6 +1,10 @@
+import sys
+
 import pytest
 import logging
 from unittest.mock import patch
+
+from fastapi import HTTPException
 
 from app.app_config import ApplicationConfig
 from app.sentry_init import init_sentry, set_sentry_contexts, _determine_event_level
@@ -101,6 +105,28 @@ def test_before_send_hook(mock_sentry):
     assert event_tags.get("session_id") == session_id_ctx_var.get()
     assert event_tags.get("user_id") == user_id_ctx_var.get()
     assert event_tags.get("client_id") == client_id_ctx_var.get()
+
+
+def test_before_send_hook_drops_noise(mock_sentry):
+    """
+    Test that before_send drops events that match a noise filter
+    """
+    # GIVEN sentry is initialized
+    init_sentry("https://test-dsn@sentry.io/123")
+    before_send = mock_sentry['init'].call_args[1]['before_send']
+
+    # AND an event raised for a 4xx HTTPException
+    given_exception = HTTPException(status_code=404, detail="user not found")
+    try:
+        raise given_exception
+    except HTTPException:
+        given_hint = {"exc_info": sys.exc_info()}
+
+    # WHEN the before_send hook is called
+    actual_event = before_send({}, given_hint)
+
+    # THEN the event is not sent
+    assert actual_event is None
 
 
 def test_set_sentry_contexts(mock_sentry , setup_application_config: ApplicationConfig):

@@ -12,6 +12,8 @@ import { setupFetchSpy } from "./_test_utilities/fetchSpy";
 import brotliPromise from "brotli-wasm";
 import AuthenticationStateService from "src/auth/services/AuthenticationState.service";
 import UserPreferencesStateService from "src/userPreferences/UserPreferencesStateService";
+import { RestAPIError } from "src/error/restAPIError/RestAPIError";
+import ErrorConstants from "src/error/restAPIError/RestAPIError.constants";
 
 // Mock all the required dependencies
 jest.mock("@sentry/react", () => ({
@@ -389,6 +391,30 @@ describe("sentryInit", () => {
       // THEN expect user_id and session_id tags to be present (regression guard)
       expect(actualEvent.tags.user_id).toBe(givenUserId);
       expect(actualEvent.tags.session_id).toBe(givenSessionId);
+    });
+
+    test("should drop an event that matches a noise filter", () => {
+      // GIVEN beforeSend has been registered with Sentry.init
+      const beforeSend = getCapturedBeforeSend();
+      // AND an event caused by a network drop
+      const givenEvent = { tags: {} };
+      const givenHint = {
+        originalException: new RestAPIError(
+          "Service",
+          "fn",
+          "GET",
+          "/path",
+          0,
+          ErrorConstants.ErrorCodes.FAILED_TO_FETCH,
+          "Request failed"
+        ),
+      };
+
+      // WHEN beforeSend is invoked
+      const actualEvent = beforeSend(givenEvent, givenHint);
+
+      // THEN the event is not sent
+      expect(actualEvent).toBeNull();
     });
   });
 });
