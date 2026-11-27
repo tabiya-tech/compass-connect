@@ -15,7 +15,7 @@ window.tabiyaConfig = {
       replaysOnErrorSampleRate: 1.0, // 100% of sessions with errors will be replayed
       replayIntegration: false, //  Turn off replay integration to reduce bundle size
       enableLogs: false, // Turn on/off sending logs to sentry
-      levels: ["error", "warn"], //  Capture only error level logs
+      levels: ["error"], //  Console levels that create Sentry issues. Keep to "error": warnings are not defects
       logLevels: ["error", "warn", "info"], //  Capture error, warn and info levels logs
     })
   ),

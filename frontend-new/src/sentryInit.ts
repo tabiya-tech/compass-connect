@@ -15,6 +15,7 @@ import UserPreferencesStateService from "./userPreferences/UserPreferencesStateS
 import UserPreferencesService from "./userPreferences/UserPreferencesService/userPreferences.service";
 import { ConsoleLevel } from "@sentry/core/build/types/types-hoist/instrument";
 import brotliPromise from "brotli-wasm";
+import { findMatchingNoiseFilter } from "./sentryFilters";
 
 export interface SentryConfig {
   // See https://docs.sentry.io/platforms/javascript/configuration/options/
@@ -232,6 +233,11 @@ export function initSentry() {
 
     // Add the beforeSend callback to modify the event before sending it
     beforeSend(event, hint) {
+      // Drop known noise (see SENTRY_NOISE_FILTERS for each category and why it is suppressed).
+      if (findMatchingNoiseFilter(event, hint)) {
+        return null;
+      }
+
       // Tag every event (incl. feedback, which carries no originalException).
       event.tags = {
         ...event.tags,
