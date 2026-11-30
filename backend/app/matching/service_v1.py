@@ -20,7 +20,7 @@ class OptionalSkillMatch(BaseModel):
 
 
 class SkillComponents(BaseModel):
-    # Optional so /match_v4 can emit a partial, interpretable breakdown (ess/opt in [0,1];
+    # Optional so /match can emit a partial, interpretable breakdown (ess/opt in [0,1];
     # loc/grp null = "not computed"). The legacy Node2Vec /match path still fills all four.
     loc: Optional[float] = None
     ess: Optional[float] = None
@@ -154,6 +154,9 @@ class _Response(BaseModel):
     skill_gap_recommendations: List[SkillGapRecommendation] = Field(default_factory=list)
 
 
+_MATCH_PATH = "/match"
+
+
 class _ResponseList(RootModel[List[_Response]]):
     """The `/match` endpoint returns a list with one entry per user in the request.
 
@@ -233,7 +236,7 @@ class MatchingServiceV1(MatchingService):
             preference_vector=preference_vector,
         )
 
-        response = await self._client.process_request(_ResponseList, "/match_v4", request)
+        response = await self._client.process_request(_ResponseList, _MATCH_PATH, request)
         if not response.root:
             return CompassMatchingResult(user_id=youth_id, algorithm_version="v1")
 

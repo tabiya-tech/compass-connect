@@ -2,7 +2,7 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.analytics.types import PaginatedListMeta, PaginatedListResponse
 from app.jobs.repository import IJobRepository, MatchingJobListItem
@@ -51,6 +51,8 @@ class MatchedJobDocument(BaseModel):
     employer: Optional[str] = None
     category: Optional[str] = None
     posted_date: Optional[str] = None
+    matched_skills: list[str] = Field(default_factory=list)
+    """The user's skills the job matched on."""
 
 
 SkillsSource = Literal["s&i", "programme", "none"]
