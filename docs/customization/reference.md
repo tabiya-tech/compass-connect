@@ -35,6 +35,9 @@ Every setting, its environment variable and its page. With Docker, set the varia
 | `skillsReport` | `FRONTEND_SKILLS_REPORT_OUTPUT_CONFIG` | frontend | [Skills Report](skills-report.md) |
 | `analytics.enabled` | `FRONTEND_GTM_ENABLED` | frontend | [Analytics](analytics.md) |
 | `analytics.gtmContainerId` | `FRONTEND_GTM_CONTAINER_ID` | frontend | [Analytics](analytics.md) |
+| `speech.speechToText` | `BACKEND_SPEECH_TO_TEXT_CONFIG` | backend | [Voice Input](speech.md) |
+| `speech.textToSpeech` | `BACKEND_TEXT_TO_SPEECH_CONFIG` | backend | [Voice Input](speech.md#read-aloud) |
+| `speech` (switches, locales and limits) | `FRONTEND_SPEECH_CONFIG` | frontend | [Voice Input](speech.md#turn-it-on) |
 
 The other `analytics` settings (the GA4 and GTM account ids) are used by the [analytics setup script](analytics.md),
 not by the running application.

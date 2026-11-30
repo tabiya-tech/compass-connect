@@ -15,6 +15,7 @@ Docker.
 | **Sign-in and registration** | login-only access, no Google sign-in, the personal data form | [sign-in.md](sign-in.md) |
 | **Skills report** | report logos, PDF and/or DOCX, which details it shows | [skills-report.md](skills-report.md) |
 | **Analytics** | Google Analytics 4 through Google Tag Manager | [analytics.md](analytics.md) |
+| **Voice input** | let users speak their messages (speech to text); read aloud | [speech.md](speech.md) |
 
 Every setting and its variable are listed in the [Settings Reference](reference.md).
 
