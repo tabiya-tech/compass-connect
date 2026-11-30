@@ -141,11 +141,15 @@ export const SENTRY_NOISE_FILTERS: SentryNoiseFilter[] = [
   },
   {
     category: "browser-extension",
-    reason: "The error was thrown by code from a browser extension, not by our code.",
+    reason:
+      "The error was thrown by code from a browser extension, not by our code. Only stacks made entirely of " +
+      "extension frames are matched: a stack that also has an application frame, or a frame with a missing or " +
+      "unknown filename, may be a defect in our code and is still reported.",
     matches: (event) =>
-      (event.exception?.values ?? []).some((value) =>
-        (value.stacktrace?.frames ?? []).some((frame) => BROWSER_EXTENSION_URL_PATTERN.test(frame.filename ?? ""))
-      ),
+      (event.exception?.values ?? []).some((value) => {
+        const frames = value.stacktrace?.frames ?? [];
+        return frames.length > 0 && frames.every((frame) => BROWSER_EXTENSION_URL_PATTERN.test(frame.filename ?? ""));
+      }),
   },
   {
     category: "benign-browser-noise",
