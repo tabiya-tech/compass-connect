@@ -9,7 +9,7 @@ import logging
 import secrets
 import uuid
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Literal, Optional
 
 from firebase_admin import auth
 from pydantic import BaseModel, Field
@@ -21,6 +21,7 @@ from app.conversations.experience._types import ExperienceResponse
 from app.integration.firebase import IntegrationFirebase
 from app.integration.repository import ExternalUserRepository, DuplicateExternalUserError
 from app.integration.return_url_validation import validate_return_url
+from app.jobs.service import MatchedJobDocument, MatchedJobsResponse, SkillsSource
 from app.integration.types import CreateExternalUserRequest, CreateExternalUserResponse, HandoffAction, \
     HandoffLink, HandoffLinkResponse, ExternalUserConflict, ExternalUserResponse, ExternalUser, \
     HandoffExchangeResponse
@@ -47,6 +48,23 @@ class ExternalUserResultsResponse(BaseModel):
     external_id: str
     email: str
     conversations: list[ConversationResults] = Field(description="One per conversation of the user, newest first.")
+
+
+class ExternalUserJobMatchesResponse(BaseModel):
+    external_id: str
+    profile_status: Literal["ready", "no_profile"] = Field(
+        description="no_profile: the user has no skills to match on yet (no skills report), so there are no matches "
+                    "to give, which is not the same as no jobs matching. ready: the matches below were computed.")
+    skills_source: SkillsSource = Field(
+        description="Where the skills came from: s&i, the user's skills conversation; programme, the skills of the "
+                    "user's programme; none, there are no skills.")
+    matches: list[MatchedJobDocument] = Field(description="The best matching jobs, best first.")
+
+    @classmethod
+    def from_matched_jobs(cls, external_id: str, matched: MatchedJobsResponse) -> "ExternalUserJobMatchesResponse":
+        return cls(external_id=external_id,
+                   profile_status="no_profile" if matched.skills_source == "none" else "ready",
+                   skills_source=matched.skills_source, matches=matched.matches)
 
 
 class ExternalUserConflictError(Exception):
@@ -151,6 +169,17 @@ class IntegrationService:
 
         custom_token = await asyncio.to_thread(self._firebase.create_custom_token, user.uid)
         return HandoffExchangeResponse(custom_token=custom_token, action=external_user.link.action)
+
+    async def get_user_id(self, external_id: str) -> str:
+        """
+        The Compass user id of an external user, for the endpoints that read what Compass holds about the user.
+
+        :raises ExternalUserNotFoundError: for an unknown external id, or one without a Firebase account yet
+        """
+        external_user = await self._users.find_by_external_id(external_id)
+        if external_user is None or external_user.user_id is None:
+            raise ExternalUserNotFoundError()
+        return external_user.user_id
 
     async def get_results(self, external_id: str) -> ExternalUserResultsResponse:
         """

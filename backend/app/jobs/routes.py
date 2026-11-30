@@ -10,25 +10,17 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.matching.client import MatchingServiceError
 from app.matching.get_service import get_matching_service
-from app.matching.matching_types import (
-    CompassOpportunity,
-    PreferenceVector,
-    Skill,
-    SkillsVector,
-)
-from app.agent.recommender_advisor_agent.skills_extractor import SkillsExtractor
 from app.analytics.types import PaginatedListResponse
 from app.constants.errors import HTTPErrorResponse
 from app.job_preferences.get_job_preferences_service import get_job_preferences_service
 from app.job_preferences.service import IJobPreferencesService
 from app.jobs.get_job_service import get_job_service
+from app.jobs.user_matches import find_matches_for_user
 from app.jobs.service import (
     IJobService,
     JobDocument,
     JobStats,
-    MatchedJobDocument,
     MatchedJobsResponse,
-    SkillsSource,
 )
 from app.metrics.services.get_metrics_service import get_metrics_service
 from app.metrics.services.service import IMetricsService
@@ -75,97 +67,6 @@ async def _get_programme_skills_repository(
                     application_db.get_collection(Collections.PROGRAMME_SKILLS)
                 )
     return _programme_skills_repo_singleton
-
-
-# ─── Pure helpers for building the matching service request and parsing the response ──
-
-def _build_skills_vector(programme_skills_doc) -> SkillsVector:
-    """Build the matching-service skills vector from a programme_skills document."""
-    if not programme_skills_doc:
-        return SkillsVector(top_skills=[])
-    return SkillsVector(
-        top_skills=[
-            Skill(
-                preferred_label=skill.preferredLabel,
-                origin_uuid=skill.originUUID,
-                proficiency=0.8,
-            )
-            for skill in programme_skills_doc.skills
-        ]
-    )
-
-
-def _build_skills_vector_from_experiences(experiences) -> SkillsVector:
-    """Aggregate the user's S&I-extracted skills into a matching-service skills vector.
-
-    `origin_uuid` can be empty for ESCO entities lacking the upstream link; we keep the entry
-    in that case (the matching service treats it as an unknown-origin skill) rather than dropping it.
-    """
-    if not experiences:
-        return SkillsVector(top_skills=[])
-    extracted = SkillsExtractor().extract_skills_vector(experiences)
-    return SkillsVector(
-        top_skills=[
-            Skill(
-                preferred_label=s["preferred_label"],
-                origin_uuid=s.get("origin_uuid") or "",
-                proficiency=s.get("proficiency", 0.5),
-            )
-            for s in extracted.get("skills", [])
-            if s.get("preferred_label")
-        ]
-    )
-
-
-def _build_preference_vector(prefs) -> PreferenceVector:
-    """Build the matching-service preference vector from the user's JobPreferences.
-
-    Falls back to neutral (0.5) defaults when the user has no recorded preferences,
-    since the matching service requires the core preference dimensions.
-    """
-    if prefs is None:
-        return PreferenceVector(
-            earnings_per_month=0.5,
-            physical_demand=0.5,
-            social_interaction=0.5,
-            career_growth=0.5,
-        )
-    return PreferenceVector(
-        earnings_per_month=prefs.financial_importance,
-        task_content=prefs.task_preference_importance,
-        physical_demand=0.5,
-        work_flexibility=prefs.work_life_balance_importance,
-        social_interaction=0.5,
-        career_growth=prefs.career_advancement_importance,
-        social_meaning=prefs.social_impact_importance,
-    )
-
-
-def _enrich_matched_jobs(
-    opportunities: list[CompassOpportunity],
-) -> list[MatchedJobDocument]:
-    """Map CompassOpportunity entries from the matching service to MatchedJobDocument.
-
-    All surfaced fields come straight from the matching-service recommendation; Compass no
-    longer joins against a local jobs collection (it no longer owns one), so `category` and
-    `posted_date` are populated only when the matching service includes them.
-    """
-    results: list[MatchedJobDocument] = []
-    for opp in opportunities:
-        results.append(
-            MatchedJobDocument(
-                uuid=opp.uuid or None,
-                opportunity_title=opp.opportunity_title or None,
-                location=opp.location,
-                contract_type=opp.contract_type,
-                URL=opp.url,
-                final_score=opp.final_score,
-                justification=opp.justification,
-                rank=opp.rank or None,
-                employer=opp.employer,
-            )
-        )
-    return results
 
 
 def add_jobs_routes(app: FastAPI, authentication: Optional[Authentication] = None):
@@ -287,78 +188,15 @@ def add_jobs_routes(app: FastAPI, authentication: Optional[Authentication] = Non
             limit: Annotated[int, Query(ge=1, le=100, description="Max results")] = 20,
         ):
             try:
-                # Fetch session id and personal data in parallel
-                session_id, personal_data = await asyncio.gather(
-                    user_profile_repo.get_latest_session_id(user_info.user_id),
-                    user_profile_repo.get_personal_data(user_info.user_id),
+                matched = await find_matches_for_user(
+                    user_id=user_info.user_id,
+                    limit=limit,
+                    user_profile_repo=user_profile_repo,
+                    programme_skills_repo=programme_skills_repo,
+                    job_preferences_service=job_preferences_service,
+                    matching_service=get_matching_service(),
                 )
-                province = personal_data.get("province") if personal_data else None
-
-                # Prefer live S&I-extracted skills; fall back to programme catalog skills.
-                experiences = (
-                    await user_profile_repo.get_explored_experience_entities(session_id)
-                    if session_id is not None
-                    else None
-                )
-                skills_source: SkillsSource
-                if experiences:
-                    skills_vector = _build_skills_vector_from_experiences(experiences)
-                    skills_source = "s&i"
-                else:
-                    programme_name = personal_data.get("programme_name") if personal_data else None
-                    programme_skills_doc = (
-                        await programme_skills_repo.find_by_programme_name(programme_name)
-                        if programme_name
-                        else None
-                    )
-                    skills_vector = _build_skills_vector(programme_skills_doc)
-                    skills_source = "programme" if skills_vector.top_skills else "none"
-
-                # Short-circuit: no skills to match on → don't call the matching service
-                # (it returns generic fallback junk for empty input). The frontend renders an
-                # explanatory empty state from skills_source=none.
-                if not skills_vector.top_skills:
-                    logger.info(
-                        "matched-jobs request user=%s skills_source=none — returning empty without calling matching service",
-                        user_info.user_id,
-                    )
-                    return MatchedJobsResponse(matches=[], skills_source="none")
-
-                prefs = (
-                    await job_preferences_service.get_by_session(session_id)
-                    if session_id is not None
-                    else None
-                )
-                preference_vector = _build_preference_vector(prefs)
-
-                logger.info(
-                    "matched-jobs request user=%s skills_source=%s skills_count=%d has_prefs=%s",
-                    user_info.user_id,
-                    skills_source,
-                    len(skills_vector.top_skills),
-                    prefs is not None,
-                )
-
-                matching_service = get_matching_service()
-                matching_result = await matching_service.generate_recommendations(
-                    youth_id=user_info.user_id,
-                    city=None,
-                    province=str(province) if province else None,
-                    skills_vector=skills_vector,
-                    preference_vector=preference_vector,
-                )
-                opportunities = matching_result.opportunities[:limit]
-
-                # Map the matching-service opportunities to the response shape. Fields come
-                # straight from the recommendation; Compass no longer joins a local jobs DB.
-                results = _enrich_matched_jobs(opportunities)
-
-                logger.info(
-                    "matched-jobs response user=%s skills_source=%s matches_count=%d",
-                    user_info.user_id,
-                    skills_source,
-                    len(results),
-                )
+                results = matched.matches
 
                 # Only a run that actually produced matches marks the profile as matched — this is
                 # what `profiles_with_matches` counts. Recording is fire-and-forget: the service
@@ -372,7 +210,7 @@ def add_jobs_routes(app: FastAPI, authentication: Optional[Authentication] = Non
                     except Exception:  # pylint: disable=broad-except
                         logger.exception("Failed to record the job matches generated event for user %s", user_info.user_id)
 
-                return MatchedJobsResponse(matches=results, skills_source=skills_source)
+                return matched
 
             except HTTPException:
                 raise
