@@ -191,6 +191,26 @@ describe("sentryFilters", () => {
       // THEN the event is suppressed as a browser extension error
       expect(actualCategory).toBe("browser-extension");
     });
+
+    test.each([
+      [
+        "a mixed extension and application stack",
+        [{ filename: "chrome-extension://abc/content.js" }, { filename: "https://app/static/js/main.js" }],
+      ],
+      ["an extension frame and a frame without a filename", [{ filename: "chrome-extension://abc/content.js" }, {}]],
+      ["an empty stack", []],
+    ])("should not match %s", (_description, givenFrames) => {
+      // GIVEN an exception whose stack does not consist only of browser extension frames
+      const givenNonExtensionEvent = givenEvent({
+        exception: { values: [{ type: "TypeError", value: "x is undefined", stacktrace: { frames: givenFrames } }] },
+      });
+
+      // WHEN finding the matching filter
+      const actualCategory = categoryOf(givenNonExtensionEvent);
+
+      // THEN the event is still reported
+      expect(actualCategory).toBeUndefined();
+    });
   });
 
   describe("benign-browser-noise", () => {
