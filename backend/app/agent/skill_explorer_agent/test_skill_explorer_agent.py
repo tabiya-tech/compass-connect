@@ -15,13 +15,14 @@ import pytest
 from app.agent.agent_types import AgentInput, AgentOutput, AgentType
 from app.agent.experience.experience_entity import ExperienceEntity, ResponsibilitiesData
 from app.agent.experience.work_type import WorkType
-from app.agent.skill_explorer_agent._conversation_llm import _FINAL_MESSAGE_KEY
+from app.agent.skill_explorer_agent._conversation_llm import _FINAL_MESSAGE_KEY, _ConversationLLM
 from app.agent.skill_explorer_agent.skill_explorer_agent import (
     SkillsExplorerAgent,
     SkillsExplorerAgentState,
 )
 from app.context_vars import user_language_ctx_var
 from app.conversation_memory.conversation_memory_types import ConversationContext
+from app.countries import Country
 from app.i18n.translation_service import t
 from app.i18n.types import Locale
 
@@ -164,3 +165,20 @@ async def test_first_turn_empty_keeps_qa_aligned(
     # No extraction call on the silent first turn either — the empty branch never
     # reaches the extraction code regardless of first-turn status.
     assert extraction_instance.execute.await_count == 2
+
+
+def test_subsequent_experience_prompt_resolves_nested_placeholders_and_preserves_literal_input():
+    prompt = _ConversationLLM.create_first_time_generative_prompt(
+        country_of_user=Country.SOUTH_AFRICA,
+        persona_type=None,
+        experiences_explored=["Baker {experience_title}", "Cashier {work_type}"],
+        experience_title="Tailor {work_type}",
+        experience_index=1,
+        rich_response=False,
+        work_type=WorkType.FORMAL_SECTOR_WAGED_EMPLOYMENT,
+    )
+
+    assert "as the focus is now on the experience as 'Tailor {work_type}' (Wage Employment)." in prompt
+    assert "{experience_title}{work_type}" not in prompt
+    assert "Baker {experience_title}" in prompt
+    assert "Cashier {work_type}" in prompt

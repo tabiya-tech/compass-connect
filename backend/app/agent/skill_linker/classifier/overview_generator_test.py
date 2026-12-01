@@ -58,6 +58,25 @@ class TestGetPrompt:
         assert "Timeline: 'N/A'" in prompt
         assert "Questions & Answers: N/A" in prompt
 
+    def test_treats_placeholder_like_text_in_location_and_other_fields_as_literal(self):
+        # GIVEN a location and other inputs containing placeholder syntax (including self-references)
+        prompt = ExperienceOverviewGenerator.get_prompt(
+            experience_title="Clerk {location}",
+            company_name="Acme {responsibilities}",
+            location="{location} near {company} and {responsibilities}",
+            responsibilities=["Count stock"],
+            questions_and_answers=[
+                ("Where was {answer}?", "At {question} in {location}"),
+            ],
+        )
+
+        # THEN placeholders in inserted values are preserved literally without re-scanning
+        assert "Experience Title: 'Clerk {location}'" in prompt
+        assert "Company/Receiver of work: 'Acme {responsibilities}'" in prompt
+        assert "Location: '{location} near {company} and {responsibilities}'" in prompt
+        assert "Question: 'Where was {answer}?'" in prompt
+        assert "Answer: 'At {question} in {location}'" in prompt
+
 
 class TestGetSystemInstructions:
     def test_includes_country_glossary_when_country_specified(self):

@@ -355,6 +355,8 @@ class _ConversationLLM:
         
         {persona_guidance}
         """)
+        formatted_experience_title = f"'{experience_title}'"
+        formatted_work_type = f" ({WorkType.work_type_short(work_type)})" if work_type is not None else ""
         experiences_explored_instructions = ""
         if len(experiences_explored) > 0:
             experiences_explored_instructions = dedent("""\
@@ -368,13 +370,15 @@ class _ConversationLLM:
             """)
             experiences_explored_instructions = replace_placeholders_with_indent(
                 experiences_explored_instructions,
-                experiences_explored="\n".join(experiences_explored)
+                experiences_explored="\n".join(experiences_explored),
+                experience_title=formatted_experience_title,
+                work_type=formatted_work_type,
             )
         prompt = replace_placeholders_with_indent(prompt_template,
                                                 country_of_user_segment=_get_country_of_user_segment(country_of_user),
                                                 experiences_explored_instructions=experiences_explored_instructions,
-                                                experience_title=f"'{experience_title}'",
-                                                work_type=f" ({WorkType.work_type_short(work_type)})" if work_type is not None else "",
+                                                experience_title=formatted_experience_title,
+                                                work_type=formatted_work_type,
                                                 turn_target=str(turn_target),
                                                 experience_phase_hint=experience_phase_hint,
                                                 rich_response_hint=rich_response_hint,
