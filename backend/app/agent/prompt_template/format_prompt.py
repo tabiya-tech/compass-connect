@@ -16,10 +16,11 @@ def append_user_ctx(prompt: str) -> str:
     return prompt
 
 
-def replace_placeholders_with_indent(template_string: str, **replacements: str):
+def replace_placeholders_with_indent(template_string: str, **replacements: str) -> str:
     """
-    Replace multiple placeholders in the template string with their corresponding replacements,
-    maintaining the indentation of each placeholder if it starts a line with spaces.
+    Replace multiple placeholders in the template string with their corresponding replacements
+    in a single pass, maintaining the indentation of each placeholder for multiline replacements
+    and treating inserted values as literal text (never re-scanning them for placeholders).
 
     Lines starting with "///" after trimming are omitted from the final output.
     Use them to comment out lines in the prompt template string.
@@ -28,50 +29,39 @@ def replace_placeholders_with_indent(template_string: str, **replacements: str):
     :param replacements: Keyword arguments where keys are placeholders (without curly braces) and values are the replacement strings
     :return: The modified string with the placeholders replaced
     """
-
-    # Split the template string into lines
-    lines = template_string.splitlines()
-    new_lines = []
-
-    # Pattern to find markers
     pattern = re.compile(r'{(.*?)}')
-    while len(lines):
-        current_line = lines.pop(0)
+    new_lines: list[str] = []
 
+    for line in template_string.splitlines():
         # Skip commented-out lines before processing
-        if current_line.strip().startswith("///"):
+        if line.strip().startswith("///"):
             continue
 
-        start_pos = 0
-        match = pattern.search(current_line, pos=start_pos)
-        if not match:
-            # No more markers in the line
-            new_lines.append(current_line)
-            continue
+        result_parts: list[str] = []
+        last_end = 0
+        current_col = 0
 
-        start, end = match.span()  # Found a marker
-        marker = match.group(1)
+        for match in pattern.finditer(line):
+            marker = match.group(1)
+            if marker not in replacements:
+                continue
 
-        if marker in replacements:
+            prefix = line[last_end:match.start()]
+            result_parts.append(prefix)
+            current_col += len(prefix)
+
             replacement = replacements[marker]
-            if replacement is None or replacement == "":
-                # If the replacement is None or empty, replace the marker with an empty string
-                replacement_lines = [""]
+            replacement_lines = replacement.splitlines() if replacement else [""]
+            indent = " " * current_col
+            result_parts.append(("\n" + indent).join(replacement_lines))
+
+            if len(replacement_lines) > 1:
+                current_col = len(indent) + len(replacement_lines[-1])
             else:
-                replacement_lines = replacement.splitlines()
-            # Add the part before the marker and the first line of the replacement
-            modified_line = current_line[:start] + replacement_lines[0]
+                current_col += len(replacement_lines[0])
+            last_end = match.end()
 
-            # Add remaining lines of the replacement with indentation
-            indent = " " * start
-            for repl_line in replacement_lines[1:]:
-                modified_line += "\n" + indent + repl_line
-
-            # Continue processing the rest of the current line after the placeholder
-            rest_of_line = modified_line + current_line[end:]
-            lines = rest_of_line.splitlines() + lines
-        else:
-            # unknown marker, keep the line as is
-            new_lines.append(current_line)
+        result_parts.append(line[last_end:])
+        new_lines.append("".join(result_parts))
 
     return "\n".join(new_lines)
