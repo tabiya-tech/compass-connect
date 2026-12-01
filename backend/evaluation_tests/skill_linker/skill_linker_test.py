@@ -1,18 +1,13 @@
 import logging
-import os
-from dataclasses import dataclass, field
 from typing import Optional, Awaitable
 
 import pytest
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.experience.work_type import WorkType
-from app.agent.skill_linker.classifier import ClassifierApiVersion, ClassifierClient, ClassifierSkillLinkerConfig
-from app.agent.skill_linker.classifier.linker import ClassifierSkillLinker
-from app.agent.skill_linker.classifier.overview_generator import ExperienceOverviewGenerator
-from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig, PipelineSkillLinker
-from app.agent.skill_linker.linker import ISkillLinker
+from app.agent.skill_linker.classifier import ClassifierSkillLinkerConfig
 from app.agent.skill_linker.config import SkillLinkerType
-from app.agent.skill_linker.reranker import GoogleIdTokenProvider, LlmRerankerClient, SkillReranker
+from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig
 from app.countries import Country
 from app.i18n.translation_service import get_i18n_manager
 from app.i18n.types import Locale
@@ -20,6 +15,8 @@ from app.vector_search.vector_search_dependencies import SearchServices
 from common_libs.test_utilities.guard_caplog import guard_caplog, assert_log_error_warnings
 from evaluation_tests.compass_test_case import CompassTestCase
 from evaluation_tests.get_test_cases_to_run_func import get_test_cases_to_run
+from evaluation_tests.skill_linker.skill_linker_under_test import ExperienceToLink, SkillLinkerVariant, \
+    create_skill_linker_under_test, get_skill_linker_variants_to_run, SKILL_LINKER_VARIANTS
 
 
 class ExperiencePipelineTestCase(CompassTestCase):
@@ -280,38 +277,27 @@ test_cases = [
 ]
 
 
-@dataclass(frozen=True)
-class _SkillLinkerVariant:
+class SkillLinkerVariantResults(BaseModel):
     """
-    A skill linker configuration to evaluate: the skill linker type and, for the classifier, its API version and
-    whether its candidates are reranked by the LLM reranker.
+    The results of the runs of one skill linker variant.
     """
-    skill_linker_type: SkillLinkerType
-    classifier_api_version: Optional[ClassifierApiVersion] = None
-    reranked: bool = False
+    number_of_runs: int = 0
+    number_of_passed_runs: int = 0
+    number_of_expected_skills: int = 0
+    number_of_expected_skills_found: int = 0
+    failed_test_case_names: list[str] = Field(default_factory=list)
 
-    @property
-    def name(self) -> str:
-        if self.classifier_api_version is None:
-            return self.skill_linker_type.value
-        name = f"{self.skill_linker_type.value}_{self.classifier_api_version.value}"
-        return f"{name}_reranked" if self.reranked else name
+    model_config = ConfigDict(extra="forbid")
 
 
-_SKILL_LINKER_VARIANTS = [
-    _SkillLinkerVariant(SkillLinkerType.LLM_PIPELINE),
-    *(_SkillLinkerVariant(SkillLinkerType.CLASSIFIER, version) for version in ClassifierApiVersion),
-    _SkillLinkerVariant(SkillLinkerType.CLASSIFIER, ClassifierApiVersion.V2, reranked=True),
-]
-
-
-@dataclass
-class _SkillLinkerResults:
-    runs: int = 0
-    passed_runs: int = 0
-    expected_skills: int = 0
-    found_expected_skills: int = 0
-    failed_cases: list[str] = field(default_factory=list)
+def pytest_generate_tests(metafunc: pytest.Metafunc):
+    """
+    Parametrize the evaluation with the skill linker variants to run (see skip_force in SKILL_LINKER_VARIANTS).
+    """
+    if "skill_linker_variant" in metafunc.fixturenames:
+        skill_linker_variants = get_skill_linker_variants_to_run(SKILL_LINKER_VARIANTS)
+        metafunc.parametrize("skill_linker_variant", skill_linker_variants,
+                             ids=[skill_linker_variant.name for skill_linker_variant in skill_linker_variants])
 
 
 @pytest.fixture(scope="module")
@@ -320,91 +306,61 @@ def skill_linker_results(request: pytest.FixtureRequest):
     Collects the results of every run per skill linker variant (keyed by its name), and reports the success rate
     of each linker at the end of the module, so that the linkers can be compared on the same test cases.
     """
-    results: dict[str, _SkillLinkerResults] = {}
-    yield results
+    results_by_variant_name: dict[str, SkillLinkerVariantResults] = {}
+    yield results_by_variant_name
 
-    lines = ["", "Experience pipeline success rate per skill linker:"]
-    for skill_linker_name, result in results.items():
-        pass_rate = result.passed_runs / result.runs if result.runs else 0.0
-        recall = result.found_expected_skills / result.expected_skills if result.expected_skills else 1.0
-        lines.append(f" - {skill_linker_name}: {result.passed_runs}/{result.runs} runs passed ({pass_rate:.0%}), "
-                     f"expected skills found: {result.found_expected_skills}/{result.expected_skills} ({recall:.0%})")
-        if result.failed_cases:
-            lines.append(f"     failed: {', '.join(sorted(set(result.failed_cases)))}")
-    logging.info("\n".join(lines))
+    report_lines = ["", "Experience pipeline success rate per skill linker:"]
+    for skill_linker_variant_name, variant_results in results_by_variant_name.items():
+        pass_rate = (variant_results.number_of_passed_runs / variant_results.number_of_runs
+                     if variant_results.number_of_runs else 0.0)
+        expected_skills_recall = (variant_results.number_of_expected_skills_found / variant_results.number_of_expected_skills
+                                  if variant_results.number_of_expected_skills else 1.0)
+        report_lines.append(
+            f" - {skill_linker_variant_name}: {variant_results.number_of_passed_runs}/{variant_results.number_of_runs} "
+            f"runs passed ({pass_rate:.0%}), expected skills found: {variant_results.number_of_expected_skills_found}/"
+            f"{variant_results.number_of_expected_skills} ({expected_skills_recall:.0%})")
+        if variant_results.failed_test_case_names:
+            report_lines.append(f"     failed: {', '.join(sorted(set(variant_results.failed_test_case_names)))}")
+    logging.info("\n".join(report_lines))
     terminal_reporter = request.config.pluginmanager.get_plugin("terminalreporter")
     if terminal_reporter is not None:
-        terminal_reporter.write_line("\n".join(lines))
-
-
-def _get_skill_linker(skill_linker_variant: _SkillLinkerVariant,
-                      search_services: SearchServices,
-                      pipeline_config: ExperiencePipelineConfig,
-                      classifier_config: ClassifierSkillLinkerConfig) -> ISkillLinker:
-    if skill_linker_variant.skill_linker_type != SkillLinkerType.CLASSIFIER:
-        return PipelineSkillLinker(config=pipeline_config, search_services=search_services)
-
-    # The classifier linkers call the real Tabiya classifier API, so they need its credentials.
-    classifier_api_url = os.getenv("CLASSIFIER_API_URL")
-    classifier_api_key = os.getenv("CLASSIFIER_API_KEY")
-    if not classifier_api_url or not classifier_api_key:
-        pytest.skip(f"CLASSIFIER_API_URL and CLASSIFIER_API_KEY must be set to evaluate the {skill_linker_variant.name} skill linker")
-    reranker = None
-    if skill_linker_variant.reranked:
-        # The reranked linker also calls the real LLM reranker, with the Google ID token of the current credentials.
-        llm_reranker_url = os.getenv("LLM_RERANKER_URL")
-        if not llm_reranker_url:
-            pytest.skip(f"LLM_RERANKER_URL must be set to evaluate the {skill_linker_variant.name} skill linker")
-        reranker = SkillReranker(client=LlmRerankerClient(
-            base_url=llm_reranker_url, token_provider=GoogleIdTokenProvider(audience=llm_reranker_url)))
-    return ClassifierSkillLinker(
-        version=skill_linker_variant.classifier_api_version,
-        client=ClassifierClient(base_url=classifier_api_url, api_key=classifier_api_key),
-        skill_search_service=search_services.skill_search_service,
-        occupation_skill_search_service=search_services.occupation_skill_search_service,
-        config=classifier_config,
-        reranker=reranker,
-        overview_generator=ExperienceOverviewGenerator(),
-    )
-
-
-def _get_logger(skill_linker: ISkillLinker) -> logging.Logger:
-    if isinstance(skill_linker, PipelineSkillLinker):
-        return skill_linker._pipeline._logger
-    return skill_linker._logger
+        terminal_reporter.write_line("\n".join(report_lines))
 
 
 @pytest.mark.asyncio
 @pytest.mark.evaluation_test("gemini-3.5-flash-lite/")
 @pytest.mark.repeat(3)
-@pytest.mark.parametrize("skill_linker_variant", _SKILL_LINKER_VARIANTS, ids=[v.name for v in _SKILL_LINKER_VARIANTS])
 @pytest.mark.parametrize("test_case", get_test_cases_to_run(test_cases), ids=[test_case.name for test_case in get_test_cases_to_run(test_cases)])
 async def test_skill_linker(test_case: ExperiencePipelineTestCase,
-                            skill_linker_variant: _SkillLinkerVariant,
+                            skill_linker_variant: SkillLinkerVariant,
                             setup_search_services: Awaitable[SearchServices],
-                            skill_linker_results: dict[str, _SkillLinkerResults],
+                            skill_linker_results: dict[str, SkillLinkerVariantResults],
                             caplog: pytest.LogCaptureFixture):
     search_services = await setup_search_services
     given_pipeline_config = ExperiencePipelineConfig()
     given_classifier_config = ClassifierSkillLinkerConfig()
-    skill_linker = _get_skill_linker(skill_linker_variant, search_services, given_pipeline_config, given_classifier_config)
+    skill_linker_under_test = create_skill_linker_under_test(variant=skill_linker_variant,
+                                                             search_services=search_services,
+                                                             pipeline_config=given_pipeline_config,
+                                                             classifier_config=given_classifier_config)
     get_i18n_manager().set_locale(test_case.locale)
-    result = skill_linker_results.setdefault(skill_linker_variant.name, _SkillLinkerResults())
+    variant_results = skill_linker_results.setdefault(skill_linker_variant.name, SkillLinkerVariantResults())
 
     # Set the capl-og at the level in question - 1 to ensure that the root logger is set to the correct level.
     # However, this is not enough as a logger can be set up in the agent in such a way that it does not propagate
     # the log messages to the root logger. For this reason, we add additional guards.
     with caplog.at_level(logging.INFO):
         # Guards to ensure that the loggers are correctly set up,
-        guard_caplog(logger=_get_logger(skill_linker), caplog=caplog)
+        guard_caplog(logger=skill_linker_under_test.logger, caplog=caplog)
         # When the skill linker is called with the given experience and responsibilities
-        response = await skill_linker.execute(
+        skill_linking_outcome = await skill_linker_under_test.link(ExperienceToLink(
             experience_title=test_case.given_experience_title,
             responsibilities=test_case.given_responsibilities,
             company_name=test_case.given_company_name,
             country_of_interest=test_case.given_country_of_interest,
-            work_type=test_case.given_work_type
-        )
+            work_type=test_case.given_work_type,
+        ))
+        response = skill_linking_outcome.response
 
         # Then the expected top skills are returned
         actual_top_skill_preferred_labels = [skill.preferredLabel for skill in response.top_skills]
@@ -416,12 +372,12 @@ async def test_skill_linker(test_case: ExperiencePipelineTestCase,
         # record the run for the success rate of the skill linker
         found_expected_skills = set(test_case.expected_top_skills) & set(actual_top_skill_preferred_labels)
         is_success = len(found_expected_skills) == len(set(test_case.expected_top_skills))
-        result.runs += 1
-        result.passed_runs += int(is_success)
-        result.expected_skills += len(set(test_case.expected_top_skills))
-        result.found_expected_skills += len(found_expected_skills)
+        variant_results.number_of_runs += 1
+        variant_results.number_of_passed_runs += int(is_success)
+        variant_results.number_of_expected_skills += len(set(test_case.expected_top_skills))
+        variant_results.number_of_expected_skills_found += len(found_expected_skills)
         if not is_success:
-            result.failed_cases.append(test_case.name)
+            variant_results.failed_test_case_names.append(test_case.name)
 
         # AND the expected top skills are in the actual top skills
         if not is_success:
