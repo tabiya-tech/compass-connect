@@ -7,6 +7,8 @@ body:
       value: |
         Thanks for taking the time to report a bug! Please share as much detail as you can so we can reproduce and fix it.
 
+        **Found a security vulnerability?** Please don't report it here. Follow our [security policy](https://github.com/tabiya-tech/compass-connect/blob/main/SECURITY.md) instead.
+
   - type: dropdown
     id: area
     attributes:

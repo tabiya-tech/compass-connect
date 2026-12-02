@@ -149,6 +149,7 @@ Contributions are welcome: bug reports, feature ideas, documentation improvement
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to report issues, set up locally, run checks, and open a pull request.
 - Please follow our [Code of Conduct](CODE_OF_CONDUCT.md) when participating in this project.
+- To report a security vulnerability, follow our [Security Policy](SECURITY.md) instead of opening a public issue.
 
 ## License
 

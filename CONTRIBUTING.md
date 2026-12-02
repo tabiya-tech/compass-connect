@@ -16,6 +16,8 @@ You don't need to write code to make a meaningful contribution:
 
 ## Reporting Bugs & Suggesting Ideas
 
+**Found a security vulnerability?** Please don't open a public issue. Report it privately as described in our [Security Policy](SECURITY.md).
+
 Before opening a new issue, please do a quick search of [existing GitHub issues](https://github.com/tabiya-tech/compass-connect/issues) to see if it has already been raised.
 
 - **For bugs:** Include what you did, what you expected to happen, what actually happened, and any relevant logs or screenshots.

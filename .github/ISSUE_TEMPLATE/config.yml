@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/tabiya-tech/compass-connect/blob/main/SECURITY.md
+    about: Please don't open a public issue. Report vulnerabilities privately as described in our security policy.
   - name: Documentation
     url: https://github.com/tabiya-tech/compass-connect#documentation
     about: Check the setup, customization, and integration guides before opening an issue.
