@@ -20,27 +20,27 @@ jobs:
         with:
           node-version: 24.x
           cache: 'yarn'
-          cache-dependency-path: frontend-new/yarn.lock
+          cache-dependency-path: frontend/yarn.lock
 
       - name: Install node packages
         run: yarn install
-        working-directory: frontend-new
+        working-directory: frontend
 
       - name: Check Format
         run: yarn run format:check
-        working-directory: frontend-new
+        working-directory: frontend
 
       - name: Lint Frontend
         run: yarn run lint
-        working-directory: frontend-new
+        working-directory: frontend
 
       - name: Compile
         run: yarn run compile
-        working-directory: frontend-new
+        working-directory: frontend
 
       - name: Test Frontend
         run: yarn run test
-        working-directory: frontend-new
+        working-directory: frontend
 
   accessibility:
     # Playwright cannot install its browsers on ubuntu-latest (26.04) yet
@@ -54,7 +54,7 @@ jobs:
         with:
           node-version: 24.x
           cache: 'yarn'
-          cache-dependency-path: frontend-new/yarn.lock
+          cache-dependency-path: frontend/yarn.lock
 
       - name: Cache Playwright browsers
         uses: actions/cache@v4
@@ -65,13 +65,13 @@ jobs:
 
       - name: Install dependencies
         run: yarn install
-        working-directory: frontend-new
+        working-directory: frontend
 
       - name: Accessibility Tests
         run: |
           npx playwright install --with-deps
           yarn run build-storybook && yarn run test:accessibility
-        working-directory: frontend-new
+        working-directory: frontend
 
   build-and-upload:
     runs-on: ubuntu-latest
@@ -86,11 +86,11 @@ jobs:
         with:
           node-version: 24.x
           cache: 'yarn'
-          cache-dependency-path: frontend-new/yarn.lock
+          cache-dependency-path: frontend/yarn.lock
 
       - name: Install node packages
         run: yarn install
-        working-directory: frontend-new
+        working-directory: frontend
 
       - name: Authenticate to google cloud
         id: auth

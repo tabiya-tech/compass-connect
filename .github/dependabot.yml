@@ -9,7 +9,7 @@ updates:
   # Frontends (yarn, handled by the npm ecosystem)
   - package-ecosystem: "npm"
     directories:
-      - "/frontend-new"
+      - "/frontend"
       - "/admin-frontend"
     schedule:
       interval: "weekly"
@@ -46,7 +46,7 @@ updates:
   - package-ecosystem: "docker"
     directories:
       - "/backend"
-      - "/frontend-new"
+      - "/frontend"
     schedule:
       interval: "weekly"
       day: "sunday"

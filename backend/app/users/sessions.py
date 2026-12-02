@@ -35,7 +35,7 @@ class SessionsService:
             # Add the new session to the user preferences
             # we are using the new session ID as the first element of the list
             # And the client must use the new session ID for the next requests
-            # :note: This must be in sync with frontend-new/src/chat/Chat.tsx#L179
+            # :note: This must be in sync with frontend/src/chat/Chat.tsx#L179
             new_sessions = [new_session_id, *user_preferences.sessions]
 
             return await self.user_repository.update_user_preference(

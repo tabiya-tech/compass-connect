@@ -7,7 +7,7 @@ from typing import Dict, Any, Optional, Iterable, Tuple, Callable
 
 
 DEFAULT_BACKEND_ENV_PATH = '../backend/.env'
-DEFAULT_FRONTEND_ENV_PATH = '../frontend-new/public/data/env.js'
+DEFAULT_FRONTEND_ENV_PATH = '../frontend/public/data/env.js'
 
 BACKEND_ENV_MAP: Dict[str, str] = {
     'GLOBAL_PRODUCT_NAME': 'branding.appName',
@@ -375,7 +375,7 @@ def parse_args(argv: Optional[list[str]] = None):
 Examples:
   python3 inject-config.py --config default.json
   python3 inject-config.py --config default.json --namespaces branding auth
-  python3 inject-config.py --config default.json --backend-env backend/.env --frontend-env frontend-new/public/data/env.js
+  python3 inject-config.py --config default.json --backend-env backend/.env --frontend-env frontend/public/data/env.js
         """
     )
 

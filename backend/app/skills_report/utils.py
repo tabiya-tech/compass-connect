@@ -1,5 +1,5 @@
 """
-Port of `frontend-new/src/experiences/report/util.ts` (and the small helpers of the report components).
+Port of `frontend/src/experiences/report/util.ts` (and the small helpers of the report components).
 """
 import unicodedata
 from datetime import datetime, timezone

@@ -55,4 +55,4 @@ Connect. The [reference](reference.md) lists the variable of each setting.
 - **Check the names.** A misspelled variable or config key is silently ignored and its default is used. Compare it
   with the [reference](reference.md).
 - **Check what was applied.** With Docker, the variable must be in the `.env` at the root of the repository; without
-  Docker, look for it in `frontend-new/public/data/env.js` and the backend `.env`.
+  Docker, look for it in `frontend/public/data/env.js` and the backend `.env`.

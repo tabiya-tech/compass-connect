@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="frontend-new/public/compass-connect-logo-light.svg"/>
-    <img src="frontend-new/public/compass-connect-logo-dark.svg" alt="Compass Connect" width="400"/>
+    <source media="(prefers-color-scheme: dark)" srcset="frontend/public/compass-connect-logo-light.svg"/>
+    <img src="frontend/public/compass-connect-logo-dark.svg" alt="Compass Connect" width="400"/>
   </picture>
 </h1>
 
@@ -54,7 +54,7 @@ The skills report can be downloaded as a PDF or a Word document.
 
 ## Components
 
-- **[Frontend](frontend-new)** and **[admin frontend](admin-frontend)**: React and TypeScript applications.
+- **[Frontend](frontend)** and **[admin frontend](admin-frontend)**: React and TypeScript applications.
 - **[Backend](backend)**: a Python server built with FastAPI. It runs the AI agents and the APIs.
 - **Database**: MongoDB for conversations, users, and metrics, with vector search for occupations and skills.
 - **Language model**: Gemini on Vertex AI by default. The Anthropic Claude API and local models through Ollama can be
@@ -134,7 +134,7 @@ Each operator is responsible for complying with the data protection laws of the 
 | Connect an existing platform | [docs/integration](docs/integration/README.md) |
 | Connect a chat bot | [docs/channels](docs/channels/README.md) |
 | Backend | [backend](backend) |
-| Frontend | [frontend-new](frontend-new) |
+| Frontend | [frontend](frontend) |
 | Admin frontend | [admin-frontend](admin-frontend) |
 | Infrastructure as code | [iac](iac) |
 | Deploy to Google Cloud | [deployment-procedure.md](deployment-procedure.md), [deployment-checklist.md](deployment-checklist.md) |
@@ -169,7 +169,7 @@ The scripts need a bash-compatible terminal (Linux, macOS, or Cygwin). They do n
 ### Code Style
 
 - **Frontend**: [Prettier](https://prettier.io/), configured in
-  [frontend-new/.prettierrc.json](frontend-new/.prettierrc.json).
+  [frontend/.prettierrc.json](frontend/.prettierrc.json).
 - **Backend**: the [PEP 8 Style Guide](https://peps.python.org/pep-0008/), checked with pylint and `pylint-pydantic`,
   configured in [backend/.pylintrc](backend/.pylintrc).
 
@@ -213,6 +213,6 @@ Test outputs are saved to `backend/evaluation_tests/test_output/`, in one timest
 This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for more information.
 
 ## Funders and Partners
-<img src="frontend-new/public/logo_Google.org_Support_FullColor_cmyk%20coated_stacked.png" alt="Google.org Logo" width=200/>
+<img src="frontend/public/logo_Google.org_Support_FullColor_cmyk%20coated_stacked.png" alt="Google.org Logo" width=200/>
 
 This project is tested with BrowserStack.

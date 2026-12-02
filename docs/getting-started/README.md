@@ -369,7 +369,7 @@ Open <http://localhost:8080/docs>: Swagger must load. In the logs you should see
 In **another** terminal:
 
 ```bash
-cd frontend-new
+cd frontend
 yarn install
 cp public/data/env.example.js public/data/env.js      # Windows: Copy-Item
 ```

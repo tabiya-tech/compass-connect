@@ -2,8 +2,8 @@
 The skills report DOCX, generated with python-docx.
 
 This is a 1:1 mirror of the frontend docx.js document (keep them in sync!):
-  - frontend-new/src/experiences/report/reportDocx/constructSkillReportDocument.ts
-  - frontend-new/src/experiences/report/reportDocx/components/**
+  - frontend/src/experiences/report/reportDocx/constructSkillReportDocument.ts
+  - frontend/src/experiences/report/reportDocx/components/**
 
 The paragraphs, runs and their properties are written exactly as docx.js writes them (including explicit
 `keepNext=false`, the `start` alignment and the docx.js default styles in `styles.xml`).

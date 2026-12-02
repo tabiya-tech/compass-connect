@@ -105,7 +105,7 @@ fi
 
 # Determine the source path and artifact filename based on frontend type
 if [ "$frontend_type" == "frontend" ]; then
-  source_path="$ROOT_PATH/frontend-new"
+  source_path="$ROOT_PATH/frontend"
   # @IMPORTANT: The filename of the build artifact must match the value used in iac/frontend/prepare_frontend.py:FRONTEND_BUILD_NAME
   frontend_build_artifact_filename="frontend-build.tar.gz"
 elif [ "$frontend_type" == "admin-frontend" ]; then

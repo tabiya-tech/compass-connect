@@ -15,7 +15,7 @@ Notes
 
 * Use BCP‑47 language tags (e.g., `en-GB`, `en-US`, `es-ES`, `es-AR`). Keep codes consistent across config and folders.
 * Backend uses locale directories under `backend/app/i18n/locales/<locale>/` with domain JSON files (e.g., `messages.json`).
-* Frontend-new uses `frontend-new/src/i18n/locales/<locale>/translation.json` and maps them in [`frontend-new/src/i18n/i18n.ts`](frontend-new/src/i18n/i18n.ts).
+* Frontend uses `frontend/src/i18n/locales/<locale>/translation.json` and maps them in [`frontend/src/i18n/i18n.ts`](frontend/src/i18n/i18n.ts).
 * Supported languages are enabled via environment variables on both backend and frontend.
 
 ### Prerequisites
@@ -23,7 +23,7 @@ Notes
 * Decide the language code(s) you want to support (e.g., `es-AR`).
 * Pick a reference language to copy from (English is recommended):
   - Backend reference: [`backend/app/i18n/locales/en-US/messages.json`](backend/app/i18n/locales/en-US/messages.json)
-  - Frontend-new reference: [`frontend-new/src/i18n/locales/en-GB/translation.json`](frontend-new/src/i18n/locales/en-GB/translation.json)
+  - Frontend reference: [`frontend/src/i18n/locales/en-GB/translation.json`](frontend/src/i18n/locales/en-GB/translation.json)
 
 ### 1. Backend
 
@@ -61,45 +61,45 @@ poetry run python scripts/verify_i18n_keys.py --verify
 
 ### 2. Frontend 
 
-The frontend uses `i18next` with resources defined in locale files and mapped in [`frontend-new/src/i18n/i18n.ts`](frontend-new/src/i18n/i18n.ts).
+The frontend uses `i18next` with resources defined in locale files and mapped in [`frontend/src/i18n/i18n.ts`](frontend/src/i18n/i18n.ts).
 
 #### 2.1 Create the locale folder and translation file
 
-Create a folder for your new locale under `frontend-new/src/locales/<locale>/` and copy the reference `translation.json` from English (`en-GB`). Translate values, keeping all keys identical.
+Create a folder for your new locale under `frontend/src/locales/<locale>/` and copy the reference `translation.json` from English (`en-GB`). Translate values, keeping all keys identical.
 
 Example
 ```
-frontend-new/src/i18n/locales/en-GB/translation.json   # reference
-frontend-new/src/i18n/locales/es-AR/translation.json   # new
+frontend/src/i18n/locales/en-GB/translation.json   # reference
+frontend/src/i18n/locales/es-AR/translation.json   # new
 ```
 
-For the translation structure and keys, please refer to the reference file: [`frontend-new/src/i18n/locales/en-GB/translation.json`](frontend-new/src/i18n/locales/en-GB/translation.json).
+For the translation structure and keys, please refer to the reference file: [`frontend/src/i18n/locales/en-GB/translation.json`](frontend/src/i18n/locales/en-GB/translation.json).
 
 * **Add other locale files:**
-  - Add `frontend-new/src/feedback/overallFeedback/feedbackForm/questions-<locale>.json` mirroring the existing files, e.g., [`questions-en-GB.json`](frontend-new/src/feedback/overallFeedback/feedbackForm/questions-en-GB.json).
-  - Add `frontend-new/public/data/config/fields-<locale>.yaml`; keep the same structure/keys as [`fields-en-GB.yaml`](frontend-new/public/data/config/fields-en-GB.yaml).
+  - Add `frontend/src/feedback/overallFeedback/feedbackForm/questions-<locale>.json` mirroring the existing files, e.g., [`questions-en-GB.json`](frontend/src/feedback/overallFeedback/feedbackForm/questions-en-GB.json).
+  - Add `frontend/public/data/config/fields-<locale>.yaml`; keep the same structure/keys as [`fields-en-GB.yaml`](frontend/public/data/config/fields-en-GB.yaml).
 
 #### 2.2 Register Locale Resources
 
-* Update [`frontend-new/src/i18n/constants.ts`](frontend-new/src/i18n/constants.ts) (add to `Locale`, `LocalesLabels`, `SupportedLocales`, and adjust `FALL_BACK_LOCALE` only if the fallback changes).
-* Import and register the translation and feedback JSON files in  [`frontend-new/src/i18n/i18n.ts`](frontend-new/src/i18n/i18n.ts).
+* Update [`frontend/src/i18n/constants.ts`](frontend/src/i18n/constants.ts) (add to `Locale`, `LocalesLabels`, `SupportedLocales`, and adjust `FALL_BACK_LOCALE` only if the fallback changes).
+* Import and register the translation and feedback JSON files in  [`frontend/src/i18n/i18n.ts`](frontend/src/i18n/i18n.ts).
 
 #### 2.3 Environment Config
 
 Enable the new locale via environment variables:
-* `FRONTEND_SUPPORTED_LOCALES`: a JSON array of enabled locale codes (see [`parseEnvSupportedLocales.ts`](frontend-new/src/i18n/languageContextMenu/parseEnvSupportedLocales.ts) for validation rules).
+* `FRONTEND_SUPPORTED_LOCALES`: a JSON array of enabled locale codes (see [`parseEnvSupportedLocales.ts`](frontend/src/i18n/languageContextMenu/parseEnvSupportedLocales.ts) for validation rules).
 * `FRONTEND_DEFAULT_LOCALE`: default language if user preference not set.
 
-Environment variables are Base64-encoded and read from [`frontend-new/public/data/env.example.js`](frontend-new/public/data/env.example.js).
+Environment variables are Base64-encoded and read from [`frontend/public/data/env.example.js`](frontend/public/data/env.example.js).
 
 #### 2.4 Verify Frontend Key Consistency
 
-There is an automated test that ensures all locales share the same keys as English (`en-GB`): [`frontend-new/src/i18n/locales/locales.test.ts`](frontend-new/src/i18n/locales/locales.test.ts).
+There is an automated test that ensures all locales share the same keys as English (`en-GB`): [`frontend/src/i18n/locales/locales.test.ts`](frontend/src/i18n/locales/locales.test.ts).
 
 Optional commands
 
 ```bash
-cd frontend-new
+cd frontend
 yarn test -- src/i18n/locales/locales.test.ts
 ```
 
@@ -123,12 +123,12 @@ Supported languages are enabled via environment variables on both backend and fr
   * [ ] Generate embeddings for the new language using the new taxonomy model ID \([Generate Embeddings](./deployment-procedure.md#step-43-generate-embeddings)\)
   * [ ] (Optional) Run backend i18n verify script
 
-* **Frontend-new**
-  * [ ] Create `frontend-new/src/i18n/locales/<locale>/translation.json` with the same keys as English (`en-GB`)
-  * [ ] Import and register resources in `frontend-new/src/i18n/i18n.ts`
-  * [ ] Update `frontend-new/src/i18n/constants.ts` (`Locale`, `LocalesLabels`, `SupportedLocales`)
-  * [ ] Add `frontend-new/src/feedback/overallFeedback/feedbackForm/questions-<locale>.json`
-  * [ ] Add `frontend-new/public/data/config/fields-<locale>.yaml`
+* **Frontend**
+  * [ ] Create `frontend/src/i18n/locales/<locale>/translation.json` with the same keys as English (`en-GB`)
+  * [ ] Import and register resources in `frontend/src/i18n/i18n.ts`
+  * [ ] Update `frontend/src/i18n/constants.ts` (`Locale`, `LocalesLabels`, `SupportedLocales`)
+  * [ ] Add `frontend/src/feedback/overallFeedback/feedbackForm/questions-<locale>.json`
+  * [ ] Add `frontend/public/data/config/fields-<locale>.yaml`
   * [ ] Update `env` config: `FRONTEND_SUPPORTED_LOCALES` and `FRONTEND_DEFAULT_LOCALE`
   * [ ] (Optional) Run the locales consistency test
 
@@ -148,7 +148,7 @@ This section explains how to enable or switch between languages that are already
 
 ### 2. Frontend
 
-* **Registered languages:** Defined in [`frontend-new/src/i18n/i18n.ts`](frontend-new/src/i18n/i18n.ts) (translation resources) and [`frontend-new/src/i18n/constants.ts`](frontend-new/src/i18n/constants.ts) (`Locale`, `LocalesLabels`, `SupportedLocales`).
+* **Registered languages:** Defined in [`frontend/src/i18n/i18n.ts`](frontend/src/i18n/i18n.ts) (translation resources) and [`frontend/src/i18n/constants.ts`](frontend/src/i18n/constants.ts) (`Locale`, `LocalesLabels`, `SupportedLocales`).
 * **Default language:** `FRONTEND_DEFAULT_LOCALE` in `public/data/env.js` sets the default UI language.
 * **Switching languages at runtime:** Users can select a language from the UI menu. Only locales listed in `FRONTEND_SUPPORTED_LOCALES` are available. To change the default language in the frontend, update `FRONTEND_DEFAULT_LOCALE` in the environment configuration.
 

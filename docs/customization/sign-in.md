@@ -17,7 +17,7 @@ Choose how users sign in and what they tell you about themselves after registeri
 field has its visibility, whether it is required, its type (free text or choices), its validation and its label in
 each language.
 
-See the [Sensitive Data Fields Configuration Guide](../../frontend-new/sensitive-data-fields-config.md) for the
+See the [Sensitive Data Fields Configuration Guide](../../frontend/sensitive-data-fields-config.md) for the
 schema and examples.
 
 Apply the changes as described in [Applying Changes](applying-changes.md).

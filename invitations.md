@@ -26,7 +26,7 @@ python import_invitations.py --help
 
 ## Frontend Invitation Codes Settings
 
-The frontend client supports several configuration options to control login and registration behavior using invitation codes. For installation details, see the [frontend documentation](/frontend-new/README.md#installation).
+The frontend client supports several configuration options to control login and registration behavior using invitation codes. For installation details, see the [frontend documentation](/frontend/README.md#installation).
 Depending on the settings, here are some caveats on how they work together.
 
 ### Login by Invitation Code (Disabled/Enabled)
