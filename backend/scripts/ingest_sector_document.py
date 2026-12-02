@@ -7,7 +7,7 @@ to convert to markdown before processing.
 
 Usage (single sector):
   poetry run python -m scripts.ingest_sector_document \
-    --markdown-path ../frontend-new/src/knowledgeHub/documents/agriculture.md \
+    --markdown-path ../frontend/src/knowledgeHub/documents/agriculture.md \
     --sector Agriculture \
     --hot-run
 
@@ -202,7 +202,7 @@ async def main():
     num_dimensions = 768
 
     if args.ingest_all:
-        base_path = Path(__file__).parent.parent.parent / "frontend-new" / "src" / "knowledgeHub" / "documents"
+        base_path = Path(__file__).parent.parent.parent / "frontend" / "src" / "knowledgeHub" / "documents"
         config_json = os.getenv("CAREER_EXPLORER_CONFIG")
         if config_json:
             try:

@@ -11,6 +11,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.admin.registrations import add_admin_registrations_routes
 from app.admin.routes import get_admin_routes
+from app.channels.bots.registry import build_channel_bots
+from app.channels.config import parse_channels_config
+from app.channels.routes import add_channels_routes
+from app.speech_to_text.config import parse_speech_to_text_config, SPEECH_TO_TEXT_CONFIG_ENV_VAR
+from app.speech_to_text.routes import add_speech_to_text_routes
+from app.text_to_speech.config import parse_text_to_speech_config, TEXT_TO_SPEECH_CONFIG_ENV_VAR
+from app.text_to_speech.routes import add_text_to_speech_routes
 from app.conversations.routes import add_conversation_routes
 from app.countries import Country, get_country_from_string
 from app.invitations import add_user_invitations_routes
@@ -23,6 +30,7 @@ from app.career_explorer.routes import add_career_explorer_routes
 from app.career_explorer.config import parse_career_explorer_config
 from app.integration.routes import add_integration_routes
 from app.metrics.routes.routes import add_metrics_routes
+from app.metrics.services.get_metrics_service import get_metrics_service
 from app.analytics.routes import add_analytics_routes
 from app.teveta.routes import add_teveta_routes
 from app.sentry_init import init_sentry, set_sentry_contexts
@@ -43,12 +51,14 @@ from contextlib import asynccontextmanager, suppress
 from app.users.routes import add_users_routes
 from app.integration.webhooks.get_webhook_notifier import get_webhook_notifier, close_webhook_notifier
 from app.integration.webhooks.sending_loop import send_due_webhooks
+from app.users.get_user_preferences_repository import get_user_preferences_repository
 from app.conversations.poc import add_poc_routes
 from app.app_config import ApplicationConfig, LLMProvider, set_application_config, get_application_config, \
-    DEFAULT_HANDOFF_LINK_TTL_MINUTES
+    DEFAULT_HANDOFF_LINK_TTL_MINUTES, DEFAULT_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING
 from app.version.utils import load_version_info
 from app.agent.config import ModelTier
-from app.agent.skill_linker.skill_linker_type import SkillLinkerType
+from app.agent.skill_linker.classifier import ClassifierApiVersion
+from app.agent.skill_linker.config import SkillLinkerType
 from common_libs.llm.models_utils import resolve_model_name
 from common_libs.logging.log_utilities import setup_logging_config
 from common_libs.observability.config import TracingConfig, parse_tracing_config
@@ -295,6 +305,8 @@ application_config = ApplicationConfig(
     inline_phase_transition=os.getenv("COMPASS_INLINE_PHASE_TRANSITION", "").lower() in ("1", "true"),
     career_explorer_config=parse_career_explorer_config(os.getenv("CAREER_EXPLORER_CONFIG")),
     handoff_link_ttl_minutes=os.getenv("BACKEND_HANDOFF_LINK_TTL_MINUTES") or DEFAULT_HANDOFF_LINK_TTL_MINUTES,
+    skill_explorer_min_questions_before_finishing=os.getenv("BACKEND_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING")
+                                                  or DEFAULT_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING,
     integration_return_url_origins=[o.strip() for o in os.getenv("BACKEND_INTEGRATION_RETURN_URL_ORIGINS", "").split(",")
                                     if o.strip()],
     integration_webhooks_enabled=os.getenv("BACKEND_INTEGRATION_WEBHOOKS_ENABLED", "").lower() in ("1", "true"),
@@ -308,16 +320,37 @@ application_config = ApplicationConfig(
     llm_deep_reasoning_model=os.getenv("LLM_DEEP_REASONING_MODEL") or None,
     anthropic_api_key=os.getenv("ANTHROPIC_API_KEY") or None,
     ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
-    skill_linker=os.getenv("BACKEND_SKILL_LINKER") or SkillLinkerType.LINKING_AND_RANKING_PIPELINE,
+    skill_linker=os.getenv("BACKEND_SKILL_LINKER") or SkillLinkerType.LLM_PIPELINE,
     classifier_api_url=os.getenv("CLASSIFIER_API_URL") or None,
     classifier_api_key=os.getenv("CLASSIFIER_API_KEY") or None,
+    classifier_api_version=os.getenv("CLASSIFIER_API_VERSION") or ClassifierApiVersion.V2,
+    llm_reranker_url=os.getenv("LLM_RERANKER_URL") or None,
+    channels_config=parse_channels_config(enable_channels=os.getenv("BACKEND_ENABLE_CHANNELS"),
+                                          enable_telegram_bot=os.getenv("BACKEND_ENABLE_TELEGRAM_BOT"),
+                                          telegram_bot_token=os.getenv("BACKEND_TELEGRAM_BOT_TOKEN"),
+                                          telegram_webhook_secret=os.getenv("BACKEND_TELEGRAM_WEBHOOK_SECRET"),
+                                          telegram_webhook_url=os.getenv("BACKEND_TELEGRAM_WEBHOOK_URL"),
+                                          backend_url=backend_url),
+    speech_to_text_config=parse_speech_to_text_config(os.getenv(SPEECH_TO_TEXT_CONFIG_ENV_VAR)),
+    text_to_speech_config=parse_text_to_speech_config(os.getenv(TEXT_TO_SPEECH_CONFIG_ENV_VAR)),
 )
 
 set_application_config(application_config)
 
 if os.getenv("LLM_MODEL_NAME"):
     logger.warning("LLM_MODEL_NAME is no longer supported and is ignored, use LLM_DEFAULT_MODEL instead.")
-logger.info("Skill linker: %s", application_config.skill_linker.value)
+if application_config.skill_linker == SkillLinkerType.CLASSIFIER:
+    logger.info("Skill linker: %s, API version: %s, LLM reranker: %s", application_config.skill_linker.value,
+                application_config.classifier_api_version.value,
+                "enabled" if application_config.llm_reranker_url else "disabled")
+else:
+    logger.info("Skill linker: %s", application_config.skill_linker.value)
+logger.info("Speech-to-text: %s, locales: %s",
+            "enabled" if application_config.speech_to_text_config.enabled else "disabled",
+            sorted(locale.value for locale in application_config.speech_to_text_config.enabled_locales))
+logger.info("Text-to-speech: %s, locales: %s",
+            "enabled" if application_config.text_to_speech_config.enabled else "disabled",
+            sorted(locale.value for locale in application_config.text_to_speech_config.enabled_locales))
 logger.info("LLM provider: %s, models: %s", application_config.llm_provider,
             {tier.value: resolve_model_name(tier=tier, provider=application_config.llm_provider) for tier in ModelTier})
 
@@ -342,6 +375,12 @@ set_sentry_contexts()
 # Initialize Feature Loader
 ############################################
 feature_loader = FeatureLoader(application_config=application_config)
+
+
+############################################
+# Initialize the chat bots (Telegram)
+############################################
+channel_bots = build_channel_bots(application_config)
 
 
 ############################################
@@ -385,6 +424,12 @@ async def lifespan(_app: FastAPI):
     if app_cfg.integration_webhooks_enabled:
         webhook_sending = asyncio.create_task(send_due_webhooks(await get_webhook_notifier()))
         logger.info("Webhook notifications enabled.")
+    # Start the chat bots once the databases are ready: they register their webhooks in the background.
+    if channel_bots:
+        channels_metrics_service = await get_metrics_service(
+            metrics_db, app_cfg, await get_user_preferences_repository(application_db))
+        for channel_bot in channel_bots:
+            await channel_bot.start(channels_metrics_service)
 
     logger.info("Application started successfully.")
     # noinspection PyUnresolvedReferences
@@ -398,6 +443,12 @@ async def lifespan(_app: FastAPI):
         with suppress(asyncio.CancelledError):
             await webhook_sending
     await close_webhook_notifier()
+    # Let the chat bots finish the turns in progress while the features and the databases are still up.
+    for channel_bot in channel_bots:
+        try:
+            await channel_bot.stop()
+        except Exception as e:  # pylint: disable=broad-except
+            logger.exception("Failed to stop the %s bot: %s", channel_bot.channel.value, e)
 
     # Tear down features before shutting down the application
     # this is important to ensure that the features are properly cleaned up
@@ -563,6 +614,27 @@ app.include_router(search_router)
 # Add integration routes (users created by other platforms, hand-off links)
 ############################################
 add_integration_routes(app)
+
+############################################
+# Add channels routes (chat bots: Telegram, WhatsApp), when the deployment enables them (BACKEND_ENABLE_CHANNELS).
+# Off, the routes are not registered, so they are not in the OpenAPI spec the API gateway is built from either.
+############################################
+if application_config.channels_config.enabled:
+    add_channels_routes(app)
+    for _channel_bot in channel_bots:
+        app.include_router(_channel_bot.router())
+logger.info("Channels: %s, bots: %s", "enabled" if application_config.channels_config.enabled else "disabled",
+            [channel.value for channel in application_config.channels_config.enabled_bots])
+
+############################################
+# Add the voice input routes, when the deployment enables voice input (BACKEND_SPEECH_TO_TEXT_CONFIG).
+############################################
+add_speech_to_text_routes(app, auth, application_config.speech_to_text_config)
+
+############################################
+# Add the read aloud routes, when the deployment enables read aloud (BACKEND_TEXT_TO_SPEECH_CONFIG).
+############################################
+add_text_to_speech_routes(app, auth, application_config.text_to_speech_config)
 
 ############################################
 # Add metrics routes

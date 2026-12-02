@@ -1,0 +1,1369 @@
+{
+  "common": {
+    "buttons": {
+      "login": "Iniciar sesión",
+      "loginLink": "Iniciar sesión en {{appName}}",
+      "logout": "Cerrar sesión",
+      "submit": "Enviar",
+      "register": "Crear cuenta",
+      "registerLink": "Crear cuenta",
+      "startNewConversation": "Iniciar nueva conversación",
+      "settings": "Configuración",
+      "cancel": "Cancelar",
+      "confirm": "Sí, estoy seguro",
+      "backToLogin": "Volver a iniciar sesión",
+      "save": "Guardar",
+      "goBack": "Volver",
+      "restore": "Restaurar",
+      "revert": "Revertir",
+      "continue": "Continuar",
+      "noThankYou": "No, gracias",
+      "iWantToStay": "Quiero quedarme",
+      "yes": "Sí",
+      "no": "No",
+      "skip": "Omitir",
+      "yesExit": "Sí, salir",
+      "rebuildProfile": "Reconstruir perfil"
+    },
+    "fields": {
+      "email": "Correo electrónico",
+      "password": "Contraseña",
+      "confirmEmail": "Confirmar correo",
+      "confirmPassword": "Confirmar contraseña"
+    },
+    "validation": {
+      "validEmailRequired": "Por favor ingresa una dirección de correo válida",
+      "emailRequired": "Por favor introduce tu correo",
+      "passwordRequired": "Por favor introduce tu contraseña",
+      "emailsDoNotMatch": "Los correos no coinciden",
+      "passwordsDoNotMatch": "Las contraseñas no coinciden",
+      "passwordMinLength": "La contraseña debe tener al menos 8 caracteres.",
+      "passwordNeedLowercase": "La contraseña debe incluir al menos una letra minúscula.",
+      "passwordNeedUppercase": "La contraseña debe incluir al menos una letra mayúscula.",
+      "passwordNeedNumber": "La contraseña debe incluir al menos un número.",
+      "passwordNeedSpecialChar": "La contraseña debe incluir al menos un carácter especial como: !@#$%*& etc."
+    },
+    "chat": {
+      "errors": {
+        "messageLimit": "El límite del mensaje es de {{max}} caracteres.",
+        "invalidSpecialCharacters": "Caracteres especiales no válidos: {{chars}}"
+      }
+    },
+    "time": {
+      "onDate": "el {{date}}",
+      "yesterday": "ayer",
+      "daySingular": "día",
+      "dayPlural": "días",
+      "hourSingular": "hora",
+      "hourPlural": "horas",
+      "minuteSingular": "minuto",
+      "minutePlural": "minutos",
+      "ago": "hace {{time}}",
+      "justNow": "justo ahora"
+    },
+    "upload": {
+      "errors": {
+        "maxFileSize": "El archivo seleccionado es demasiado grande. El tamaño máximo es 3 MB.",
+        "tooDense": "Tu CV tiene más texto del que podemos procesar. Acorta el contenido o sube un archivo con menos páginas e inténtalo de nuevo.",
+        "emptyParse": "No pudimos detectar experiencias en tu CV. Por favor, verifica el archivo e inténtalo de nuevo.",
+        "generic": "Error al analizar tu CV. Por favor, inténtalo de nuevo o usa un archivo diferente.",
+        "rateLimit": "Demasiadas subidas a la vez. Por favor, espera un minuto e inténtalo de nuevo.",
+        "maxUploadsReached": "Has alcanzado el número máximo de subidas de CV para esta conversación. No se permiten más subidas.",
+        "duplicate": "Este CV ya ha sido subido. Selecciónalo de tus CVs subidos anteriormente.",
+        "unsupportedFileType": "Tipo de archivo no soportado. Permitidos: PDF, DOCX, TXT.",
+        "timeout": "La subida tardó demasiado. Esto suele pasar con conexiones lentas — revisa tu red e inténtalo de nuevo.",
+        "unauthorized": "No estás autorizado. Por favor, inicia sesión de nuevo.",
+        "uploadNotFound": "Subida no encontrada. Es posible que haya fallado al iniciar.",
+        "cvMarkdownTooLong": "El contenido de tu CV es demasiado largo. Por favor, acorta tu CV e inténtalo de nuevo."
+      }
+    },
+    "errors": {
+      "updateState": "No se pudo actualizar el estado del ranking de habilidades. Por favor inténtalo más tarde.",
+      "generic": "Algo salió mal. Por favor inténtalo de nuevo.",
+      "api": {
+        "requestTooLong": "Los datos enviados al servicio parecen ser demasiado grandes. Intentá nuevamente con un contenido más pequeño. Si el problema persiste, limpiá la caché de tu navegador y actualizá la página.",
+        "tooManyRequests": "Parece que estás realizando demasiadas solicitudes. Intentá nuevamente más tarde.",
+        "unexpectedError": "Algo ha ido mal por nuestro lado. Inténtalo de nuevo en un momento y, si sigue ocurriendo, copia la referencia de abajo y compártela con soporte.",
+        "serverConnectionError": "No se puede conectar con el servicio. Verificá tu conexión a Internet o intentá más tarde.",
+        "resourceNotFound": "El recurso solicitado no fue encontrado. Limpiá la caché de tu navegador y actualizá la página.",
+        "authenticationFailure": "Parece que no iniciaste sesión. Iniciá sesión para continuar.",
+        "permissionDenied": "Parece que no tenés los permisos necesarios. Cerrá sesión y volvé a iniciar sesión.",
+        "unableToProcessResponse": "Tuvimos un problema al procesar los datos. Limpiá la caché del navegador y actualizá la página o intentá más tarde.",
+        "serviceUnavailable": "El servicio no está disponible en este momento. Intentá nuevamente más tarde.",
+        "dataValidationError": "Parece haber un problema con tu solicitud. Si estás enviando datos, asegurate de que sean válidos e intentá nuevamente. Si el problema persiste, limpiá la caché de tu navegador y actualizá la página.",
+        "unableToProcessRequest": "Disculpas. Algo salió mal al procesar tu solicitud."
+      }
+    },
+    "status": {
+      "calculating": "Calculando",
+      "cancelling": "Cancelando",
+      "saving": "Guardando"
+    },
+    "backdrop": {
+      "loggingYouOut": "Cerrando sesión..."
+    },
+    "modal": {
+      "areYouSure": "¿Estás seguro?",
+      "areYouSureYouWantToExit": "¿Estás seguro de que quieres salir?"
+    }
+  },
+  "chat": {
+    "chatMessageField": {
+      "addActionAriaLabel": "añadir",
+      "moreActionsTooltip": "más acciones",
+      "sendMessageTooltip": "enviar mensaje",
+      "placeholders": {
+        "chatFinished": "La conversación ha finalizado. No puedes enviar más mensajes.",
+        "aiTyping": "La IA está escribiendo..., espera a que termine.",
+        "offline": "Estás desconectado. Conéctate a Internet para enviar un mensaje.",
+        "default": "Escribe tu mensaje...",
+        "uploading": "Subiendo CV...",
+        "bws": "Usa los botones de arriba para elegir lo que más y lo que menos prefieres."
+      },
+      "uploadCvIntro": "Puedes subir tu CV tan pronto como empecemos a explorar tus experiencias",
+      "uploadCvCollectExperiences": "PDF, DOCX, TXT • Máximo {{MAX_FILE_SIZE_MB}} MB • {{MAX_MARKDOWN_CHARS}} caracteres como límite",
+      "uploadCvOtherPhase": "La subida de CV solo está disponible durante la recopilación de experiencias",
+      "uploadCvLabel": "Subir CV",
+      "viewUploadedLabel": "CVs subidos anteriormente",
+      "sendFailed": "No se pudo enviar tu mensaje. Por favor, inténtalo de nuevo."
+    },
+    "chatMessage": {
+      "typingChatMessage": {
+        "typing": "Escribiendo",
+        "thinking": "Por favor, espera, esto podría tomar un momento",
+        "thinkingPreferenceElicitation": "Pensando en tu respuesta…",
+        "stillWorking": "Esto puede tardar un poco, sigo trabajando",
+        "thanksForWaiting": "Gracias por tu paciencia, sigo preparando tu respuesta"
+      },
+      "bwsTaskMessage": {
+        "whichWouldYouPrefer": "¿Cuál preferirías?",
+        "most": "Más:",
+        "least": "Menos:",
+        "submit": "Enviar",
+        "submitted": "Enviado",
+        "progress": "{{taskNumber}} de {{totalTasks}}"
+      },
+      "conversationConclusionFooter": {
+        "youCanNow": "Ahora puedes",
+        "viewAndDownloadCv": "Ver y descargar tu informe de habilidades",
+        "here": "aquí.",
+        "createAccountIntro": "Si te gustaría explorar tus habilidades y experiencias en el futuro, puedes",
+        "createAccount": "Crear una cuenta",
+        "verificationReminder": "Se ha enviado un correo de verificación a tu dirección de correo electrónico. Por favor verifica tu cuenta antes de iniciar sesión nuevamente.",
+        "feedbackWelcome": "Nos encantaría recibir más",
+        "feedbackLinkText": "comentarios",
+        "feedbackFromYouSuffix": "de tu parte. ¡Solo toma 5 minutos y nos ayuda a mejorar!",
+        "feedbackInProgressPrefix": "Por favor",
+        "feedbackInProgressLinkText": "Completa tus comentarios",
+        "feedbackInProgressSuffix": "para ayudarnos a mejorar tu experiencia!"
+      },
+      "sent": "enviado ",
+      "suggestedActions": {
+        "quickReplyButtons": {
+          "chooseOne": "Elige una:"
+        }
+      }
+    },
+    "chat": {
+      "notifications": {
+        "experiencesFetchFailed": "No se pudieron obtener las experiencias",
+        "logoutSuccess": "Sesión cerrada correctamente.",
+        "startConversationFailed": "Error al iniciar nueva conversación",
+        "startConversationSuccess": "Nueva conversación iniciada"
+      },
+      "backdrop": {
+        "loggingOut": "Cerrando tu sesión, espera un momento..."
+      },
+      "startNewConversationDialog": {
+        "title": "¿Iniciar nueva conversación?",
+        "content": "Una vez que inicies una nueva conversación, todos los mensajes de la conversación actual se perderán para siempre.",
+        "confirmation": "¿Estás seguro de que deseas iniciar una nueva conversación?"
+      },
+      "refreshConfirmationDialog": {
+        "title": "¿Estás seguro de que quieres actualizar?",
+        "content": "{{appName}} está escribiendo y actualizar la página puede causar problemas. Puedes perder el progreso de tu conversación actual.",
+        "question": "¿Quieres esperar a que {{appName}} termine o actualizar de todos modos?",
+        "waitButton": "Esperar a {{appName}}",
+        "refreshButton": "Actualizar"
+      },
+      "bwsTransitionMessage": "Ahora me gustaría entender qué es lo que más valoras en un trabajo. Te mostraré algunos conjuntos de actividades laborales — para cada uno, elige la que **más** prefieres y la que **menos** prefieres."
+    },
+    "chatProgressbar": {
+      "labels": {
+        "workTypes": "tipos de trabajo",
+        "experiences": "experiencias",
+        "questions": "preguntas",
+        "tasks": "tareas"
+      },
+      "phases": {
+        "initializing": "Inicializando...",
+        "intro": "Introducción",
+        "collecting": "Recopilando",
+        "exploring": "Explorando",
+        "discoveringPreferences": "Descubriendo preferencias",
+        "rankingOccupations": "Clasificando ocupaciones",
+        "recommendations": "Discutiendo recomendaciones",
+        "finished": "Conversación finalizada",
+        "unknown": "Fase desconocida"
+      }
+    },
+    "util": {
+      "feedbackThankYou": "Gracias por tomarte el tiempo de compartir tus valiosos comentarios.",
+      "ratingThankYou": "Gracias por calificar {{appName}}.",
+      "errorSomethingWentWrong": "Lo siento, parece que algo salió mal de mi lado... ¿Puedes actualizar la página e intentarlo de nuevo?",
+      "errorPleaseRepeat": "Lo siento, parece que algo salió mal de mi lado... ¿Puedes repetir eso?",
+      "messages": {
+        "experiencesIntro": "Estas son mis experiencias:"
+      }
+    },
+    "reaction": {
+      "components": {
+        "dislikeReasonPopover": {
+          "title": "Por favor, dinos ¿cuál es el problema?",
+          "closeButton": "cerrar comentarios",
+          "reasons": {
+            "inappropriateTone": "Tono inapropiado",
+            "offensiveLanguage": "Lenguaje ofensivo",
+            "biased": "Parcial",
+            "incorrectInformation": "Información incorrecta",
+            "irrelevant": "Irrelevante",
+            "confusing": "Confuso"
+          }
+        },
+        "reactionButtons": {
+          "likeLabel": "me gusta",
+          "dislikeLabel": "no me gusta",
+          "errors": {
+            "submitLike": "Tu reacción no se envió. Toca de nuevo para reintentar.",
+            "removeLike": "No pudimos quitar tu reacción. Toca de nuevo para reintentar.",
+            "submitDislike": "Tu reacción no se envió. Toca de nuevo para reintentar.",
+            "removeDislike": "No pudimos quitar tu reacción. Toca de nuevo para reintentar."
+          }
+        }
+      }
+    },
+    "cvUploadPolling": {
+      "uploadingCv": "Subiendo CV",
+      "cancelled": "Subida de CV cancelada",
+      "uploadedSuccessfully": "CV subido correctamente",
+      "converting": "Convirtiendo CV",
+      "processing": "Procesando CV",
+      "extractingExperiences": "Extrayendo experiencias",
+      "savingCv": "Guardando CV",
+      "failed": "Error al subir CV",
+      "failedToStart": "No pudimos iniciar tu subida. Inténtalo de nuevo.",
+      "networkErrorStatus": "Hemos perdido la conexión al comprobar tu subida. Puede que continúe y acabe bien — seguiremos reintentando.",
+      "failedToCancel": "No pudimos cancelar la subida. Puede que continúe en segundo plano.",
+      "uploadingFileNamed": "Subiendo {{filename}}...",
+      "thinkingMessage": "Procesando tu CV, esto puede tardar un rato..."
+    },
+    "chatHeader": {
+      "viewExperiences": "Mi informe de habilidades",
+      "feedbackMessage": "¡Nos encantaría conocer tus comentarios sobre tu experiencia hasta ahora!",
+      "giveFeedback": "Dar comentarios",
+      "feedbackMessagePlaceholder": "¡Nos encantaría conocer tu opinión! Comparte cualquier comentario o sugerencia para mejorar {{appName}}.",
+      "sendFeedback": "Enviar comentarios",
+      "feedbackSuccessMessage": "¡Gracias por tus comentarios!",
+      "formTitle": "Dar comentarios generales",
+      "giveGeneralFeedback": "Dar comentarios generales",
+      "userInfo": "Información del usuario",
+      "viewMyProfile": "Ver mi perfil",
+      "userIconAlt": "Icono de usuario",
+      "beforeYouGo": "Antes de irte",
+      "logoutConfirmationMessage": "¿Estás seguro de que deseas cerrar sesión?",
+      "anonymousAccountWarning": "Actualmente estás usando una cuenta anónima. Si cierras sesión, perderás el acceso a tu historial de conversaciones y experiencias.",
+      "logoutWarningAnonymous": "Si cierras sesión, perderás el acceso a tu historial de conversaciones y experiencias.",
+      "createAccountToSaveProgress": "Crea una cuenta para guardar tu progreso",
+      "continueYourJourneyLater": "y continuar tu experiencia más tarde.",
+      "nameLabel": "Nombre",
+      "namePlaceholder": "Tu nombre",
+      "emailLabel": "Correo electrónico",
+      "descriptionLabel": "Descripción",
+      "emailPlaceholder": "tu.correo@ejemplo.org",
+      "addScreenshot": "Agregar una captura de pantalla",
+      "requiredLabel": "(obligatorio)",
+      "cancelButton": "Cancelar"
+    },
+    "handoffReturn": {
+      "message": "¡Listo! Vuelve a {{site}} para continuar.",
+      "backTo": "Volver a {{site}}"
+    },
+    "readAloud": {
+      "readAloudAriaLabel": "Leer en voz alta",
+      "stopReadingAriaLabel": "Dejar de leer",
+      "loadingAriaLabel": "Preparando el audio, toca para cancelar",
+      "errors": {
+        "network": "Parece que no tienes conexión. Revisa tu conexión e inténtalo de nuevo.",
+        "rateLimited": "Se leyeron demasiados mensajes en poco tiempo. Espera un momento e inténtalo de nuevo.",
+        "unavailable": "No se pudo leer este mensaje en voz alta. Inténtalo de nuevo más tarde.",
+        "autoplayBlocked": "Tu navegador bloqueó el audio. Toca el altavoz de nuevo para reproducirlo.",
+        "unknown": "Algo salió mal al leer este mensaje en voz alta."
+      }
+    },
+    "voiceInput": {
+      "startRecordingAriaLabel": "Dicta tu mensaje",
+      "stopRecordingAriaLabel": "Detener la grabación",
+      "recording": "Grabando",
+      "transcribing": "Transcribiendo…",
+      "errors": {
+        "permissionDenied": "El acceso al micrófono está bloqueado. Permítelo en la configuración del navegador para dictar tu mensaje.",
+        "noMicrophone": "No se encontró ningún micrófono. Conecta uno o escribe tu mensaje.",
+        "noSpeech": "No pudimos oír nada. Inténtalo de nuevo, un poco más cerca del micrófono.",
+        "rateLimited": "Demasiadas grabaciones en poco tiempo. Espera un momento e inténtalo de nuevo.",
+        "unavailable": "No se pudo transcribir tu grabación. Inténtalo de nuevo o escribe tu mensaje.",
+        "network": "Parece que no tienes conexión. Revisa tu conexión e inténtalo de nuevo.",
+        "unknown": "Algo salió mal con la grabación. Inténtalo de nuevo o escribe tu mensaje."
+      }
+    }
+  },
+  "auth": {
+    "pages": {
+      "login": {
+        "welcomeTitle": "¡Bienvenido a {{appName}}!",
+        "welcomeBack": "¡Bienvenido de nuevo!",
+        "loginToYourAccountToContinue": "Inicia sesión en tu cuenta para continuar",
+        "loginUsing": "Inicia sesión usando",
+        "loggingYouIn": "Iniciando sesión...",
+        "loggingInAria": "Iniciando sesión",
+        "signInDescription": "Si ya tienes una cuenta de {{appName}}, introduce tu <0>correo electrónico</0> y tu <1>contraseña</1> para acceder, o elige <2>Google</2> para iniciar sesión.",
+        "dontHaveAnAccount": "¿Aún no tienes cuenta? Regístrate gratis.",
+        "needHelp": "Ayuda",
+        "fillInEmailAndPassword": "Por favor, rellene los campos de correo electrónico y contraseña",
+        "orLoginToYourAccountToContinue": "O inicia sesión en tu cuenta para continuar",
+        "or": "o",
+        "invitationCodeValid": "El código de invitación es válido",
+        "continueAsGuest": "Continuar como invitado",
+        "appHero": {
+          "discoverLine": "Descubre tus",
+          "skillsLine": "habilidades y fortalezas.",
+          "subheadline": "Tu camino guiado desde las habilidades hasta tu primer empleo — basado en lo que sabes, lo que has hecho y adónde quieres llegar.",
+          "signInTitle": "Iniciar sesión",
+          "cta": "Iniciar sesión",
+          "whatIsTitleBefore": "¿Qué es ",
+          "whatIsTitleBrand": "{{appName}}",
+          "feature1Title": "Descubre tus fortalezas",
+          "feature1Body": "Descubre qué habilidades ya tienes — de tu formación, tu trabajo y tu vida.",
+          "feature2Title": "Crea un CV que destaque",
+          "feature2Body": "Crea un CV profesional adaptado a lo que buscan los empleadores en {{country}}.",
+          "feature3Title": "Encuentra tu camino",
+          "feature3Body": "Explora carreras demandadas, entiende qué cualificaciones necesitas y conéctate con ofertas reales."
+        },
+        "components": {
+          "loginWithInviteCodeForm": {
+            "loginCode": "Código de inicio de sesión"
+          }
+        }
+      },
+      "register": {
+        "signUpTitle": "Crear una cuenta",
+        "signUpDescription": "Para crear una cuenta de {{appName}}, introduce tu <0>dirección de correo</0> y crea una <1>contraseña</1>. También puedes crear una cuenta con tu cuenta de <2>Google</2>.",
+        "emailPlaceholder": "Tu correo electrónico",
+        "passwordPlaceholder": "Crea una contraseña",
+        "confirmPasswordPlaceholder": "Repite la contraseña",
+        "welcomeTitle": "¡Bienvenido a {{appName}}!",
+        "welcomeBack": "¡Bienvenido de nuevo!",
+        "subtitle": "Necesitamos algo de información para comenzar",
+        "registerWithGoogle": "Continuar con Google",
+        "alreadyHaveAccount": "¿Ya tienes una cuenta?",
+        "registeringYou": "Creando tu cuenta...",
+        "enterRegistrationCode": "Ingresa tu código de registro",
+        "registrationCode": "Código de registro",
+        "andEitherContinueWith": "o continúa con",
+        "components": {
+          "registerWithEmailForm": {
+            "registeringAria": "Creando cuenta"
+          }
+        }
+      },
+      "landing": {
+        "continueAsGuest": "Continuar como invitado",
+        "subtitleBold": "Descubre todo tu potencial",
+        "subtitleBody": "Descubre y expresa tus habilidades a través de conversaciones naturales guiadas por IA. Crea tu perfil de habilidades y descarga un CV para impulsar tu búsqueda de empleo. Crea una cuenta gratuita para guardar tu progreso y volver a consultar tu historial de conversaciones.",
+        "invitationCodeValid": "El código de invitación es válido",
+        "welcome": "¡Bienvenido!",
+        "welcomeTitle": "¡Bienvenido a {{appName}}!",
+        "or": "o",
+        "loggingYouIn": "Iniciando sesión..."
+      },
+      "verifyEmail": {
+        "registrationThankYou": "Gracias por crear una cuenta en {{appName}}.",
+        "verificationEmailSentMessage": "Se ha enviado un correo de verificación a tu dirección de correo electrónico. Para continuar, primero verifica tu correo electrónico.",
+        "verificationEmailSentBadge": "Correo de verificación enviado"
+      },
+      "authHandler": {
+        "processing": "Un momento, estamos procesando tu solicitud...",
+        "savingPassword": "Guardando tu nueva contraseña...",
+        "savePassword": "Guardar contraseña",
+        "passwordRequirementsNotMet": "Asegúrate de que tu contraseña cumpla con todos los requisitos.",
+        "verifyEmailTitle": "Verificando tu correo electrónico",
+        "verifyEmailSuccess": "¡Correo verificado!",
+        "verifyEmailSuccessRedirect": "Tu correo electrónico ha sido verificado. En breve serás redirigido para iniciar sesión.",
+        "resetPasswordTitle": "Restablece tu contraseña",
+        "resetPasswordSubtitle": "Ingresa una nueva contraseña para {{email}}.",
+        "newPasswordPlaceholder": "Nueva contraseña",
+        "passwordResetSuccess": "Tu contraseña se ha actualizado.",
+        "passwordResetSuccessFull": "Tu contraseña se ha actualizado correctamente. Ahora puedes iniciar sesión con tu nueva contraseña.",
+        "recoverEmailTitle": "Restaurando tu correo electrónico",
+        "recoverEmailSuccess": "Tu dirección de correo electrónico ha sido restaurada.",
+        "recoverEmailSuccessWithEmail": "Tu dirección de correo electrónico ha sido restaurada a {{email}}. También hemos enviado un enlace para restablecer la contraseña a esa dirección como medida de precaución.",
+        "errors": {
+          "title": "Algo salió mal",
+          "invalidLink": "Este enlace no contiene la información requerida. Puede estar mal formado o incompleto.",
+          "linkInvalidOrExpired": "Este enlace no es válido o ha expirado. Por favor solicita uno nuevo.",
+          "unknownMode": "No reconocimos la acción solicitada por este enlace."
+        }
+      },
+      "handoff": {
+        "signingIn": "Iniciando tu sesión...",
+        "invalidLinkTitle": "No se puede usar este enlace",
+        "invalidLinkMessage": "Puede que haya expirado o que se haya reemplazado por uno más reciente. Vuelve a la plataforma desde la que llegaste y abre {{appName}} de nuevo."
+      }
+    },
+    "components": {
+      "anonymousAccountConversionDialog": {
+        "registerAccount": "Crear cuenta",
+        "registrationInfo": "Por favor crea una cuenta con un correo electrónico para mantener el acceso a esta conversación. Sin una cuenta, no podrás iniciar sesión nuevamente ni regresar a esta conversación.",
+        "emailWarning": "Asegúrate de usar el correo correcto, ya que no se podrá cambiar más tarde y se te pedirá verificarlo.",
+        "closeRegistrationForm": "Cerrar formulario para crear cuenta",
+        "invalidEmail": "Por favor ingresa una dirección de correo válida",
+        "emailsMismatch": "Asegúrate de que ambas direcciones de correo coincidan",
+        "passwordRequirementsNotMet": "Asegúrate de que tu contraseña cumpla todos los requisitos",
+        "registrationSuccess": "¡Cuenta creada con éxito!",
+        "verificationSentWithEmail": "Actualmente has iniciado sesión con el correo: {{email}}. Se ha enviado un correo de verificación a tu dirección. Verifica tu cuenta antes de volver a iniciar sesión.",
+        "registrationFailed": "No se pudo crear la cuenta"
+      },
+      "passwordReset": {
+        "forgotPassword": "¿Olvidaste tu contraseña?",
+        "pleaseEnterEmail": "Por favor ingresa tu dirección de correo electrónico",
+        "passwordResetEmailSent": "¡Correo de restablecimiento de contraseña enviado!",
+        "failedToSendResetEmail": "No pudimos enviar el correo para restablecer tu contraseña. Inténtalo de nuevo en un momento.",
+        "passwordResetLinkSent": "Se ha enviado un enlace de restablecimiento de contraseña a tu correo electrónico.",
+        "resetPassword": "Restablecer contraseña",
+        "closePasswordResetForm": "Cerrar formulario de restablecimiento"
+      },
+      "registrationCodeFormModal": {
+        "closeRegistrationCodeForm": "Cerrar formulario de código de registro",
+        "noRegistrationCodePrompt": "¿No tienes un código de registro?",
+        "reachOut": "Contáctanos"
+      },
+      "requestInvitationCodeFormModal": {
+        "requestAccessTitle": "Solicitar acceso a {{appName}}",
+        "requestAccessSubtitle": "Por favor, cuéntanos cómo planeas usar {{appName}}. Revisaremos tu solicitud cuidadosamente y nos pondremos en contacto contigo pronto.",
+        "closeRequestInvitationForm": "Cerrar formulario de solicitud de invitación",
+        "name": "Nombre",
+        "message": "Mensaje",
+        "messagePlaceholder": "Por favor comparte cómo planeas usar {{appName}}",
+        "invitationRequestSubmitSuccess": "Tu solicitud de acceso a {{appName}} se envió correctamente. Nos pondremos en contacto pronto.",
+        "invitationRequestSubmitError": "Ocurrió un error al enviar tu solicitud"
+      },
+      "requestInvitationCode": {
+        "requestLoginCode": "¿No tienes un código de inicio de sesión?"
+      },
+      "resendVerificationEmail": {
+        "emailNotVerified": "Tu correo electrónico no está verificado. Por favor revisa tu bandeja de entrada para el correo de verificación.",
+        "resendVerificationEmail": "Reenviar correo de verificación",
+        "resendVerificationEmailSuccess": "Correo de verificación enviado con éxito",
+        "resendVerificationEmailFailedWithMessage": "Error al enviar el correo de verificación: {{message}}"
+      },
+      "socialAuth": {
+        "orContinueWith": "O",
+        "loginWithGoogle": "Continuar con Google",
+        "googleLoginIsNotAvailableWhenOffline": "El inicio de sesión con Google no funciona sin conexión a internet.",
+        "accountNotRegistered": "Esta cuenta no está registrada. Por favor, contacta al proveedor de este enlace."
+      }
+    },
+    "loggingYouOutNotice": "Cerrando tu sesión...",
+    "errors": {
+      "loginFailedGeneric": "No pudimos iniciar tu sesión en este momento. Inténtalo de nuevo.",
+      "registerFailedGeneric": "No pudimos crear tu cuenta en este momento. Inténtalo de nuevo.",
+      "preferencesFetchFailedWithMessage": "Se produjo un error al obtener tus preferencias: {{message}}",
+      "firebase": {
+        "emailAlreadyInUse": "Ya existe una cuenta con este correo electrónico. Si creaste una cuenta con Google, usa el botón 'Iniciar sesión con Google' para iniciar sesión.",
+        "emailNotVerified": "El correo que estás usando está registrado, pero aún no ha sido verificado. Por favor verifica tu correo para continuar.",
+        "invalidCredential": "El correo/contraseña proporcionados no son válidos.",
+        "invalidEmail": "La dirección de correo no es válida.",
+        "operationNotAllowed": "Las cuentas de correo/contraseña no están habilitadas.",
+        "weakPassword": "La contraseña es demasiado débil.",
+        "userDisabled": "La cuenta de usuario ha sido deshabilitada.",
+        "userNotFound": "No se encontró un usuario con las credenciales proporcionadas.",
+        "wrongPassword": "La contraseña no es válida.",
+        "tooManyRequests": "Hemos bloqueado todas las solicitudes desde este dispositivo debido a actividad inusual. Inténtalo de nuevo más tarde.",
+        "internalError": "Ha ocurrido un error interno.",
+        "tooManyUsers": "Hay demasiados usuarios en este proyecto de Firebase.",
+        "invalidRegistrationCode": "El código de registro ingresado no es válido. Verifica el código e inténtalo nuevamente.",
+        "invalidInvitationCode": "El código de invitación ingresado no es válido. Verifica el código e inténtalo nuevamente.",
+        "invalidInvitationType": "El código que usaste es para crear una cuenta, no para iniciar sesión. Ve a la página de Crear cuenta.",
+        "invalidRegistrationType": "El código que usaste es para iniciar sesión, no para crear una cuenta. Ve a la página de Iniciar sesión.",
+        "popupClosedByUser": "La ventana emergente de Google se cerró antes de completar el inicio de sesión.",
+        "invalidLoginMethod": "Esta operación no está permitida con el método de inicio de sesión actual.",
+        "emailAlreadyVerified": "La dirección de correo ya está verificada."
+      }
+    },
+    "verificationEmailSentShort": "¡Correo de verificación enviado!"
+  },
+  "cv": {
+    "cvTypingChatMessage": {
+      "uploading": "Por favor espera mientras subo y analizo tu CV",
+      "uploadedReady": "El contenido de tu CV está en el campo de texto. Revísalo y envíalo cuando estés listo."
+    },
+    "uploadedCVsMenu": {
+      "backTitle": "Volver al menú principal",
+      "titleWithCount": "CVs subidos anteriormente ({{count}})",
+      "helpCollect": "Toca un CV para cargar su contenido en el campo de texto. Revísalo y envíalo cuando estés listo.",
+      "helpDisabled": "La selección de CV solo está disponible durante la fase de recopilación de experiencias.",
+      "empty": "No se encontraron CVs subidos."
+    },
+    "cancellableTypingChatMessage": {
+      "typing": "Escribiendo",
+      "thinking": "Por favor, espera, esto podría tomar un momento",
+      "cancel": "Cancelar"
+    }
+  },
+  "experiences": {
+    "experiencesDrawer": {
+      "components": {
+        "experienceEditForm": {
+          "components": {
+            "summaryEditField": {
+              "summaryPlaceholder": "Resumen de la experiencia",
+              "restoreFailed": "No pudimos restaurar ese resumen. Tu resumen anterior sigue guardado — inténtalo de nuevo.",
+              "restored": "Resumen restaurado."
+            },
+            "addSkillsDrawer": {
+              "title": "Seleccionar habilidades",
+              "helpTip": "Toca una habilidad para ver más detalles. Puedes seleccionar las habilidades que deseas agregar a tu experiencia.",
+              "subtitle": "Estas son habilidades adicionales de alto nivel identificadas por {{appName}} en función de tu experiencia.",
+              "okButton": "OK"
+            }
+          },
+          "updateSuccess": "¡Experiencia actualizada con éxito!",
+          "updateFailed": "Tus cambios no se han guardado. Inténtalo de nuevo en un momento.",
+          "skillsAddedSuccess": "¡Habilidades agregadas con éxito!",
+          "editTitle": "Editar experiencia",
+          "infoLabel": "Información de la experiencia",
+          "infoHelp": "Toca un campo para actualizar el tipo de trabajo, título, fechas, empresa, ubicación o resumen de tu experiencia.",
+          "field": {
+            "experienceTitlePlaceholder": "Título de la experiencia",
+            "experienceTitleRequired": "* Se requiere el título de la experiencia",
+            "startDatePlaceholder": "Fecha de inicio",
+            "endDatePlaceholder": "Fecha de finalización",
+            "companyPlaceholder": "Empresa",
+            "locationPlaceholder": "Ubicación"
+          },
+          "topSkillsHelpEdit": "Toca una habilidad para ver más detalles. Usa el menú para cambiar la etiqueta y el ícono de eliminar para quitarla. Toca el botón Agregar habilidad para añadir más.",
+          "addSkillButton": "Agregar habilidad",
+          "updatingBackdrop": "Actualizando experiencia...",
+          "maxCharsAllowed": "Máximo {{count}} caracteres permitidos."
+        },
+        "experiencesDrawerContent": {
+          "menu": {
+            "revert": "Revertir",
+            "edit": "Editar",
+            "delete": "Eliminar"
+          },
+          "actionsUnavailableUntilExplored": "Estas acciones estarán disponibles una vez que hayas discutido la experiencia en detalle con {{appName}}.",
+          "moreOptionsTitle": "Más opciones",
+          "topSkillsLabel": "Habilidades principales",
+          "topSkillsHelp": "Toca una habilidad para ver más detalles.",
+          "noSkillsYet": "Aún no se han descubierto habilidades",
+          "untitled": "¡Sin título!"
+        },
+        "skillPopover": {
+          "alsoKnownAs": "También conocido como:"
+        },
+        "experiencesDrawerHeader": {
+          "closeTitle": "Cerrar experiencias",
+          "lastUpdated": "Última actualización: {{date}}"
+        },
+        "restoreExperiencesDrawer": {
+          "title": "Restaurar experiencias",
+          "fetchFailed": "No pudimos cargar tus experiencias eliminadas ahora mismo. Están a salvo — inténtalo de nuevo.",
+          "empty": "No se encontraron experiencias eliminadas."
+        },
+        "downloadReportButton": {
+          "downloadCv": "Descargar informe de habilidades",
+          "downloading": "Descargando",
+          "helpTipBlockedMessage": "No puedes descargar el informe hasta que termines de explorar al menos una experiencia."
+        },
+        "shareReportButton": {
+          "shareReport": "Compartir informe",
+          "preparingPdf": "Preparando tu pdf",
+          "shareTitle": "Informe de experiencias",
+          "shareText": "Mira mi informe de experiencias",
+          "shareFailed": "No pudimos compartir tu informe. Puedes descargarlo y compartir el archivo directamente.",
+          "shareCanceled": "Se canceló el compartir por solicitud del usuario",
+          "share": "Compartir"
+        }
+      },
+      "deleteSuccess": "¡Experiencia eliminada con éxito!",
+      "deleteFailed": "Error al eliminar la experiencia.",
+      "userHasNoSessions": "El usuario no tiene sesiones",
+      "noActiveSession": "No hay una sesión activa",
+      "restoreSuccess": "¡Experiencia restaurada con éxito!",
+      "restoreFailed": "Error al restaurar la experiencia.",
+      "personalInfoTooltip": "Esta información proviene de tu perfil y se incluye en tu CV. Para cambiarla o quitarla, edita el archivo descargado.",
+      "andSkillsTitle": "Experiencias y habilidades",
+      "personalInformationTitle": "Información personal",
+      "personalInfo": {
+        "nameLabel": "Nombre:",
+        "emailLabel": "Correo:",
+        "locationLabel": "Ubicación:",
+        "educationLabel": "Educación:"
+      },
+      "uncategorizedTooltip": "Según la conversación, estas experiencias no pudieron categorizarse automáticamente.",
+      "restoreDeletedLink": "Restaurar experiencias eliminadas",
+      "unsavedChanges": {
+        "title": "Cambios sin guardar",
+        "content": "Tenés cambios sin guardar. ¿Seguro que querés cerrar sin guardar?",
+        "closeButton": "Cerrar",
+        "keepEditingButton": "Seguir editando"
+      },
+      "delete": {
+        "title": "Eliminar experiencia",
+        "content": "¿Seguro que querés eliminar esta experiencia? Esta acción no se puede deshacer.",
+        "confirmButton": "Eliminar"
+      },
+      "revert": {
+        "title": "Revertir experiencia",
+        "content": "¿Seguro que querés revertir esta experiencia a su versión sin editar? Esto va a sobrescribir los cambios que hiciste.",
+        "confirmButton": "Revertir"
+      },
+      "deletingBackdrop": "Eliminando experiencia...",
+      "restoringBackdrop": "Restaurando experiencia...",
+      "emptyStateMessage": "Aún no hemos descubierto experiencias. Sigamos conversando.",
+      "util": {
+        "workTypeDescription": {
+          "selfEmployment": "Trabajas por tu cuenta, diriges tu propio negocio o realizas trabajos freelance o por contrato",
+          "formalSectorWagedEmployment": "Tienes un trabajo remunerado y trabajas para un empleador, empresa u organización",
+          "formalSectorUnpaidTraineeWork": "Estás en un rol de formación o pasantía para adquirir habilidades o experiencia",
+          "unseenUnpaid": "Realizas trabajo no remunerado como cuidado, tareas del hogar o voluntariado comunitario",
+          "uncategorized": "{{appName}} no pudo categorizar este tipo de trabajo"
+        },
+        "errors": {
+          "experienceTitleMaxLength": "Máximo {{max}} de caracteres permitido.",
+          "companyMaxLength": "Máximo {{max}} de caracteres permitido.",
+          "locationMaxLength": "Máximo {{max}} de caracteres permitido.",
+          "summaryMaxLength": "Máximo {{max}} de caracteres permitido.",
+          "timelineMaxLength": "Máximo {{max}} de caracteres permitido."
+        }
+      },
+      "reportTitle": "Tu Informe de Habilidades de {{appName}}",
+      "educationLabel": "EDUCACIÓN",
+      "experiencesAndSkillsLabel": "EXPERIENCIAS Y HABILIDADES"
+    },
+    "report": {
+      "skillsReportTitle": "Informe de habilidades",
+      "skillsDescriptionTitle": "Descripción de habilidades",
+      "experiencesTitle": "EXPERIENCIAS",
+      "selfEmploymentTitle": "Trabajo por cuenta propia",
+      "salaryWorkTitle": "Trabajo asalariado",
+      "unpaidWorkTitle": "Trabajo no remunerado",
+      "traineeWorkTitle": "Trabajo como aprendiz",
+      "uncategorizedTitle": "Sin categoría",
+      "topSkillsTitle": "Habilidades principales: ",
+      "skillsDescriptionText": "A continuación encontrarás una lista de las habilidades descubiertas durante tu conversación con {{appName}}, junto con sus descripciones.",
+      "disclaimer": {
+        "part1": "Aviso: ",
+        "part2": "Las habilidades listadas se basan en una conversación con el candidato, no han sido verificadas o validadas por Tabiya y pueden ser inexactas. ",
+        "part3": "La información debe ser verificada antes de usarla para la búsqueda de empleo, entrevistas o para crear un CV. Para revisar esta información, vuelve a hablar con {{appName}} o crea un CV completo basado en este informe."
+      },
+      "bodyText": "Este informe resume la información clave recopilada durante una conversación con {{appName}} el {{date}}. {{appName}} es un chatbot de IA que ayuda a los buscadores de empleo a explorar sus habilidades y experiencias. Este informe presenta la experiencia laboral del candidato y las habilidades identificadas en cada experiencia. Esta información puede usarse para guiar la búsqueda de empleo y resaltar sus habilidades al postular, especialmente durante entrevistas con posibles empleadores. Puede ser un buen punto de partida para crear un CV completo.",
+      "format": {
+        "pdf": "PDF",
+        "docx": "DOCX"
+      }
+    }
+  },
+  "features": {
+    "skillsRanking": {
+      "components": {
+        "skillsRankingPrompt": {
+          "mainMessage": "¡Casi terminamos! Responde unas pocas preguntas finales de investigación y te enviaremos <0>{{compensationAmount}}</0> de saldo una vez que completes todas las tareas."
+        },
+        "skillsRankingBriefing": {
+          "introWorkBased": "Si te interesa, puedo calcular qué porcentaje de las oportunidades en <0>{{jobPlatformUrl}}</0> coincide con tus habilidades y cómo te comparas con otros buscadores — solo necesitas mostrarme cuánto valor tiene esta información para ti.",
+          "introTimeBased": "Si te interesa, puedo calcular qué porcentaje de las oportunidades en <0>{{jobPlatformUrl}}</0> coincide con tus habilidades y cómo te comparas con otros buscadores. Esto puede tomar algo de tiempo — si no quieres esperar más, puedes hacer clic en <0>cancelar</0> en cualquier momento en el siguiente mensaje mientras calculo. Cuando estés listo haz clic en <1>continuar</1>.",
+          "puzzleInstructions": "Verás letras inclinadas en algunas pantallas. Gira cada letra hasta ponerla derecha utilizando los botones de rotación. Puedes cancelar en cualquier momento. En el 5% de los casos, <0>más letras corregidas = mayor probabilidad de recibir la información.</0> El resto del tiempo depende de mí.",
+          "failedToContinue": "No se pudo continuar. Por favor, inténtalo más tarde."
+        },
+        "skillsRankingProofOfValue": {
+          "waitingMessage": "Espera mientras realizo los cálculos, o haz clic en cancelar en cualquier momento si ya no quieres seguir esperando la información.",
+          "puzzleAutoCompleteMessage": "Completando automáticamente los rompecabezas restantes..."
+        },
+        "skillsRankingCompletionAdvice": {
+          "adviceMessage": "Un consejo: Estos números son para ti. ¿Cómo podrían cambiar la forma en que buscas puestos esta semana? Haz una pausa y considera dónde tu tiempo y energía se invierten mejor en tu estrategia para encontrar empleo."
+        },
+        "skillsRankingRetypedRank": {
+          "question_1": "Última pregunta: recordemos lo que te dije más arriba sobre tu propio encaje con las oportunidades:",
+          "question_2": "vuelve a revisar lo que dije tres mensajes atrás, qué porcentaje de oportunidades",
+          "question_3": " en",
+          "question_4": " cumples con las habilidades clave?",
+          "sliderAria": "Control deslizante percentil de rango reescrito"
+        },
+        "skillsRankingPerceivedRank": {
+          "questionWithDisclosure": "Ahora, piensa en estos 100 usuarios de <0>{{jobPlatformUrl}}</0>, que son mayormente buscadores de empleo de Sudáfrica de 18–34 años con un 'matric' de una escuela de township o rural. <0>¿Exactamente cuántos de esos 100</0> crees que encajarían con <0>menos oportunidades</0> en <0>{{jobPlatformUrl}}</0> <0>que tú</0>?",
+          "questionWithoutDisclosure": "Antes de terminar de verdad nuestra conversación, tengo solo una última pregunta relacionada con lo anterior — si piensas en 100 personas que son buscadores de empleo de Sudáfrica de 18–34 años con un 'matric' de una escuela de township o rural. ¿Cuántos de esos 100 crees que encajarían con <0>menos puestos</0> en <1>{{jobPlatformUrl}}</1> que tú?",
+          "sliderAria": "Control deslizante percentil de rango percibido"
+        },
+        "skillsRankingDisclosure": {
+          "skillsRankingMarketDisclosure": {
+            "message_1": "Cumples las habilidades clave para el ",
+            "message_2": " de las oportunidades publicadas en ",
+            "message_3": ". ¡Es un rango sólido de opciones!"
+          },
+          "skillsRankingJobSeekerDisclosure": {
+            "pendingMessage": "¡Gracias! Estamos verificando las últimas oportunidades de {{jobPlatformUrl}} para que los números sean precisos. Compartiremos tus resultados pronto o puedes preguntar por ellos cuando te llamemos para la encuesta telefónica.",
+            "comparisonPart1_prefix": "Además, ",
+            "comparisonPart1_main": "Comparado con otros usuarios de \n{{jobPlatformUrl}}\n, estás en el grupo [\n{{groupIndex}}\n] de \n{{groupTotal}}\n.",
+            "comparisonPart2_prefix": "Imagina alinear a 100 usuarios de \n{{jobPlatformUrl}}\n desde los que encajan con menos hasta los que encajan con más puestos. Dividimos la fila en cinco bloques de 20 personas. El bloque 1 (los 20 más altos) encaja con más puestos; el bloque 5 (los 20 más bajos) con menos. Estás en el bloque ",
+            "comparisonPart2_group": "[\n{{groupIndex}}\n]",
+            "comparisonPart2_middle": ", que es el bloque ",
+            "comparisonPart2_label": "[\n{{comparisonLabel}}\n]",
+            "comparisonPart2_suffix": ".",
+            "updateError": "No se pudo actualizar el estado de clasificación de habilidades. Por favor, inténtalo de nuevo más tarde."
+          }
+        },
+        "rotateToSolve": {
+          "instructions1": "Gira cada letra hasta que quede derecha. Selecciona una letra haciendo clic y luego gírala en sentido horario con",
+          "instructions2": " o antihorario con.",
+          "allCompleteMessage": "¡Todos los rompecabezas completados! ¡Bien hecho!",
+          "puzzleCompleteMessage": "¡Rompecabezas completado! Resuelve otro o cancela si no te interesa tanto la información.",
+          "rotateLeftAria": "Rotar carácter en sentido antihorario",
+          "rotateRightAria": "Rotar carácter en sentido horario"
+        }
+      }
+    }
+  },
+  "consent": {
+    "components": {
+      "consentPage": {
+        "beforeWeBeginTitle": "Antes de comenzar...",
+        "introPart1": "Creamos esta herramienta de IA con cuidado para ayudarte a ti y a otros jóvenes como tú a explorar sus habilidades y descubrir nuevas oportunidades.",
+        "introHighlightResponsibly": "¡Por favor usa la IA de manera responsable!",
+        "introPart2": "La tecnología de IA es nueva y está lejos de ser perfecta. No entiende el contexto como los humanos.",
+        "introPart3": "Verifica siempre los detalles importantes y evita compartir información personal sobre ti y otras personas con la IA durante la conversación.",
+        "introPart4": "¡Ayúdanos a mantener todas las interacciones con la IA seguras y positivas! 😊",
+        "termsAndConditions": "Términos y Condiciones",
+        "privacyPolicy": "Política de Privacidad",
+        "checkboxTermsAndConditions": "He leído y acepto los <0>{{terms_and_conditions}}</0> de {{appName}}.",
+        "checkboxPrivacyPolicy": "He leído y acepto la <0>{{privacy_policy}}</0> de {{appName}}.",
+        "areYouReady": "¿Estás listo para comenzar?",
+        "acceptButton": "Sí, estoy listo",
+        "withSupportFrom": "Con el apoyo de",
+        "modalApology": "Lamentamos que hayas decidido no aceptar los {{terms_and_conditions}} y la {{privacy_policy}}.",
+        "modalCannotProceed": "No podrás continuar y se cerrará tu sesión",
+        "modalLoggedOutHighlight": "cerrará tu sesión.",
+        "modalYesExit": "Sí, salir",
+        "snackbarAgreementAccepted": "Acuerdo aceptado",
+        "snackbarUserNotFound": "Usuario no encontrado",
+        "snackbarLoggedOutSuccess": "Sesión cerrada correctamente.",
+        "snackbarLoggedOutFailure": "Error al cerrar sesión.",
+        "snackbarFailedUpdatePreferences": "Error al actualizar las preferencias del usuario"
+      }
+    }
+  },
+  "sensitiveData": {
+    "components": {
+      "sensitiveDataForm": {
+        "title": "Proporciona tu información",
+        "subtitle": "Usamos tus datos para personalizar tu experiencia y podemos contactarte sobre {{appName}}.",
+        "unskippableSubtitle": "Por favor proporciona la siguiente información para continuar.",
+        "skippableSubtitle": "Puedes omitir este paso.",
+        "helpTipText": "Tu información se cifra mediante un sistema de cifrado de extremo a extremo de última generación y se almacena de forma segura.",
+        "failedToLoadConfig": "Error al cargar la configuración del formulario",
+        "failedToLoadProgrammes": "No pudimos cargar los programas de esta institución ahora mismo. Inténtalo seleccionándola de nuevo.",
+        "fieldRequired": "Este campo es obligatorio.",
+        "invalidForm": "Por favor corrige los campos marcados antes de enviar.",
+        "savedSuccess": "Datos personales guardados correctamente y de forma segura.",
+        "errorDefault": "No se pudieron guardar los datos personales. Inténtalo de nuevo y, si el problema persiste, limpia la caché del navegador y actualiza la página.",
+        "errorEncryptedDataTooLarge": "Los datos personales parecen demasiado grandes para guardarse. Intenta ingresar valores más pequeños en los campos. Si el problema persiste, limpia la caché del navegador y actualiza la página.",
+        "collectionSkipped": "Se omitió la recopilación de datos personales.",
+        "rejectParagraph1": "Lamentamos que hayas decidido no proporcionar tus datos. Proporcionar esta información ayuda a {{appName}} a ofrecerte una experiencia más personalizada. No podrás continuar y se cerrará tu sesión.",
+        "skipParagraph1": "Lamentamos que prefieras no proporcionar tus datos. Proporcionar esta información ayuda a {{appName}} a ofrecerte una experiencia más personalizada. Ten en cuenta que si omites este paso,",
+        "skipParagraph1Highlighted": " no podrás proporcionar esta información más adelante.",
+        "startConversation": "Iniciar conversación",
+        "areYouSureYouWantToSkip": "¿Estás seguro de que quieres omitirlo?",
+        "yesSkip": "Sí, omitir",
+        "shareData": "Compartir datos",
+        "skipping": "Omitiendo...",
+        "refreshPage": "Actualizar página",
+        "fields": {
+          "firstName": "Nombre",
+          "lastName": "Apellido",
+          "institution": "Institución",
+          "institutionSearchPlaceholder": "Empieza a escribir para buscar...",
+          "programme": "Programa",
+          "programmeSelectPlaceholder": "Selecciona un programa",
+          "programmeSelectFirstPlaceholder": "Selecciona una institución primero",
+          "schoolYear": "Año Escolar",
+          "typeAtLeastXChars": "Escribe al menos 2 caracteres para buscar",
+          "searching": "Buscando...",
+          "noInstitutionsFound": "No se encontraron instituciones",
+          "selectInstitutionFirst": "Selecciona una institución primero",
+          "loadingProgrammes": "Cargando programas...",
+          "noProgrammesAvailable": "No hay programas disponibles"
+        },
+        "loadingForm": "Cargando formulario...",
+        "schoolYearOptions": {
+          "year1": "Año 1",
+          "year2": "Año 2",
+          "year3": "Año 3",
+          "year4": "Año 4"
+        }
+      },
+      "enumField": {
+        "pleaseSelectX": "Por favor, seleccione {{x}}",
+        "clearSelection": "Limpiar selección",
+        "searchPlaceholder": "Buscar…",
+        "searchAriaLabel": "Buscar opciones"
+      },
+      "multipleSelectField": {
+        "searchPlaceholder": "Buscar…",
+        "searchAriaLabel": "Buscar opciones",
+        "selectAtLeastOne": "Por favor selecciona al menos un {{field}}"
+      }
+    }
+  },
+  "feedback": {
+    "overallFeedback": {
+      "feedbackForm": {
+        "components": {
+          "customerSatisfactionRating": {
+            "questionText": "Por último, nos encantaría conocer tu opinión sobre tu experiencia hasta ahora. ",
+            "ratingLabelLow": "Insatisfecho",
+            "ratingLabelHigh": "Satisfecho",
+            "submitSuccess": "¡Calificación enviada con éxito!",
+            "submitError": "Tu valoración no se ha enviado. Inténtalo de nuevo en un momento."
+          },
+          "feedbackFormContent": {
+            "previous": "Anterior",
+            "next": "Siguiente"
+          }
+        },
+        "submitSuccess": "¡Comentarios enviados con éxito!",
+        "submitError": "Tu comentario no se ha enviado. Inténtalo de nuevo en un momento. Si sigue ocurriendo, usa la referencia que aparece cuando algo falla y avísalo a soporte.",
+        "helpUsImprove": "Ayúdanos a mejorar!",
+        "closeForm": "cerrar formulario de comentarios",
+        "submittingFeedback": "Enviando comentarios..."
+      }
+    },
+    "bugReport": {
+      "reportBug": "Reportar un error"
+    },
+    "feedbackModal": {
+      "title": "Reportar un error o enviar comentarios",
+      "subtitle": "Cuéntanos qué ha pasado o qué nos ayudaría. Leemos cada mensaje.",
+      "type": {
+        "bug": "Error",
+        "feedback": "Comentario",
+        "idea": "Idea"
+      },
+      "priority": {
+        "low": "Baja",
+        "medium": "Media",
+        "high": "Alta"
+      },
+      "messagePlaceholder": "Describe qué ha pasado, qué esperabas o cualquier comentario...",
+      "addScreenshot": "Añadir captura de pantalla",
+      "removeScreenshot": "Eliminar captura de pantalla",
+      "screenshotAlt": "Captura de pantalla adjunta",
+      "cancel": "Cancelar",
+      "send": "Enviar",
+      "successMessage": "¡Gracias por tus comentarios!",
+      "errorMessage": "No hemos podido enviar tus comentarios. Inténtalo de nuevo."
+    }
+  },
+  "error": {
+    "errorPage": {
+      "illustrationAlt": "ilustración de error",
+      "defaultMessage": "Algo ha ido mal con {{appName}}. Prueba a recargar la página y, si sigue ocurriendo, copia la referencia de abajo y compártela con soporte.",
+      "notFound": "Error 404 - Página no encontrada",
+      "refreshButton": "Actualizar página"
+    },
+    "restAPIError": {
+      "storyChooseMessageLabel": "Elegí un mensaje de error para mostrar en una notificación:",
+      "storySelectPlaceholder": "Seleccioná un mensaje de error"
+    },
+    "supportReference": {
+      "copyButton": "Copiar para soporte",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar al portapapeles",
+      "heading": "Si esto sigue pasando, copia los datos de abajo y compártelos con soporte:",
+      "expand": "Ver mensaje completo",
+      "collapse": "Ver menos",
+      "close": "Cerrar"
+    }
+  },
+  "app": {
+    "isOnlineProvider": {
+      "offline": "Estás sin conexión",
+      "backOnline": "Has vuelto a estar en línea"
+    },
+    "compassLogoAlt": "Logo de {{appName}}"
+  },
+  "info": {
+    "infoDrawer": {
+      "frontendTitle": "Frontend",
+      "backendTitle": "Backend",
+      "applicationInformation": "Información de la aplicación",
+      "closeApplicationInformation": "Cerrar información de la aplicación",
+      "versionInfo": {
+        "date": "Fecha",
+        "version": "Versión",
+        "buildNumber": "Número de compilación",
+        "gitSha": "GIT SHA"
+      }
+    }
+  },
+  "theme": {
+    "confirmModalDialog": {
+      "closeConfirmModal": "Cerrar modal de confirmación"
+    },
+    "passwordInput": {
+      "togglePasswordVisibility": "Mostrar u ocultar contraseña"
+    },
+    "helpTip": {
+      "tooltip": "ayuda"
+    }
+  },
+  "i18n": {
+    "languageContextMenu": {
+      "selector": "Selector de idioma"
+    }
+  },
+  "_deprecated": {
+    "bias_experience_accuracy": "Sesgo y precisión de la experiencia",
+    "inaccurate": "Inexacto",
+    "very_accurate": "Muy preciso",
+    "skill_accuracy": "Precisión de habilidades",
+    "final_feedback": "Comentarios finales",
+    "difficult": "Difícil",
+    "easy": "Fácil",
+    "unlikely": "Poco probable",
+    "likely": "Probable"
+  },
+  "steps": {
+    "biasAndExperience": "Sesgo y Precisión de la Experiencia",
+    "skillAccuracy": "Precisión de Habilidades",
+    "finalFeedback": "Comentarios finales"
+  },
+  "labels": {
+    "inaccurate": "Inexacto",
+    "veryAccurate": "Muy preciso",
+    "difficult": "Difícil",
+    "easy": "Fácil",
+    "unlikely": "Improbable",
+    "likely": "Probable"
+  },
+  "buttons": {
+    "submit": "Enviar",
+    "next": "Siguiente",
+    "previous": "Anterior"
+  },
+  "careerExplorer": {
+    "title": "Explorador de carreras",
+    "subtitle": "Descubre qué carreras encajan con tus habilidades — salarios, cualificaciones y principales empleadores.",
+    "placeholder": "Pregunta sobre un sector...",
+    "send": "Enviar"
+  },
+  "careerReadiness": {
+    "backToModules": "Volver a todos los módulos",
+    "emptyList": "No hay módulos disponibles en este momento.",
+    "introduction": "Trabaja cada módulo a tu ritmo. Cada uno es una conversación guiada por IA centrada en un área de habilidades concreta. Retoma donde lo dejaste o empieza un módulo nuevo.",
+    "pageTitle": "Preparación profesional",
+    "pageDescription": "Desarrolla las habilidades que buscan los empleadores más allá de tu formación técnica",
+    "subNavTitle": "Prepárate — Módulo {{number}}",
+    "listError": "No se pudieron cargar los módulos. Inténtalo de nuevo.",
+    "statusDone": "Hecho",
+    "statusInProgress": "En progreso",
+    "statusNotStarted": "No iniciado",
+    "statusUnlocked": "No iniciado",
+    "moduleNotFound": "Módulo no encontrado.",
+    "moduleComplete": "¡Módulo completado! Bien hecho.",
+    "progressTitle": "Tu progreso",
+    "progressDescription": "Módulos de preparación profesional que has completado",
+    "progressCompleted": "completados",
+    "progressRemaining": "restantes",
+    "quizRetry": "Reintentar",
+    "quizQuestionOf": "Pregunta {{current}} de {{total}}",
+    "quizNext": "Siguiente",
+    "quizPrevious": "Anterior",
+    "quizPassedNotification": "¡Has completado el módulo!",
+    "quizFailedNotification": "No has aprobado. Puedes reintentar el quiz.",
+    "quizPassedInline": "¡Has completado el módulo!",
+    "quizFailedInline": "No has aprobado. Puedes volver a hacer el quiz.",
+    "quizCorrectAnswersSummary": "Respuestas correctas: {{answers}}",
+    "quizPassedAgentMessage": "Has obtenido {{score}}/{{total}}. ¡Enhorabuena, has aprobado! Ahora puedes seguir haciéndome preguntas de seguimiento sobre este tema.",
+    "quizShowAnswers": "Mostrar respuestas",
+    "quizHideAnswers": "Ocultar respuestas",
+    "quizWrongAnswersTitle": "Revisa las respuestas incorrectas",
+    "quizCorrectAnswer": "Respuesta correcta",
+    "quizYourAnswer": "Tu respuesta",
+    "chatLockedUntilQuizPassed": "Puedes seguir chateando después de aprobar el quiz.",
+    "modulesTitle": "Módulos",
+    "modulesCompletedOfTotal": "{{completed}} de {{total}} módulos",
+    "upNext": "Lo siguiente",
+    "takes30Min": "Tarda ~30 min",
+    "approx30Min": "~30 minutos",
+    "continue": "Continuar",
+    "chat": "Iniciar",
+    "heroTitle": "Prepárate para trabajar",
+    "heroDescription": "Seis módulos para prepararte para el mercado laboral — redacción de CV, entrevistas, habilidades laborales y más. Trabájalos a tu propio ritmo.",
+    "illustration": "Ilustración",
+    "moduleTitles": {
+      "professionalIdentity": "Comprender tu identidad profesional",
+      "cvDevelopment": "¿Cómo escribir un CV?",
+      "coverLetterMotivation": "Redactar cartas de presentación y declaraciones de motivación",
+      "interviewPreparation": "Prepararse para entrevistas de trabajo",
+      "workplaceReadiness": "Prepararse para empezar un nuevo trabajo: preparación para el entorno laboral",
+      "entrepreneurship": "Emprendimiento y desarrollo empresarial"
+    }
+  },
+  "home": {
+    "dashboard": "Tu Centro de Carrera",
+    "backToDashboard": "Volver al panel",
+    "welcomeBack": "Bienvenido de nuevo, {{name}}",
+    "subtitle": "{{appName}} es el puente entre lo que has aprendido y hacia dónde te diriges. Chatea con la IA para descubrir tus habilidades, prepararte para entrevistas y explorar rutas profesionales reales.",
+    "profileStrength": "Tu fortaleza de perfil actual es {{progress}}%.",
+    "profileStrengthHint": "Es un buen comienzo — prueba Mis Habilidades e Intereses para descubrir más sobre lo que sabes y disfrutas.",
+    "seeProfile": "Ver perfil →",
+    "whatToDo": "¿Qué te gustaría hacer hoy?",
+    "whatToDoSubtitle": "Cada módulo es una conversación guiada por IA o un recurso para ayudarte en tu camino profesional.",
+    "hero": {
+      "headline1": "Descubramos",
+      "headline2": "Tus habilidades y fortalezas",
+      "body": "Tu camino guiado desde las habilidades hasta tu primer empleo. Empieza descubriendo lo que aportas: luego explora carreras, desarrolla tu preparación profesional y encuentra oportunidades reales en {{country}}.",
+      "illustrationAlt": "Persona en un poste de señales en un camino, explorando direcciones profesionales"
+    },
+    "cta": {
+      "buildProfileTitle": "Crea tu perfil",
+      "buildProfileDesc": "Empieza descubriendo lo que aportas, crea un informe integral de habilidades y dinos qué tipo de trabajo te interesa",
+      "buildProfileCta": "Iniciar chat de perfil",
+      "explorePathsTitle": "Explorador de carreras",
+      "explorePathsDesc": "Explora los sectores y carreras que te interesan: salarios, itinerarios de cualificación, programas de formación y principales empleadores.",
+      "explorePathsCta": "Explorar trayectorias profesionales",
+      "jobMatchesTitle": "Coincidencias de empleo",
+      "jobMatchesDesc": "Ofertas reales en {{country}}, ajustadas a lo que puedes hacer ahora mismo.",
+      "jobMatchesCta": "Explora tus empleos"
+    },
+    "jobReadySection": {
+      "title": "Prepárate para el empleo",
+      "description": "¿Necesitas ayuda para buscar trabajo? Recorre estos módulos y gana confianza para tu CV, entrevistas y todo lo demás.",
+      "seeFullCourse": "Ver lista completa del curso →",
+      "startLearning": "COMENZAR A APRENDER",
+      "continueLearning": "SEGUIR APRENDIENDO",
+      "chat": "Iniciar",
+      "startChat": "Comenzar a aprender",
+      "continueProfileChat": "Continuar aprendiendo",
+      "completedLearning": "COMPLETADO",
+      "viewModule": "Ver módulo",
+      "locked": "Bloqueado",
+      "empty": "Aún no hay módulos del curso disponibles.",
+      "loadError": "No pudimos cargar tu progreso del curso. Inténtalo más tarde.",
+      "loading": "Cargando módulos del curso",
+      "durationHint": "Tarda unos 30–40 min"
+    },
+    "myExperience": {
+      "sectionTitle": "Mi experiencia",
+      "cardTitle": "Ver mi informe de habilidades",
+      "cardSubtitle": "Descarga y comparte tu CV personalizado."
+    },
+    "profile": {
+      "title": "Mi Perfil",
+      "subtitle": "Ver y gestionar tu información de perfil",
+      "myProfile": "Mi Perfil",
+      "myAccount": "Mi Cuenta",
+      "security": "Seguridad",
+      "preferences": "Preferencias",
+      "profileSection": "Perfil",
+      "moduleProgress": "Progreso de Módulos",
+      "skillsDiscovered": "Progreso de Construye",
+      "name": "Nombre",
+      "email": "Correo electrónico",
+      "language": "Idioma",
+      "termsAccepted": "Términos y Condiciones Aceptados",
+      "location": "Ubicación",
+      "school": "Escuela",
+      "program": "Programa",
+      "year": "Año",
+      "notProvided": "No proporcionado",
+      "notAvailable": "No disponible",
+      "viewMyCv": "Ver mi informe de habilidades",
+      "share": "Compartir",
+      "shareProfileUnavailable": "Compartir no está disponible en este dispositivo.",
+      "linkCopied": "Enlace del perfil copiado al portapapeles",
+      "skillsInterestsProgressTitle": "Progreso de Construye",
+      "jobReadiness": "Preparación profesional",
+      "skillsInterestsProgressDescription": "Hasta dónde has avanzado en tu conversación de descubrimiento de habilidades",
+      "moduleCompleted": "completado",
+      "moduleRemaining": "restante",
+      "noSkillsYet": "¡Aún no se han descubierto habilidades. Comienza una conversación para descubrir tus habilidades!",
+      "workSkills": "Habilidades laborales y otras",
+      "educationSkills": "Habilidades educativas",
+      "noEducationSkillsYet": "Aún no se han descubierto habilidades educativas.",
+      "careerExplorer": "Explorador de carreras",
+      "noSectorsYet": "Aún no se han explorado sectores.",
+      "sectorsExplored": "Has explorado {{count}} sector(es)",
+      "profileStrength": "Fortaleza del perfil",
+      "careerPathways": "Trayectorias profesionales",
+      "browseAllPathways": "Ver todo →",
+      "skillsShowLess": "Mostrar menos",
+      "skillsShowAll": "Mostrar las {{count}} →",
+      "pathways": {
+        "mining": {
+          "title": "Minería",
+          "description": "Extracción subterránea, seguridad y operación de equipos"
+        },
+        "energy": {
+          "title": "Energía",
+          "description": "Generación eléctrica, solar y mantenimiento de redes"
+        },
+        "agriculture": {
+          "title": "Agricultura",
+          "description": "Agricultura, procesamiento de alimentos y agronegocios"
+        },
+        "hospitality": {
+          "title": "Hostelería y Turismo",
+          "description": "Turismo, hoteles, catering y atención al cliente"
+        },
+        "water": {
+          "title": "Agua y Saneamiento",
+          "description": "Gestión del agua, saneamiento e infraestructura"
+        },
+        "health": {
+          "title": "Ciencias de la Salud",
+          "description": "Salud aliada, diagnóstico, farmacia, fisioterapia"
+        }
+      },
+      "profileStrengthProgressAriaLabel": "Progreso de la fortaleza del perfil",
+      "profileStrengthExperienceCollection": "Recopilación de experiencias",
+      "profileStrengthSkillsDiscovery": "Descubrimiento de habilidades",
+      "profileStrengthPreferences": "Obtención de preferencias",
+      "profileStrengthCareerReadiness": "Preparación profesional",
+      "profileStrengthCareerExplorer": "Explorador de carreras",
+      "viewMyCvSubtitle": "Descargá y compartí tu Informe de Habilidades personalizado"
+    },
+    "modules": {
+      "skillsDiscovery": "Construye tu perfil",
+      "skillsDiscoverySubtitle": "Chatea con {{appName}} para descubrir tus habilidades del trabajo y de la vida.",
+      "jobReadiness": "Preparación profesional",
+      "careerExplorer": "Explorador de carreras",
+      "knowledgeHub": "Centro de conocimiento",
+      "jobMatching": "Coincidencia de trabajos",
+      "skillsDiscoveryDesc": "Chatea con {{appName}} para descubrir tus habilidades e intereses — desde tus estudios, trabajo y vida cotidiana.",
+      "jobReadinessDesc": "Desarrolla habilidades esenciales para el trabajo a través de módulos guiados por IA — desde redacción de CV hasta práctica de entrevistas.",
+      "careerExplorerDesc": "Explora caminos profesionales en Energía, Minería, Agricultura y más — con datos salariales y rutas de cualificación.",
+      "knowledgeHubDesc": "Explora perfiles sectoriales, referencias salariales y rutas de cualificación TEVET en un solo lugar.",
+      "jobMatchingDesc": "Comprueba cómo tus habilidades coinciden con ofertas de trabajo reales y explora información del mercado laboral en {{country}}.",
+      "continue": "Continuar",
+      "completed": "Completado",
+      "soon": "Pronto",
+      "comingSoon": "Próximamente"
+    },
+    "footer": {
+      "privacyPolicy": "Política de Privacidad",
+      "termsOfUse": "Términos de Uso",
+      "accessibility": "Accesibilidad",
+      "contact": "Contacto",
+      "collaboration": "{{appName}} es una herramienta gratuita de orientación profesional ofrecida por el Ministerio de Tecnología y Ciencia de {{country}}, desarrollada en colaboración con el Grupo del Banco Mundial y Tabiya.",
+      "compassConnectLine1": "Esta es una implementación de demostración de Compass Connect — una herramienta de orientación profesional personalizable y de código abierto, creada por <tabiyaLink>Tabiya</tabiyaLink>.",
+      "compassConnectLine2": "Construida sobre <compassLink>Compass</compassLink>, la herramienta conversacional de código abierto de Tabiya para personas que buscan empleo.",
+      "worldBankLogoAlt": "Logo del Grupo Banco Mundial",
+      "ministryTechLogoAlt": "Logo del Ministerio de Tecnología",
+      "tabiyaLogoAlt": "Logo de Tabiya"
+    },
+    "sidebar": {
+      "showLess": "Mostrar Menos",
+      "seeAll": "Ver todos {{count}} →",
+      "skillsDiscovery": {
+        "title": "Habilidades Identificadas",
+        "emptyState": "Las habilidades aparecerán aquí cuando completes el chat \"Construye tu Perfil\"",
+        "fromWorkAndLife": "Del trabajo y la vida",
+        "fromTEVET": "Del programa TEVET"
+      },
+      "careerExplorer": {
+        "title": "Sectores Explorados",
+        "emptyState": "Los sectores aparecerán aquí cuando explores carreras con {{appName}}.",
+        "sectorDescription": "Explorado en {{inquiryCount}} conversaciones."
+      },
+      "careerReadiness": {
+        "title": "Temas"
+      },
+      "home": {
+        "skillsFromWork": "Habilidades del Trabajo",
+        "skillsFromTEVET": "Habilidades del Programa TEVET",
+        "myExperience": "Mi Experiencia",
+        "workSkillsEmpty": "Las habilidades aparecerán aquí cuando completes el chat \"Construye tu Perfil\"",
+        "programmeSkillsEmpty": "Las habilidades del programa aparecerán cuando completes los módulos."
+      }
+    },
+    "moduleHandoff": {
+      "message": "¡Excelente trabajo! ¿Estás listo/a para seguir?",
+      "continueWith": "Continúa con {{moduleLabel}}"
+    }
+  },
+  "knowledgeHub": {
+    "backToDashboard": "Volver al Panel",
+    "backToKnowledgeHub": "Volver a rutas",
+    "documentNotFound": "Documento no encontrado",
+    "heroTitlePrefix": "Rutas profesionales",
+    "heroTitleQuestion": "¿Dónde están contratando en Zambia?",
+    "introduction": "Estos son los sectores prioritarios de Zambia para graduados de TEVET. Cada perfil te ofrece una descripción general de cómo es la industria, qué roles existen y qué puedes esperar ganar. Explora los sectores que te interesen para tomar decisiones más informadas sobre tu trayectoria profesional.",
+    "discoverSectorCta": "Descubre el sector de {{sector}} →",
+    "sectors": {
+      "energy": {
+        "title": "Energía",
+        "description": "El sector energético de Zambia está experimentando una transformación masiva, virando hacia fuentes de energía renovable como la solar y la eólica para complementar su sólida base hidroeléctrica."
+      },
+      "mining": {
+        "title": "Minería",
+        "description": "El sector minero sigue siendo la columna vertebral de la economía de Zambia, impulsando los ingresos por exportaciones y el avance tecnológico."
+      },
+      "hospitality": {
+        "title": "Hostelería y Turismo",
+        "description": "El rico patrimonio natural de Zambia y sus crecientes centros de negocios hacen del sector hotelero un ámbito vibrante."
+      },
+      "agriculture": {
+        "title": "Agricultura",
+        "description": "La agricultura es el mayor empleador de Zambia, pero está evolucionando de la agricultura de subsistencia hacia la agroindustria comercial y la producción tecnológica."
+      },
+      "water": {
+        "title": "Agua y Saneamiento",
+        "description": "Tratamiento de agua, redes de suministro, infraestructura de saneamiento y operaciones de gestión de residuos."
+      },
+      "health": {
+        "title": "Ciencias de la Salud",
+        "description": "Las ciencias de la salud aliadas brindan apoyo a la atención clínica a través del diagnóstico, la rehabilitación, la dispensación, el trabajo de laboratorio y la salud ambiental."
+      }
+    },
+    "noDocumentsAvailable": "Aún no hay documentos disponibles.",
+    "careerPathwaysTitle": "Rutas profesionales",
+    "prioritySector": "Sector Prioritario",
+    "avgMonthlyEarnings": "Ganancia mensual promedio (sector formal)",
+    "criticalOccupations": "Ocupaciones críticas identificadas",
+    "tevetProgrammes": "Programas TEVET ofrecidos",
+    "keyEmployers": "Empleadores clave a tener en cuenta",
+    "tevetAccreditedProgrammes": "Programas acreditados TEVET relevantes para el sector {{sector}}",
+    "accreditedProgrammesCount": "{{count}} programas acreditados en {{institutions}} instituciones. {{suffix}}",
+    "loadingProgrammes": "Cargando datos del programa...",
+    "shortCoursesNote": "+ {{count}} cursos cortos ofrecidos por empresarios del sector y proveedores de formación especializada.",
+    "criticalSkillsLabel": "Se identificaron especializaciones críticas en habilidades relacionadas con {{sector}}",
+    "filterAll": "Todos ({{count}})",
+    "filterZqf": "ZQF {{level}} ({{count}})",
+    "tableOccupation": "Ocupación en demanda",
+    "tableZqf": "ZQF",
+    "tableDuration": "Duración",
+    "tableTevet": "TEVET",
+    "tableCountAll": "Mostrando todas las ocupaciones {{count}}. Cuando no figura ningún programa, la capacitación generalmente la brindan los empleadores en el trabajo o el plan de estudios está actualmente en desarrollo.",
+    "tableCountFiltered": "Mostrando {{count}} ocupaciones en ZQF {{level}}. Cuando no figura ningún programa, la capacitación generalmente la brindan los empleadores en el trabajo o el plan de estudios está actualmente en desarrollo.",
+    "newProgrammesDev": "Nuevos programas en desarrollo",
+    "newProgrammesDevDesc": "Áreas curriculares prioritarias identificadas a través del Programa de Desarrollo de Habilidades para una Mayor Empleabilidad (SDEP) de OIT/TEVETA y consultas sectoriales.",
+    "devOccupationsLabel": "Ocupaciones sin programas TEVET dedicados",
+    "keepInMind": "Cosas a tener en cuenta",
+    "navWhereJobs": "donde estan los trabajos",
+    "navProgrammes": "Programas",
+    "navCriticalSkills": "Habilidades críticas",
+    "navInDevelopment": "En desarrollo",
+    "navKeepInMind": "Tener en mente",
+    "pageSectionsAriaLabel": "Secciones de la página",
+    "programmeCount": "{{count}} programas",
+    "zqf": {
+      "skillsAward": {
+        "label": "Premio de Habilidades",
+        "duration": "Curso corto",
+        "frameworkLabel": "ZQF 1–2"
+      },
+      "level3": {
+        "label": "Certificado Nivel 3",
+        "duration": "1 año",
+        "frameworkLabel": "ZQF 3"
+      },
+      "craftCertificate": {
+        "label": "Certificado de Oficio",
+        "duration": "2 años",
+        "frameworkLabel": "ZQF 4"
+      },
+      "advancedCertificate": {
+        "label": "Certificado Avanzado",
+        "duration": "2,5 años",
+        "frameworkLabel": "ZQF 5"
+      },
+      "diploma": {
+        "label": "Diploma",
+        "duration": "3 años",
+        "frameworkLabel": "ZQF 6"
+      }
+    }
+  },
+  "jobMatching": {
+    "pageTitle": "Búsqueda de Empleo",
+    "pageDescription": "Explora ofertas de trabajo reales y descubre cómo tus habilidades se adaptan a las oportunidades.",
+    "matched": {
+      "programmeBanner": "Obtén coincidencias más personalizadas completando el chat de Construye tu perfil.",
+      "emptyNoSkills": "Los empleos coincidentes aún no están disponibles. Completa la sección \"Construye tu perfil\" para desbloquear recomendaciones personalizadas.",
+      "emptyProgrammeNoMatches": "Aún no hay coincidencias. Completa el chat de Construye tu perfil para encontrar trabajos que se ajusten a tus habilidades.",
+      "emptySiNoMatches": "Por ahora no tenemos coincidencias para ti — vuelve a comprobarlo más tarde."
+    },
+    "tabs": {
+      "browse": "Buscar Empleos",
+      "matched": "Coincidencias para Ti"
+    },
+    "table": {
+      "sortAscending": "Ordenar ascendente",
+      "sortDescending": "Ordenar descendente",
+      "filterSearchPlaceholder": "Buscar…",
+      "filterSearchAriaLabel": "Buscar opciones de filtro",
+      "sortClear": "Limpiar orden",
+      "browseAriaLabel": "Tabla de exploración de empleos",
+      "matchedAriaLabel": "Tabla de empleos coincidentes",
+      "noJobsFound": "No se encontraron empleos.",
+      "noData": "Sin datos",
+      "prevPage": "Página anterior",
+      "nextPage": "Página siguiente",
+      "searchPlaceholder": "Busca títulos de empleo o empresas...",
+      "searchAriaLabel": "Buscar empleos",
+      "pageAriaLabel": "Página {{page}}",
+      "pageRange": "{{start}}–{{end}} de {{total}} elementos",
+      "clearAllFilters": "Borrar todo"
+    },
+    "columns": {
+      "jobTitle": "Título del Empleo",
+      "company": "Empresa",
+      "category": "Categoría",
+      "type": "Tipo",
+      "location": "Ubicación",
+      "posted": "Publicado",
+      "match": "Coincidencia",
+      "filterAll": "Todos"
+    },
+    "jobDetail": {
+      "closeButton": "Cerrar",
+      "applyNow": "Postularme Ahora",
+      "category": "Categoría:",
+      "matchScore": "Puntuación de Coincidencia:",
+      "extractedSkills": "Habilidades Extraídas ({{count}})",
+      "posted": "Publicado {{date}}"
+    }
+  },
+  "nav": {
+    "search": "Buscar...",
+    "dashboard": "Panel",
+    "pathways": "Rutas",
+    "needHelp": "Ayuda",
+    "faq": "Preguntas Frecuentes",
+    "faqAriaLabel": "Ayuda y preguntas frecuentes"
+  },
+  "faq": {
+    "lede": "Respuestas a preguntas comunes sobre {{appName}}: cómo funciona, cómo crear una cuenta y cómo resolver problemas habituales.",
+    "searchPlaceholder": "Buscar preguntas…",
+    "searchAriaLabel": "Buscar en preguntas frecuentes",
+    "clearSearch": "Borrar búsqueda",
+    "tocLabel": "En esta página",
+    "noResults": "Ninguna pregunta coincide con esa búsqueda.",
+    "tutorialEyebrow": "Tutorial de 4 minutos",
+    "tutorialHeading": "Mira cómo funciona {{appName}}",
+    "tutorialIframeTitle": "Vídeo tutorial de {{appName}}",
+    "tutorialUnavailableOffline": "Estás sin conexión. Conéctate a internet para ver este video.",
+    "scrollProgressLabel": "Progreso de lectura"
+  }
+}

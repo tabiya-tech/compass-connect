@@ -9,10 +9,15 @@ from fastapi.testclient import TestClient
 
 from app.app_config import ApplicationConfig, set_application_config
 from app.errors.handlers import register_exception_handlers
+from app.integration import routes as integration_routes_module
 from app.integration.return_url_validation import InvalidReturnUrlError
 from app.integration.routes import add_integration_routes, get_integration_service
 from app.integration.service import IntegrationService, ExternalUserConflictError, InvalidHandoffLinkError, \
     ExternalUserNotFoundError, ExternalUserResultsResponse, ConversationResults, InvalidWebhookError
+from app.job_preferences.get_job_preferences_service import get_job_preferences_service
+from app.jobs import routes as jobs_routes_module
+from app.jobs.service import MatchedJobDocument, MatchedJobsResponse
+from app.matching.client import MatchingServiceError
 from app.integration.types import CreateExternalUserResponse, ExternalUserResponse, HandoffLinkResponse, \
     HandoffAction, ExternalUserConflict, HandoffExchangeResponse
 
@@ -276,6 +281,115 @@ class TestResultsRoute:
 
         assert actual.status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN)
         mocked_service.get_results.assert_not_called()
+
+
+def _get_job_matches(client: TestClient, external_id: str, api_key: str | None = _API_KEY, query: str = ""):
+    headers = {"x-api-key": api_key} if api_key is not None else {}
+    return client.get(f"/integration/users/{external_id}/job-matches{query}", headers=headers)
+
+
+@pytest.fixture(scope="function")
+def mocked_find_matches(client: TestClient, mocked_service: AsyncMock,
+                        monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """The matching itself is tested with the jobs page; here the route finds the user and maps the result."""
+    mocked_service.get_user_id.return_value = "user-1"
+    given_find_matches = AsyncMock()
+    monkeypatch.setattr(integration_routes_module, "find_matches_for_user", given_find_matches)
+    monkeypatch.setattr(integration_routes_module, "get_matching_service", lambda: object())
+    for given_dependency in (jobs_routes_module._get_user_profile_repository,  # pylint: disable=protected-access
+                             jobs_routes_module._get_programme_skills_repository,  # pylint: disable=protected-access
+                             get_job_preferences_service):
+        client.app.dependency_overrides[given_dependency] = lambda: object()
+    return given_find_matches
+
+
+class TestJobMatchesRoute:
+    def test_job_matches(self, client: TestClient, mocked_service: AsyncMock, mocked_find_matches: AsyncMock):
+        # GIVEN the user has skills and the matching finds a job
+        mocked_find_matches.return_value = MatchedJobsResponse(skills_source="s&i", matches=[
+            MatchedJobDocument(uuid="job-1", opportunity_title="Cocinero", employer="Acme", location="San Pedro Sula",
+                               final_score=0.42, rank=1, matched_skills=["cocinar productos vegetales"])])
+
+        # WHEN the platform fetches the job matches of the user
+        actual = _get_job_matches(client, "ext-1")
+
+        # THEN the matches are for the user behind the external id
+        assert actual.status_code == HTTPStatus.OK
+        mocked_service.get_user_id.assert_awaited_once_with("ext-1")
+        assert mocked_find_matches.await_args.kwargs["user_id"] == "user-1"
+        # AND the body says the profile is ready, and shows the job, the score and the skills it matched on
+        actual_body = actual.json()
+        assert actual_body["external_id"] == "ext-1"
+        assert actual_body["profile_status"] == "ready"
+        assert actual_body["skills_source"] == "s&i"
+        assert actual_body["matches"][0]["opportunity_title"] == "Cocinero"
+        assert actual_body["matches"][0]["final_score"] == 0.42
+        assert actual_body["matches"][0]["matched_skills"] == ["cocinar productos vegetales"]
+
+    def test_user_without_skills_gets_no_profile_not_just_an_empty_list(
+            self, client: TestClient, mocked_find_matches: AsyncMock):
+        # GIVEN the user has no skills report yet
+        mocked_find_matches.return_value = MatchedJobsResponse(skills_source="none", matches=[])
+
+        # WHEN the platform fetches the job matches
+        actual = _get_job_matches(client, "ext-1")
+
+        # THEN it is told there is no profile yet
+        assert actual.status_code == HTTPStatus.OK
+        assert actual.json()["profile_status"] == "no_profile"
+        assert actual.json()["matches"] == []
+
+    def test_user_with_skills_and_no_matching_jobs_is_ready_with_no_matches(
+            self, client: TestClient, mocked_find_matches: AsyncMock):
+        # GIVEN the user has skills, and no job matches
+        mocked_find_matches.return_value = MatchedJobsResponse(skills_source="s&i", matches=[])
+
+        # WHEN the platform fetches the job matches
+        actual = _get_job_matches(client, "ext-1")
+
+        # THEN it is a ready profile, so the empty list means there are no jobs
+        assert actual.json()["profile_status"] == "ready"
+        assert actual.json()["matches"] == []
+
+    def test_limit_is_forwarded(self, client: TestClient, mocked_find_matches: AsyncMock):
+        mocked_find_matches.return_value = MatchedJobsResponse(skills_source="s&i", matches=[])
+
+        _get_job_matches(client, "ext-1", query="?limit=5")
+
+        assert mocked_find_matches.await_args.kwargs["limit"] == 5
+
+    @pytest.mark.parametrize("given_query", ["?limit=0", "?limit=101"])
+    def test_limit_out_of_range_is_422(self, client: TestClient, mocked_find_matches: AsyncMock, given_query: str):
+        actual = _get_job_matches(client, "ext-1", query=given_query)
+
+        assert actual.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        mocked_find_matches.assert_not_called()
+
+    def test_unknown_user_is_404(self, client: TestClient, mocked_service: AsyncMock,
+                                 mocked_find_matches: AsyncMock):
+        mocked_service.get_user_id.side_effect = ExternalUserNotFoundError()
+
+        actual = _get_job_matches(client, "ext-1")
+
+        assert actual.status_code == HTTPStatus.NOT_FOUND
+        mocked_find_matches.assert_not_called()
+
+    def test_matching_service_failure_is_502(self, client: TestClient, mocked_find_matches: AsyncMock):
+        mocked_find_matches.side_effect = MatchingServiceError("down")
+
+        actual = _get_job_matches(client, "ext-1")
+
+        assert actual.status_code == HTTPStatus.BAD_GATEWAY
+        assert actual.json()["detail"]
+
+    @pytest.mark.parametrize("given_api_key", [None, "wrong-key"])
+    def test_missing_or_wrong_api_key_is_rejected(self, client: TestClient, mocked_service: AsyncMock,
+                                                  mocked_find_matches: AsyncMock, given_api_key: str | None):
+        actual = _get_job_matches(client, "ext-1", given_api_key)
+
+        assert actual.status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN)
+        mocked_service.get_user_id.assert_not_called()
+        mocked_find_matches.assert_not_called()
 
 
 class TestExchangeRoute:

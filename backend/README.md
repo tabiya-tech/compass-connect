@@ -4,10 +4,10 @@ FastAPI application serving the Compass Connect career guidance API with AI-powe
 
 ## Prerequisites
 
-- [Python 3.11+](https://www.python.org/downloads/)
-- [Poetry 1.8.x](https://python-poetry.org/docs/#installation): install it system-wide
-  (e.g. `pipx install poetry==1.8.5`), not inside the project virtual environment.
-  CI uses 1.8.5; the commands below do not work with Poetry 2.x.
+- [Python 3.14](https://www.python.org/downloads/) (CI and the Docker image use 3.14.10)
+- [Poetry 2.x](https://python-poetry.org/docs/#installation): install it system-wide
+  (e.g. `pipx install poetry==2.5.1`), not inside the project virtual environment.
+  CI uses 2.5.1, the version that generates `poetry.lock`.
 - [Google Cloud SDK (gcloud)](https://cloud.google.com/sdk/docs/install)
 - MongoDB Atlas instance with ESCO taxonomy data
 
@@ -29,8 +29,8 @@ source venv-backend/bin/activate
 With `venv-backend` still activated, run:
 
 ```bash
-poetry lock --no-update
-poetry install --sync
+poetry lock
+poetry sync
 ```
 
 Poetry detects the activated virtual environment and installs the dependencies into `venv-backend`, not system-wide.
@@ -225,6 +225,9 @@ GLOBAL_DISABLE_REGISTRATION_CODE=False
 BACKEND_CV_STORAGE_BUCKET=<GCS_BUCKET_NAME>
 BACKEND_CV_MAX_UPLOADS_PER_USER=<INTEGER>
 BACKEND_CV_RATE_LIMIT_PER_MINUTE=<INTEGER>
+
+# Minimum number of questions to ask about an experience before ending its exploration (optional, default 2)
+BACKEND_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING=<INTEGER>
 ```
 
 > ATTENTION: The .env file should be kept secure and not shared with others as it contains sensitive information.
@@ -609,6 +612,7 @@ For more details, see [app/agent/preference_elicitation_agent/README.md](app/age
 - `BACKEND_CV_STORAGE_BUCKET` - GCS bucket for CV storage
 - `BACKEND_CV_MAX_UPLOADS_PER_USER` - Upload limit per user
 - `BACKEND_CV_RATE_LIMIT_PER_MINUTE` - Rate limiting for CV uploads
+- `BACKEND_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING` - Minimum number of questions to ask about an experience before ending its exploration (default `2`)
 - `BACKEND_ENABLE_TRACING` - Enable LLM tracing (`True`/`False`, default `False`)
 - `BACKEND_LANGFUSE_HOST` - Langfuse ingestion host (default `https://cloud.langfuse.com`)
 - `BACKEND_LANGFUSE_PUBLIC_KEY` / `BACKEND_LANGFUSE_SECRET_KEY` - Langfuse project keys

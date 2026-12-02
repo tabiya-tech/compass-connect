@@ -663,3 +663,34 @@ class TestConversationCompletedWebhook:
         assert actual.data["results"] == (await s.service.get_results("ext-1")).model_dump(mode="json")
         assert actual.data["results"]["conversations"][0]["experiences"][0]["experience_title"] == "Cajera"
         assert (await WebhookDeliveryRepository(s.db).find_by_id(delivery_id)).status == DeliveryStatus.DELIVERED
+
+
+class TestGetUserId:
+    @pytest.mark.asyncio
+    async def test_user_id_of_a_created_user(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a user the platform created
+        await s.service.create_user(_request())
+
+        # WHEN the user id is asked for the external id
+        actual = await s.service.get_user_id("ext-1")
+
+        # THEN it is the id of the Firebase account of the user
+        assert actual == s.firebase.get_user_by_email("person@example.com").uid
+
+    @pytest.mark.asyncio
+    async def test_unknown_user(self, setup: Awaitable[_Setup]):
+        s = await setup
+        with pytest.raises(ExternalUserNotFoundError):
+            await s.service.get_user_id("ext-1")
+
+    @pytest.mark.asyncio
+    async def test_user_without_an_account_yet(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a user left half-created (the record exists, the Firebase account does not)
+        now = get_now()
+        await s.users.insert(ExternalUser(external_id="ext-1", email="person@example.com",
+                                          created_at=now, updated_at=now))
+
+        with pytest.raises(ExternalUserNotFoundError):
+            await s.service.get_user_id("ext-1")

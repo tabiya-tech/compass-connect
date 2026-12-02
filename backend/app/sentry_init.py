@@ -10,6 +10,7 @@ from sentry_sdk.types import Event, Hint
 
 from app.app_config import get_application_config
 from app.context_vars import session_id_ctx_var, user_id_ctx_var, client_id_ctx_var
+from app.sentry_filters import find_matching_noise_filter
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,8 @@ class BackendSentryConfig(TypedDict, total=False):
         enableLogs: bool -> Enables Sentry’s logging integration.
         logLevel: str -> Log level to capture and send to Sentry as breadcrumbs ("debug", "info", "warn", "error", "critical").
         eventLevel: str -> Log level that triggers full Sentry events ("debug", "info", "warn", "error", "critical").
+            Keep it at "error": with "warning", every logger.warning becomes a Sentry issue, which was most of the
+            noise in Sentry. Warnings still reach Sentry as logs/breadcrumbs through logLevel.
     """
 
     tracesSampleRate: float
@@ -97,7 +100,11 @@ def set_sentry_contexts():
     sentry_sdk.set_context("Backend Version", get_application_config().version_info.model_dump())
 
 
-def attach_ticket_info(event: Event, hint: Hint) -> Event | None:
+def attach_ticket_info(event: Event, hint: Hint | None) -> Event | None:
+    # Drop known noise (see SENTRY_NOISE_FILTERS for each category and why it is suppressed)
+    if find_matching_noise_filter(event, hint) is not None:
+        return None
+
     # Set default user context with values from context vars
     event['tags'] = {
         **event.get('tags', {}),

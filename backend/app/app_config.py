@@ -2,16 +2,24 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.agent.skill_linker.skill_linker_type import SkillLinkerType
+from app.agent.skill_linker.classifier import ClassifierApiVersion
+from app.agent.skill_linker.config import SkillLinkerType
 from app.career_explorer.config import CareerExplorerConfig
+from app.channels.config import ChannelsConfig
 from app.countries import Country
 from app.i18n.language_config import LanguageConfig
+from app.speech_to_text.types import SpeechToTextConfig
+from app.text_to_speech.types import TextToSpeechConfig
 from app.users.cv.constants import DEFAULT_MAX_UPLOADS_PER_USER, DEFAULT_RATE_LIMIT_PER_MINUTE
 from app.version.types import Version
 from common_libs.observability.config import TracingConfig
 from features.types import FeatureSetupConfig
 
 DEFAULT_HANDOFF_LINK_TTL_MINUTES = 24 * 60
+
+# The first question (the typical day) is not enough: the model tends to end the exploration after a brief answer to it,
+# when the user already shared some details while the experiences were being collected (CORE-903).
+DEFAULT_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING = 2
 
 _APPLICATION_NOT_CONFIGURED_ERROR_MESSAGE = "Application configuration is not setup."
 
@@ -128,6 +136,14 @@ class ApplicationConfig(BaseModel):
     Loaded from the BACKEND_HANDOFF_LINK_TTL_MINUTES environment variable.
     """
 
+    skill_explorer_min_questions_before_finishing: int = Field(
+        default=DEFAULT_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING, gt=0)
+    """
+    The minimum number of questions the skill explorer asks about an experience before it can end the exploration.
+    1 lets the exploration end after the first question.
+    Loaded from the BACKEND_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING environment variable.
+    """
+
     integration_return_url_origins: list[str] = Field(default_factory=list)
     """
     The origins a return_url of the integration API can point to, e.g. https://partner.example.org.
@@ -201,9 +217,34 @@ class ApplicationConfig(BaseModel):
     Set via OLLAMA_BASE_URL environment variable.
     """
 
-    skill_linker: SkillLinkerType = SkillLinkerType.LINKING_AND_RANKING_PIPELINE
+    skill_linker: SkillLinkerType = SkillLinkerType.LLM_PIPELINE
     classifier_api_url: Optional[str] = None
     classifier_api_key: Optional[str] = None
+    classifier_api_version: ClassifierApiVersion = ClassifierApiVersion.V2
+    llm_reranker_url: Optional[str] = None
+    """
+    URL of the LLM reranker service. When set, the classifier skill linker reranks the classifier's skill
+    candidates with it. Only used when skill_linker is "classifier".
+    Set via LLM_RERANKER_URL environment variable.
+    """
+
+    channels_config: ChannelsConfig = Field(default_factory=ChannelsConfig)
+    """
+    The channels of this deployment: the /api/channels/** routes and the chat bots. Off by default.
+    Loaded from BACKEND_ENABLE_CHANNELS, BACKEND_ENABLE_TELEGRAM_BOT and BACKEND_TELEGRAM_*, see `parse_channels_config`.
+    """
+
+    speech_to_text_config: SpeechToTextConfig = Field(default_factory=SpeechToTextConfig)
+    """
+    Voice input: the /speech-to-text/** routes, Chirp 3 and the locales it is offered in. Off by default.
+    Loaded from BACKEND_SPEECH_TO_TEXT_CONFIG, see `parse_speech_to_text_config`.
+    """
+
+    text_to_speech_config: TextToSpeechConfig = Field(default_factory=TextToSpeechConfig)
+    """
+    Read aloud: the /text-to-speech/** routes, Gemini TTS and the voice of each locale it is offered in. Off by default.
+    Loaded from BACKEND_TEXT_TO_SPEECH_CONFIG, see `parse_text_to_speech_config`.
+    """
 
     @model_validator(mode='after')
     def check_cv_upload_configurations(self) -> "ApplicationConfig":
@@ -211,7 +252,7 @@ class ApplicationConfig(BaseModel):
             raise ValueError("The cv_storage_bucket must be provided when the cv upload feature is enabled.")
         if self.llm_provider == "anthropic" and not self.anthropic_api_key:
             raise ValueError("ANTHROPIC_API_KEY must be set when LLM_PROVIDER=anthropic.")
-        if self.skill_linker.is_classifier and not (self.classifier_api_url and self.classifier_api_key):
+        if self.skill_linker == SkillLinkerType.CLASSIFIER and not (self.classifier_api_url and self.classifier_api_key):
             raise ValueError(f"CLASSIFIER_API_URL and CLASSIFIER_API_KEY must be set when BACKEND_SKILL_LINKER={self.skill_linker.value}.")
         if self.integration_webhooks_enabled and not self.integration_webhook_url_origins:
             raise ValueError("BACKEND_INTEGRATION_WEBHOOK_URL_ORIGINS must be set when "

@@ -1,7 +1,9 @@
+import logging
 import os
 from http import HTTPStatus
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Response
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from app.app_config import get_application_config
@@ -10,14 +12,22 @@ from app.integration.firebase import get_integration_firebase
 from app.integration.repository import ExternalUserRepository
 from app.integration.return_url_validation import InvalidReturnUrlError
 from app.integration.service import IntegrationService, ExternalUserConflictError, InvalidHandoffLinkError, \
-    ExternalUserNotFoundError, ExternalUserResultsResponse, InvalidWebhookError
+    ExternalUserNotFoundError, ExternalUserResultsResponse, InvalidWebhookError, ExternalUserJobMatchesResponse
 from app.integration.types import CreateExternalUserRequest, CreateExternalUserResponse, ExternalUserConflict, \
     HandoffExchangeRequest, HandoffExchangeResponse, EXTERNAL_ID_PATTERN
+from app.job_preferences.get_job_preferences_service import get_job_preferences_service
+from app.job_preferences.service import IJobPreferencesService
+from app.jobs.routes import _get_programme_skills_repository, _get_user_profile_repository
+from app.jobs.user_matches import find_matches_for_user
+from app.matching.client import MatchingServiceError
+from app.matching.get_service import get_matching_service
+from app.programme_skills.repository import ProgrammeSkillsRepository
 from app.server_dependencies.db_dependencies import CompassDBProvider
 from app.store.database_application_state_store import DatabaseApplicationStateStore
 from app.users.auth import ApiKeyAuth
 from app.users.get_user_preferences_repository import get_user_preferences_repository
 from app.users.preferences_service import IUserPreferencesService, get_user_preferences_service
+from app.user_profile.repository import UserProfileRepository
 from app.users.repositories import IUserPreferenceRepository
 
 _CONFLICT_DETAILS = {
@@ -29,6 +39,9 @@ _CONFLICT_DETAILS = {
 
 INVALID_LINK_MESSAGE = "The link is not valid or has expired."
 USER_NOT_FOUND_MESSAGE = "No user with this external_id."
+MATCHING_UNAVAILABLE_MESSAGE = "The matching service is unavailable."
+
+logger = logging.getLogger(__name__)
 
 
 async def get_integration_service(
@@ -57,6 +70,7 @@ def add_integration_routes(app: FastAPI):
     Add the integration routes:
     - POST /integration/users (API key): another platform creates a user and gets a hand-off link
     - GET /integration/users/{external_id}/results (API key): what the user's conversations produced
+    - GET /integration/users/{external_id}/job-matches (API key): the jobs that best match the user's skills
     - POST /handoff/exchange (no auth, the link token is the credential): the frontend exchanges the link for a login
     Like the other API key routes, /integration/users answers 403 to everyone while API_KEYS is empty.
     """
@@ -114,6 +128,41 @@ def add_integration_routes(app: FastAPI):
             return await service.get_results(external_id)
         except ExternalUserNotFoundError as e:
             raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail=USER_NOT_FOUND_MESSAGE) from e
+
+    @integration_router.get(
+        path="/users/{external_id}/job-matches",
+        response_model=ExternalUserJobMatchesResponse,
+        responses={
+            HTTPStatus.FORBIDDEN: {"model": HTTPErrorResponse, "description": "Missing or wrong x-api-key."},
+            HTTPStatus.NOT_FOUND: {"model": HTTPErrorResponse, "description": "No user with this external_id."},
+            HTTPStatus.BAD_GATEWAY: {"model": HTTPErrorResponse, "description": "The matching service failed."},
+            HTTPStatus.INTERNAL_SERVER_ERROR: {"model": HTTPErrorResponse},
+        },
+        name="get external user job matches",
+        description="The jobs that best match the skills of the user, best first: the same matches as the jobs page "
+                    "of Compass. Each match has the job, its score, and the user's skills it matched on. When the "
+                    "user has no skills yet (no skills report), profile_status is no_profile and there are no "
+                    "matches. Always computed now, from the current state of the user's experiences.")
+    async def _get_job_matches(external_id: str = Path(pattern=EXTERNAL_ID_PATTERN),
+                               limit: Annotated[int, Query(ge=1, le=100, description="Max matches")] = 20,
+                               service: IntegrationService = Depends(get_integration_service),
+                               user_profile_repo: UserProfileRepository = Depends(_get_user_profile_repository),
+                               programme_skills_repo: ProgrammeSkillsRepository = Depends(
+                                   _get_programme_skills_repository),
+                               job_preferences_service: IJobPreferencesService = Depends(get_job_preferences_service)
+                               ) -> ExternalUserJobMatchesResponse:
+        try:
+            user_id = await service.get_user_id(external_id)
+            matched = await find_matches_for_user(user_id=user_id, limit=limit, user_profile_repo=user_profile_repo,
+                                                  programme_skills_repo=programme_skills_repo,
+                                                  job_preferences_service=job_preferences_service,
+                                                  matching_service=get_matching_service())
+        except ExternalUserNotFoundError as e:
+            raise HTTPException(status_code=HTTPStatus.NOT_FOUND, detail=USER_NOT_FOUND_MESSAGE) from e
+        except MatchingServiceError as e:
+            logger.error("Matching service error for external user %s: %s", external_id, e)
+            raise HTTPException(status_code=HTTPStatus.BAD_GATEWAY, detail=MATCHING_UNAVAILABLE_MESSAGE) from e
+        return ExternalUserJobMatchesResponse.from_matched_jobs(external_id, matched)
 
     handoff_router = APIRouter(prefix="/handoff", tags=["Integration"])
 

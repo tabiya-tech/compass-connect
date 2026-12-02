@@ -111,6 +111,9 @@ def main():
         cv_max_uploads_per_user=getenv("BACKEND_CV_MAX_UPLOADS_PER_USER", False, False),
         cv_rate_limit_per_minute=getenv("BACKEND_CV_RATE_LIMIT_PER_MINUTE", False, False),
 
+        skill_explorer_min_questions_before_finishing=getenv("BACKEND_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING",
+                                                             False, False),
+
         # Branding
         global_product_name=getenv("GLOBAL_PRODUCT_NAME", False, False),
         enable_cv_upload=getenv("GLOBAL_ENABLE_CV_UPLOAD", False, False),
@@ -123,6 +126,8 @@ def main():
         skill_linker=getenv("BACKEND_SKILL_LINKER", False, False),
         classifier_api_url=getenv("CLASSIFIER_API_URL", False, False),
         classifier_api_key=getenv("CLASSIFIER_API_KEY", True, False),
+        classifier_api_version=getenv("CLASSIFIER_API_VERSION", False, False),
+        llm_reranker_url=getenv("LLM_RERANKER_URL", False, False),
 
         # Phase transition behavior (optional)
         inline_phase_transition=getenv("COMPASS_INLINE_PHASE_TRANSITION", False, False),
@@ -131,6 +136,17 @@ def main():
         career_explorer_config=getenv("CAREER_EXPLORER_CONFIG", False, False),
         plain_personal_data_fields=getenv("PLAIN_PERSONAL_DATA_FIELDS", False, False),
         extra_allowed_origins=getenv("EXTRA_ALLOWED_ORIGINS", False, False),
+
+        # Channels: the /api/channels/** routes and the chat bots (optional, off by default)
+        enable_channels=getenv("BACKEND_ENABLE_CHANNELS", False, False),
+        enable_telegram_bot=getenv("BACKEND_ENABLE_TELEGRAM_BOT", False, False),
+        telegram_bot_token=getenv("BACKEND_TELEGRAM_BOT_TOKEN", True, False),
+        telegram_webhook_secret=getenv("BACKEND_TELEGRAM_WEBHOOK_SECRET", True, False),
+        telegram_webhook_url=getenv("BACKEND_TELEGRAM_WEBHOOK_URL", False, False),
+
+        # Voice input and read aloud (optional, off by default)
+        speech_to_text_config=getenv("BACKEND_SPEECH_TO_TEXT_CONFIG", False, False),
+        text_to_speech_config=getenv("BACKEND_TEXT_TO_SPEECH_CONFIG", False, False),
     )
 
     # version of the artifacts to deploy

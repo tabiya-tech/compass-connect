@@ -1,0 +1,1369 @@
+{
+  "common": {
+    "buttons": {
+      "login": "Lowani",
+      "loginLink": "Lowani ku {{appName}}",
+      "logout": "Tsekani",
+      "submit": "Tumizani",
+      "register": "Pangani akaunti",
+      "registerLink": "Pangani akaunti",
+      "startNewConversation": "Yambani nkhani yatsopano",
+      "settings": "Zokonda",
+      "cancel": "Lambani",
+      "confirm": "Inde, ndili ndi chitsimikizo",
+      "backToLogin": "Bwerani ku Lowani",
+      "save": "Sungani",
+      "goBack": "Bwerani",
+      "restore": "Bwezerani",
+      "revert": "Bwezerani",
+      "continue": "Pitilizani",
+      "noThankYou": "Ayi, zikomo",
+      "iWantToStay": "Ndikufuna kukhala",
+      "yes": "Inde",
+      "no": "Ayi",
+      "skip": "Siya",
+      "yesExit": "Inde, pitani",
+      "rebuildProfile": "Jambulani mbiri yanu kuchokera ku CV yanu"
+    },
+    "fields": {
+      "email": "Imelo",
+      "password": "Mawu achinsinsi",
+      "confirmEmail": "Tsinkaninani Imelo",
+      "confirmPassword": "Tsimikizani mawu achinsinsi"
+    },
+    "validation": {
+      "validEmailRequired": "Chonde lembani imelo yovomerezeka",
+      "emailRequired": "Chonde lembani imelo yanu",
+      "passwordRequired": "Chonde lembani mawu achinsinsi anu",
+      "emailsDoNotMatch": "Imelo sizikugwirizana",
+      "passwordsDoNotMatch": "Mawu achinsinsi sakugwirizana",
+      "passwordMinLength": "Mawu achinsinsi ayenera kukhala osachepera zilembo 8.",
+      "passwordNeedLowercase": "Mawu achinsinsi ayenera kukhala ndi chilembo chimodzi chaching'ono.",
+      "passwordNeedUppercase": "Mawu achinsinsi ayenera kukhala ndi chilembo chimodzi chachikulu.",
+      "passwordNeedNumber": "Mawu achinsinsi ayenera kukhala ndi nambala imodzi.",
+      "passwordNeedSpecialChar": "Mawu achinsinsi ayenera kukhala ndi chilembo chapadera chimodzi monga: !@#$%*& nk."
+    },
+    "chat": {
+      "errors": {
+        "messageLimit": "Malire a uthenga ndi zilembo {{max}}.",
+        "invalidSpecialCharacters": "Zilembo zapadera zosagwirizana: {{chars}}"
+      }
+    },
+    "upload": {
+      "errors": {
+        "maxFileSize": "Fayilo yosankhidwa ndi yayikulu kwambiri. Kukula kwapamwamba ndi 3 MB.",
+        "tooDense": "CV yanu ili ndi malembo ochulukapo kuposa momwe tingakonzere. Chonde chepetsani mawu kapena ikani fayilo yokhala ndi masamba ochepako, ndiyeno yesaninso.",
+        "emptyParse": "Sitinathe kuona chitukuko mu CV yanu. Chonde onani fayilo ndipo yesani kenako.",
+        "generic": "Kugwiritsa ntchito CV yanu kunalephera. Chonde yesani kenako kapena gwiritsani ntchito fayilo ina.",
+        "rateLimit": "Kukena kwambiri pamodzi. Chonde dikirani phindi imodzi ndipo yesani kenako.",
+        "maxUploadsReached": "Mwafika chiwerengero chapamwamba cha kukena CV pa nkhaniyi. Kukena kwina sikuloledwa.",
+        "duplicate": "CV iyi yidakenedwa kale. Sankhani kuchokera ku CV zanu zidakenedwa kale.",
+        "unsupportedFileType": "Mtundu wa fayilo sazigwiritsidwa. Zololedwa: PDF, DOCX, TXT.",
+        "timeout": "Kukena kwatenga nthawi yayitali kwambiri. Nthawi zambiri izi zimachitika chifukwa cha kulumikizidwa kosakhazikika — chonde onaninso intaneti yanu ndi kuyesanso.",
+        "unauthorized": "Simuloledwa. Chonde lowani kenako.",
+        "uploadNotFound": "Kukena sikunapezeke. Zingakhale kunalephera kuyamba.",
+        "cvMarkdownTooLong": "Zomwe zili mu CV yanu ndi zatali kwambiri. Chonde fupitsani CV yanu ndipo yesani kenako."
+      }
+    },
+    "time": {
+      "onDate": "pa {{date}}",
+      "yesterday": "dzulo",
+      "daySingular": "tsiku",
+      "dayPlural": "masiku",
+      "hourSingular": "ola",
+      "hourPlural": "maola",
+      "minuteSingular": "dengu",
+      "minutePlural": "madengu",
+      "ago": "{{time}} yapitayo",
+      "justNow": "posachedwapa"
+    },
+    "errors": {
+      "updateState": "Kusintha kalembedwe ka nzeru kunalephera. Chonde yesani kenako.",
+      "generic": "Chinthu chinachitika cholakwika. Chonde yesani kenako.",
+      "api": {
+        "requestTooLong": "Zomwe zatumizidwa kwa ntchito zikuoneka kuti ndi zayikulu. Chonde yesani ndi zochepera. Ngati vuto likupitirira, chotsani cache ya browser yanu ndipo tsitsani tsamba.",
+        "tooManyRequests": "Zikuoneka kuti mukupempha zambiri. Chonde chepetsani ndipo yesani kenako.",
+        "unexpectedError": "Chinthu chinalephera kumbali yathu. Chonde yesaninso pang'ono, ndipo ngati chipitirira kuchitika, koperani chizindikiro chili pansipa ndikuchitumiza ku thandizo.",
+        "serverConnectionError": "Sitingathe kulumikiza ku ntchito. Chonde onani intaneti yanu kapena yesani kenako.",
+        "resourceNotFound": "Zomwe mwapempha sizinapezeke. Chonde chotsani cache ya browser yanu ndipo tsitsani tsamba.",
+        "authenticationFailure": "Zikuoneka kuti simunalowe. Chonde lowani kuti mupitilize.",
+        "permissionDenied": "Zikuoneka kuti mulibe chilolezo chofunika. Chonde tsekani ndipo lowani kenako.",
+        "unableToProcessResponse": "Tidaonana ndi vuto pamene tikugwiritsa ntchito data. Chotsani cache ya browser ndipo tsitsani kapena yesani kenako.",
+        "serviceUnavailable": "Ntchitoyo palibe pano. Chonde yesani kenako.",
+        "dataValidationError": "Zikuoneka kuti pali vuto ndi pempho lanu. Ngati mukumtumiza data, onetsetsani kuti ndi yovomerezeka ndipo yesani kenako. Ngati vuto likupitirira, chotsani cache ndipo tsitsani tsamba.",
+        "unableToProcessRequest": "Pepani. Chinthu chinachitika cholakwika pamene tikugwiritsa ntchito pempho lanu."
+      }
+    },
+    "status": {
+      "calculating": "Kuwerengera",
+      "cancelling": "Kulamba",
+      "saving": "Kusunga"
+    },
+    "backdrop": {
+      "loggingYouOut": "Mukutulutsidwa..."
+    },
+    "modal": {
+      "areYouSure": "Mukutsimikiza?",
+      "areYouSureYouWantToExit": "Mukutsimikiza kuti mukufuna kupita?"
+    }
+  },
+  "chat": {
+    "chatHeader": {
+      "viewExperiences": "Lipoti langa la maluso",
+      "feedbackMessage": "Tikufuna kumva nkhani yanu pa chitukuko chanu mpaka pano!",
+      "giveFeedback": "Perekani nkhani",
+      "feedbackMessagePlaceholder": "Tikufuna kumva maganizo anu! Chonde gawani nkhani kapena malangizo omwe muli nawo okonza {{appName}}.",
+      "sendFeedback": "Tumizani nkhani",
+      "feedbackSuccessMessage": "Zikomo chifukwa cha nkhani yanu!",
+      "giveGeneralFeedback": "Perekani nkhani yonse",
+      "userInfo": "Zobisika za wogwiritsa",
+      "viewMyProfile": "Onani mbiri yanga",
+      "userIconAlt": "Chizindikiro cha Wogwiritsa",
+      "beforeYouGo": "Musanapite",
+      "logoutConfirmationMessage": "Mukutsimikiza kuti mukufuna kutuluka?",
+      "anonymousAccountWarning": "Pano mukugwiritsa ntchito akaunti yosadziwika. Mutuluka, mudzachita chilakwira mbiri ya nkhani ndi zochitika zanu.",
+      "logoutWarningAnonymous": "Mutuluka, mudzachita chilakwira mbiri ya nkhani ndi zochitika zanu.",
+      "createAccountToSaveProgress": "Lembetsani akaunti kuti musunge mapeto anu",
+      "continueYourJourneyLater": "ndipo pitilizani ulendo wanu kenako.",
+      "formTitle": "Perekani nkhani yonse",
+      "nameLabel": "Dzina",
+      "namePlaceholder": "Dzina Lanu",
+      "emailLabel": "Imelo",
+      "descriptionLabel": "Kufotokozera",
+      "emailPlaceholder": "imelo.yanu@chitsanzo.org",
+      "addScreenshot": "Onjezani chithunzi cha skrini",
+      "requiredLabel": "(zofunika)",
+      "cancelButton": "Lambani"
+    },
+    "cvUploadPolling": {
+      "uploadingCv": "Kukena CV",
+      "cancelled": "Kukena CV kudalambidwa",
+      "uploadedSuccessfully": "CV yadakedwa bwino",
+      "converting": "Kusintha CV",
+      "processing": "Kugwiritsa ntchito CV",
+      "extractingExperiences": "Kutulutsa zochitika",
+      "savingCv": "Kusunga CV",
+      "failed": "Kukena CV kunalephera",
+      "failedToStart": "Sitinathe kuyambitsa kukena kwanu. Chonde yesaninso.",
+      "networkErrorStatus": "Tatayika kulumikizana pamene tinkaonera kukena kwanu. Kukena kukhoza kupitilira kuchita bwino — tiyesanso.",
+      "failedToCancel": "Sitinathe kusiya kukena. Kungapitilire kumbuyo.",
+      "uploadingFileNamed": "Kukena {{filename}}...",
+      "thinkingMessage": "Kugwiritsa ntchito CV yanu, izi zingachitire nthawi..."
+    },
+    "chatMessageField": {
+      "addActionAriaLabel": "onjezani",
+      "moreActionsTooltip": "zochita zambiri",
+      "sendMessageTooltip": "tumizani uthenga",
+      "uploadCvIntro": "Mungakene CV yanu pomwe tikuyamba kufufuza zochitika zanu",
+      "uploadCvCollectExperiences": "PDF, DOCX, TXT • Pamwamba {{MAX_FILE_SIZE_MB}} MB • zilembo {{MAX_MARKDOWN_CHARS}} pamwamba",
+      "uploadCvOtherPhase": "Kukena CV kulipo pokha pamene tikukusanyira zochitika",
+      "uploadCvLabel": "Kenani CV",
+      "viewUploadedLabel": "CV zidakenedwa kale",
+      "sendFailed": "Kutuma uthenga kunalephera. Chonde, yesaninso.",
+      "placeholders": {
+        "chatFinished": "Nkhani yatha. Simungatume uthenga wina.",
+        "aiTyping": "AI ikulemba..., dikirani imalize.",
+        "offline": "Simuli pa intaneti. Chonde lumikizani pa intaneti kuti mutume uthenga.",
+        "default": "Lembani uthenga wanu...",
+        "uploading": "Kukena CV...",
+        "bws": "Gwiritsani ntchito mabatani omwe ali pamwambapo kusankha chimene mumakonda kwambiri ndi chimene simumakonda."
+      }
+    },
+    "chatMessage": {
+      "typingChatMessage": {
+        "typing": "Kulemba",
+        "thinking": "Chonde dikirani, ndikuganiza",
+        "thinkingPreferenceElicitation": "Ndikuganiza za yankho lanu…",
+        "stillWorking": "Izi zingatenge kanthawi, ndikugwirabe ntchito",
+        "thanksForWaiting": "Zikomo chifukwa chodikira, ndikukonzekerabe yankho lanu"
+      },
+      "bwsTaskMessage": {
+        "whichWouldYouPrefer": "Mukakonda chiyani?",
+        "most": "Zambiri:",
+        "least": "Zochepera:",
+        "submit": "Tumizani",
+        "submitted": "Yatumizidwa",
+        "progress": "{{taskNumber}} mwa {{totalTasks}}"
+      },
+      "conversationConclusionFooter": {
+        "youCanNow": "Tsopano mungathe",
+        "viewAndDownloadCv": "Onani ndi kutsitsa lipoti lanu la maluso",
+        "here": "pano.",
+        "createAccountIntro": "Ngati mukufuna kufufuza nzeru ndi zochitika zanu mtsogolo, mungathe",
+        "createAccount": "Lembetsani Akaunti",
+        "verificationReminder": "Imelo yotsimikiza yatumizidwa kwa imelo yanu. Chonde tsimikizani akaunti yanu musanalowe kenako.",
+        "feedbackWelcome": "Tikufuna kupata",
+        "feedbackLinkText": "Nkhani",
+        "feedbackFromYouSuffix": "zambiri kuchokera kwa inu. Zingachitire madengu 5 okha ndipo zithandiza ife kukonza!",
+        "feedbackInProgressPrefix": "Chonde",
+        "feedbackInProgressLinkText": "Kwaniritsani Nkhani yanu",
+        "feedbackInProgressSuffix": "kuti tithandize kukonza chitukuko chanu!"
+      },
+      "sent": "yatumizidwa ",
+      "suggestedActions": {
+        "quickReplyButtons": {
+          "chooseOne": "Sankhani chimodzi:"
+        }
+      }
+    },
+    "chat": {
+      "notifications": {
+        "experiencesFetchFailed": "Kutenga zochitika kunalephera",
+        "logoutSuccess": "Mwatuluka bwino",
+        "startConversationFailed": "Kuyamba nkhani yatsopano kunalephera",
+        "startConversationSuccess": "Nkhani yatsopano yayambira"
+      },
+      "backdrop": {
+        "loggingOut": "Mukutulutsidwa, dikirani pang'ono..."
+      },
+      "startNewConversationDialog": {
+        "title": "Yambani Nkhani Yatsopano?",
+        "content": "Muyamba nkhani yatsopano, uthenga wonse wa nkhani yano udzachitika chilakwira nthawi zonse.",
+        "confirmation": "Mukutsimikiza kuti mukufuna kuyamba nkhani yatsopano?"
+      },
+      "refreshConfirmationDialog": {
+        "title": "Mukutsimikiza kuti mukufuna kutsitsa tsamba?",
+        "content": "{{appName}} ikulemba ndipo kutsitsa tsamba kungabweretse mavuto. Mungachita chilakwira mapeto a nkhani yano.",
+        "question": "Mukufuna kudikira {{appName}} imalize, kapena tsitsani kenako?",
+        "waitButton": "Dikirani {{appName}}",
+        "refreshButton": "Tsitsani"
+      },
+      "bwsTransitionMessage": "Tsopano ndikufuna kumvetsa zomwe mumakonda kwambiri pa ntchito. Ndikuonetsani mitundu imingapo ya ntchito — pa yiliyonse, sankhani imodzi yomwe mumakonda **kwambiri** ndi imodzi yomwe mumakonda **pang'ono** kwambiri."
+    },
+    "chatProgressbar": {
+      "labels": {
+        "workTypes": "mitundu ya ntchito",
+        "experiences": "zochitika",
+        "questions": "mafunso",
+        "tasks": "ntchito"
+      },
+      "phases": {
+        "initializing": "Kuyambitsa...",
+        "intro": "Chiyambi",
+        "collecting": "Kusonkhanitsa",
+        "exploring": "Kufufuza",
+        "discoveringPreferences": "Kufufuza zokonda",
+        "rankingOccupations": "Kupanga ntchito",
+        "recommendations": "Kukambirana malangizo",
+        "finished": "Nkhani yatha",
+        "unknown": "Gawo losadziwika"
+      }
+    },
+    "util": {
+      "feedbackThankYou": "Zikomo chifukwa cha nthawi yopereka nkhani yanu yofunika.",
+      "ratingThankYou": "Zikomo chifukwa cha kuwerenga {{appName}}.",
+      "errorSomethingWentWrong": "Pepani, zikuoneka kuti chinthu chinachitika cholakwika kwa ine... Chonde tsitsani tsamba ndipo yesani kenako?",
+      "errorPleaseRepeat": "Pepani, zikuoneka kuti chinthu chinachitika cholakwika kwa ine... Chonde buuzani kenako?",
+      "messages": {
+        "experiencesIntro": "Awa ndi zochitika zanga:"
+      }
+    },
+    "reaction": {
+      "components": {
+        "dislikeReasonPopover": {
+          "title": "Chonde tiuzeni kuti vuto ndi chiyani?",
+          "closeButton": "tsekani nkhani",
+          "reasons": {
+            "inappropriateTone": "Mawu osayenera",
+            "offensiveLanguage": "Chilankhulo chowawa",
+            "biased": "Chosagwirizana",
+            "incorrectInformation": "Zobisika zolakwika",
+            "irrelevant": "Zosakhudza",
+            "confusing": "Zosokoneza"
+          }
+        },
+        "reactionButtons": {
+          "likeLabel": "ndikonda",
+          "dislikeLabel": "sindikonda",
+          "errors": {
+            "submitLike": "Chisonyezero chanu sichinatumizidwe. Dinani kachiwiri kuti muyesenso.",
+            "removeLike": "Sitinathe kuchotsa chisonyezero chanu. Dinani kachiwiri kuti muyesenso.",
+            "submitDislike": "Chisonyezero chanu sichinatumizidwe. Dinani kachiwiri kuti muyesenso.",
+            "removeDislike": "Sitinathe kuchotsa chisonyezero chanu. Dinani kachiwiri kuti muyesenso."
+          }
+        }
+      }
+    },
+    "handoffReturn": {
+      "message": "Mwamaliza! Bwererani ku {{site}} kuti mupitirize.",
+      "backTo": "Bwererani ku {{site}}"
+    },
+    "readAloud": {
+      "readAloudAriaLabel": "Werengani mokweza",
+      "stopReadingAriaLabel": "Lekani kuwerenga",
+      "loadingAriaLabel": "Tikukonza mawu, dinani kuti muleke",
+      "errors": {
+        "network": "Zikuoneka kuti mulibe intaneti. Onani kulumikizana kwanu ndipo yesaninso.",
+        "rateLimited": "Mauthenga ambiri awerengedwa mokweza mu nthawi yochepa. Chonde dikirani pang'ono ndipo yesaninso.",
+        "unavailable": "Uthengawu sunathe kuwerengedwa mokweza. Chonde yesaninso pambuyo pake.",
+        "autoplayBlocked": "Msakatuli wanu waletsa mawu. Dinaninso sipika kuti muwamvere.",
+        "unknown": "Pachitika vuto powerenga uthengawu mokweza."
+      }
+    },
+    "voiceInput": {
+      "startRecordingAriaLabel": "Nenani uthenga wanu",
+      "stopRecordingAriaLabel": "Lekani kujambula",
+      "recording": "Tikujambula",
+      "transcribing": "Tikulemba…",
+      "errors": {
+        "permissionDenied": "Maikolofoni yaletsedwa. Ilolezeni mu zokonda za msakatuli wanu kuti munene uthenga wanu.",
+        "noMicrophone": "Palibe maikolofoni yomwe yapezeka. Lumikizani imodzi, kapena lembani uthenga wanu.",
+        "noSpeech": "Sitinamve kanthu. Chonde yesaninso, pafupi pang'ono ndi maikolofoni.",
+        "rateLimited": "Mwajambula kwambiri mu nthawi yochepa. Chonde dikirani pang'ono ndipo yesaninso.",
+        "unavailable": "Zomwe mwajambula sizinathe kulembedwa. Chonde yesaninso, kapena lembani uthenga wanu.",
+        "network": "Zikuoneka kuti mulibe intaneti. Onani kulumikizana kwanu ndipo yesaninso.",
+        "unknown": "Pachitika vuto pojambula. Chonde yesaninso, kapena lembani uthenga wanu."
+      }
+    }
+  },
+  "auth": {
+    "pages": {
+      "login": {
+        "welcomeTitle": "Takulandilani ku {{appName}}!",
+        "welcomeBack": "Mwalandilidwa!",
+        "loginToYourAccountToContinue": "Lowani ku akaunti yanu kuti mupitilize",
+        "loginUsing": "Lowani pogwiritsa ntchito",
+        "loggingYouIn": "Mukulowa...",
+        "loggingInAria": "Kulowa",
+        "signInDescription": "Ngati muli ndi akaunti ya {{appName}} kale, lowetsani <0>imelo</0> lanu ndi <1>mawu achinsinsi</1> kuti mulowe, kapena sankhani <2>Google</2> kuti mulowe.",
+        "dontHaveAnAccount": "Mulibe akaunti? Pangani kwaulere.",
+        "needHelp": "Thandizo",
+        "fillInEmailAndPassword": "Chonde lembani imelo ndi mawu achinsinsi",
+        "orLoginToYourAccountToContinue": "Kapena lowani ku akaunti yanu kuti mupitilize",
+        "or": "kapena",
+        "invitationCodeValid": "Code yokondera ndi yovomerezeka",
+        "continueAsGuest": "Pitilizani ngati Mnyamata",
+        "appHero": {
+          "discoverLine": "Senzani zanu",
+          "skillsLine": "nzeru ndi mphamvu zanu",
+          "subheadline": "{{appName}} yanu yomwe ikutsogoleredwa kuchokera ku nzeru mpaka ku ntchito yoyamba — yomangidwa pa zimene mumazidziwa, zimene mwachita, ndi komwe mukufuna kupita.",
+          "signInTitle": "Lowani",
+          "cta": "Lowani",
+          "whatIsTitleBefore": "Ndi chani ",
+          "whatIsTitleBrand": "{{appName}}",
+          "feature1Title": "Senzani mphamvu zanu",
+          "feature1Body": "Dziwani nzeru zimene muli nazo kale — kuchokera ku maphunziro anu, ntchito yanu, ndi moyo wanu.",
+          "feature2Title": "Mangani CV yovumbulika",
+          "feature2Body": "Pangani CV yaukadaulo yomwe imagwirizana ndi zomwe ogwira ntchito ku {{country}} akufuna.",
+          "feature3Title": "Pezani njila yanu",
+          "feature3Body": "Yang'anani ntchito zofunika, mutsekese zofunikira, ndipo linganizani ndi mwayi woona wa ntchito."
+        },
+        "components": {
+          "loginWithInviteCodeForm": {
+            "loginCode": "Code ya Kulowa"
+          }
+        }
+      },
+      "register": {
+        "signUpTitle": "Pangani akaunti",
+        "signUpDescription": "Kuti mupange akaunti ya {{appName}}, lowetsani <0>imelo yanu</0> ndipo mupange <1>mawu achinsinsi</1>. Mutha kupanganso akaunti pogwiritsa akaunti yanu ya <2>Google</2>.",
+        "emailPlaceholder": "Imelo yanu",
+        "passwordPlaceholder": "Pangani mawu achinsinsi",
+        "confirmPasswordPlaceholder": "Bwerezani mawu achinsinsi",
+        "welcomeTitle": "Takulandilani ku {{appName}}!",
+        "welcomeBack": "Mwalandilidwa!",
+        "subtitle": "Tikufuna zobisika zina kuti tiyambe",
+        "registerWithGoogle": "Pitilizani ndi Google",
+        "alreadyHaveAccount": "Mwadzakhala ndi akaunti?",
+        "registeringYou": "Mukupanga akaunti yanu...",
+        "enterRegistrationCode": "Lembani code yanu yolembetsa",
+        "registrationCode": "Code yolembetsa",
+        "andEitherContinueWith": "ndipo pitilizani ndi",
+        "components": {
+          "registerWithEmailForm": {
+            "registeringAria": "Kupanga akaunti"
+          }
+        }
+      },
+      "landing": {
+        "continueAsGuest": "Pitilizani ngati Mnyamata",
+        "subtitleBold": "Fufuzani Kachitidwe Kanu Kanatha",
+        "subtitleBody": "Fufuzani ndipo tchulani nzeru zanu kudzera m'nkhani zongozedwa ndi AI. Mangani mbiri yanu ya nzeru ndipo tsitsani CV kuti muyambe kufufuza ntchito. Lembetsani akaunti yaulere kuti musunge mapeto ndipo mubwerere ku mbiri ya nkhani yanu.",
+        "invitationCodeValid": "Code yokondera ndi yovomerezeka",
+        "welcome": "Takulandilani!",
+        "welcomeTitle": "Takulandilani ku {{appName}}!",
+        "or": "kapena",
+        "loggingYouIn": "Mukulowa..."
+      },
+      "verifyEmail": {
+        "registrationThankYou": "Zikomo chifukwa chapanga akaunti ku {{appName}}.",
+        "verificationEmailSentMessage": "Imelo yotsimikiza yatumizidwa kwa imelo yanu. Kuti mupitilize, chonde tsimikizani imelo yanu koyamba.",
+        "verificationEmailSentBadge": "Imelo yotsimikiza yatumizidwa"
+      },
+      "authHandler": {
+        "processing": "Dikirani pang'ono, tikukonza pempho lanu...",
+        "savingPassword": "Tikusunga pasiwedi yanu yatsopano...",
+        "savePassword": "Sunga pasiwedi",
+        "passwordRequirementsNotMet": "Onetsetsani kuti pasiwedi yanu ikukwaniritsa zofunikira zonse.",
+        "verifyEmailTitle": "Kutsimikiza imelo yanu",
+        "verifyEmailSuccess": "Imelo yatsimikizidwa!",
+        "verifyEmailSuccessRedirect": "Imelo yanu yatsimikizidwa. Muthatumizidwa kuti mulowe mu nthawi yochepa.",
+        "resetPasswordTitle": "Khazikitsanso pasiwedi yanu",
+        "resetPasswordSubtitle": "Lowetsani pasiwedi yatsopano ya {{email}}.",
+        "newPasswordPlaceholder": "Pasiwedi yatsopano",
+        "passwordResetSuccess": "Pasiwedi yanu yasinthidwa.",
+        "passwordResetSuccessFull": "Pasiwedi yanu yasinthidwa bwino. Tsopano mutha kulowa ndi pasiwedi yanu yatsopano.",
+        "recoverEmailTitle": "Kubwezeretsa imelo yanu",
+        "recoverEmailSuccess": "Adilesi ya imelo yanu yabwezeretsedwa.",
+        "recoverEmailSuccessWithEmail": "Adilesi ya imelo yanu yabwezeretsedwa ku {{email}}. Tatumizanso ulalo wokhazikitsanso pasiwedi ku adilesi imeneyo ngati chenjezo.",
+        "errors": {
+          "title": "Pena pena pakhala vuto",
+          "invalidLink": "Ulalo uwu ulibe zofunikira. Ungakhale wopenda kapena wosakwana.",
+          "linkInvalidOrExpired": "Ulalo uwu si wovomerezeka kapena watha. Chonde pemphani watsopano.",
+          "unknownMode": "Sitinathe kuzindikira chochita chomwe ulalo uwu wapempha."
+        }
+      },
+      "handoff": {
+        "signingIn": "Tikukulowetsani...",
+        "invalidLinkTitle": "Ulalo uwu sungagwiritsidwe ntchito",
+        "invalidLinkMessage": "Mwina watha kapena walowedwa m'malo ndi watsopano. Bwererani ku pulatifomu yomwe yakutumizani kuno ndipo mutsegulenso {{appName}}."
+      }
+    },
+    "components": {
+      "anonymousAccountConversionDialog": {
+        "registerAccount": "Pangani akaunti",
+        "registrationInfo": "Chonde pangani akaunti ndi imelo kuti mukhalenso ndi kupeza nkhaniyi. Popanda akaunti, simudzatha kulowa kenako kapena kubwerera ku nkhaniyi.",
+        "emailWarning": "Chonde onetsetsani kuti mukugwiritsa ntchito imelo yovomerezeka, chifukwa sizingasinthidwe kenako ndipo mudzapemphedwa kuitsimikiza.",
+        "closeRegistrationForm": "Tsekani fomu yopanga akaunti",
+        "invalidEmail": "Chonde lembani imelo yovomerezeka",
+        "emailsMismatch": "Chonde onetsetsani kuti imelo zonse ziwiri zikugwirizana",
+        "passwordRequirementsNotMet": "Chonde onetsetsani kuti mawu achinsinsi anu akukwaniritsa zofunika zonse",
+        "registrationSuccess": "Akaunti yapangidwa bwino!",
+        "verificationSentWithEmail": "Pano mwalowa ndi imelo: {{email}}. Imelo yotsimikiza yatumizidwa kwa imelo yanu. Chonde tsimikizani akaunti yanu musanalowe kenako.",
+        "registrationFailed": "Kupanga akaunti kunalephera"
+      },
+      "passwordReset": {
+        "forgotPassword": "Muwala mawu achinsinsi?",
+        "pleaseEnterEmail": "Chonde lembani imelo yanu",
+        "passwordResetEmailSent": "Imelo yosinthira mawu achinsinsi yatumizidwa!",
+        "failedToSendResetEmail": "Sitinathe kutumiza imelo yosinthira mawu achinsinsi pakadali pano. Chonde yesaninso.",
+        "passwordResetLinkSent": "Chingwe chosinthira mawu achinsinsi chatumizidwa kwa imelo yanu.",
+        "resetPassword": "Sinthani Mawu Achinsinsi",
+        "closePasswordResetForm": "Tsekani fomu yosinthira mawu achinsinsi"
+      },
+      "registrationCodeFormModal": {
+        "closeRegistrationCodeForm": "Tsekani fomu ya code yolembetsa",
+        "noRegistrationCodePrompt": "Mulibe code yolembetsa?",
+        "reachOut": "Lumikizanani nafe"
+      },
+      "requestInvitationCodeFormModal": {
+        "requestAccessTitle": "Pemphani kupeza {{appName}}",
+        "requestAccessSubtitle": "Chonde tiuzeni momwe mupangira kugwiritsa ntchito {{appName}}. Tidzayang'anira pempho lanu ndipo tidzalumikizana posachedwapa.",
+        "closeRequestInvitationForm": "Tsekani fomu yopempha code yokondera",
+        "name": "Dzina",
+        "message": "Uthenga",
+        "messagePlaceholder": "Chonde gawani momwe mupangira kugwiritsa ntchito {{appName}}",
+        "invitationRequestSubmitSuccess": "Pempho lanu la kupeza {{appName}} latumizidwa bwino. Tidzabwerera posachedwapa.",
+        "invitationRequestSubmitError": "Chinthu chinachitika cholakwika pamene tinayesa kutuma pempho lanu"
+      },
+      "requestInvitationCode": {
+        "requestLoginCode": "Mulibe code ya kulowa?"
+      },
+      "resendVerificationEmail": {
+        "emailNotVerified": "Imelo yanu sinatsimikizidwe. Chonde onani bokosi lanu la imelo la imelo yotsimikiza.",
+        "resendVerificationEmail": "Tumizani kenako imelo yotsimikiza",
+        "resendVerificationEmailSuccess": "Imelo yotsimikiza yatumizidwa bwino",
+        "resendVerificationEmailFailedWithMessage": "Kutumiza imelo yotsimikiza kunalephera: {{message}}"
+      },
+      "socialAuth": {
+        "orContinueWith": "Kapena",
+        "loginWithGoogle": "Pitilizani ndi Google",
+        "googleLoginIsNotAvailableWhenOffline": "Kulowa ndi Google sikulipo pamene simuli pa intaneti.",
+        "accountNotRegistered": "Akauntiyi sinilembetsedwe. Chonde lumikizanani ndi omwe adapatsa chingwechi."
+      }
+    },
+    "loggingYouOutNotice": "Tikukutulutsani...",
+    "errors": {
+      "loginFailedGeneric": "Sitinathe kukulowetsani pakadali pano. Chonde yesaninso.",
+      "registerFailedGeneric": "Sitinathe kupanga akaunti yanu pakadali pano. Chonde yesaninso.",
+      "preferencesFetchFailedWithMessage": "Cholakwika chachitika pamene tinayesa kutenga zokonda zanu: {{message}}",
+      "firebase": {
+        "emailAlreadyInUse": "Akaunti yokhala ndi imelo iyi ilipo kale. Ngati mwapanga akaunti ndi Google, chonde gwiritsani ntchito batani la 'Lowani ndi Google' kulowa.",
+        "emailNotVerified": "Imelo yomwe mukugwiritsa ntchito yalembetsedwa, koma simunatsimikiza. Chonde tsimikizani imelo yanu kuti mupitilize.",
+        "invalidCredential": "Imelo/mawu achinsinsi omwe mwatumiza ndi ovutika.",
+        "invalidEmail": "Imelo yokhayo ndi yovutika.",
+        "operationNotAllowed": "Akaunti za imelo/mawu achinsinsi siziloledwa.",
+        "weakPassword": "Mawu achinsinsi ndi ofooka kwambiri.",
+        "userDisabled": "Akaunti ya wogwiritsa yazimitsidwa.",
+        "userNotFound": "Palibe wogwiritsa anapezeka pa zobisika zomwe mwatumiza.",
+        "wrongPassword": "Mawu achinsinsi ndi ovutika.",
+        "tooManyRequests": "Tatseka mapempho onse kuchokera pa chipangizochi chifukwa cha zochita zosachilengedwe. Yesani kenako.",
+        "internalError": "Cholakwika mkati chachitika.",
+        "tooManyUsers": "Pali ogwiritsa ambiri kwambiri pa pulojekiti ya Firebase.",
+        "invalidRegistrationCode": "Code yolembetsa yomwe mwalemba ndi yovutika. Chonde onani code ndipo yesani kenako.",
+        "invalidInvitationCode": "Code yokondera yomwe mwalemba ndi yovutika. Chonde onani code ndipo yesani kenako.",
+        "invalidInvitationType": "Code yomwe mwagwiritsa ntchito ndi yopangira akaunti osati yokulowerani. Chonde pitani ku tsamba la Kupanga Akaunti.",
+        "invalidRegistrationType": "Code yomwe mwagwiritsa ntchito ndi yokulowerani osati yopangira akaunti. Chonde pitani ku tsamba la Kulowa.",
+        "popupClosedByUser": "Popup ya Google yatsekedwa musanathe kulowa.",
+        "invalidLoginMethod": "Ntchitoyi siloledwa ndi njila yano yokulowerani.",
+        "emailAlreadyVerified": "Imelo yokhayo yatsimikizidwa kale."
+      }
+    },
+    "verificationEmailSentShort": "Imelo Yotsimikiza Yatumizidwa!"
+  },
+  "cv": {
+    "cvTypingChatMessage": {
+      "uploading": "Chonde dikirani pamene ndikukena ndi kugwiritsa ntchito CV yanu",
+      "uploadedReady": "Zomwe zili mu CV yanu zili m'munda wa mawu. Yang'anani ndipo tumizani mukonzekera."
+    },
+    "uploadedCVsMenu": {
+      "backTitle": "Bwerani ku menyu yayikulu",
+      "titleWithCount": "CV zidakenedwa kale ({{count}})",
+      "helpCollect": "Dinani CV kuti mutulutse zomwe zili m'munda wa mawu. Yang'anani ndipo tumizani mukonzekera.",
+      "helpDisabled": "Kusankha CV kulipo pokha pamene tikukusanyira zochitika.",
+      "empty": "Palibe CV zidakenedwa zomwe zinapezeka."
+    },
+    "cancellableTypingChatMessage": {
+      "typing": "Kulemba",
+      "thinking": "Chonde dikirani, izi zingachitire nthawi",
+      "cancel": "Lambani"
+    }
+  },
+  "experiences": {
+    "experiencesDrawer": {
+      "components": {
+        "experienceEditForm": {
+          "components": {
+            "summaryEditField": {
+              "summaryPlaceholder": "Fupikizo la chitukuko",
+              "restoreFailed": "Sitinathe kubwezera chidulecho. Chidule chanu chakale chilipo — chonde yesaninso.",
+              "restored": "Fupikizo labwezeretsedwa."
+            },
+            "addSkillsDrawer": {
+              "title": "Sankhani Nzeru",
+              "helpTip": "Dinani nzeru kuti muone zambiri. Mutha kusankha nzeru zomwe mukufuna kuonjezera ku chitukuko chanu.",
+              "subtitle": "Izi ndi nzeru zazikuluzikulu zowonjezera zomwe {{appName}} idazipeza mwa chitukuko chanu.",
+              "okButton": "Chabwino"
+            }
+          },
+          "updateSuccess": "Chitukuko chasinthidwa bwino!",
+          "updateFailed": "Zosintha zanu sizinasungidwe. Chonde yesaninso pang'ono.",
+          "skillsAddedSuccess": "Nzeru zawonjezedwa bwino!",
+          "editTitle": "Sinthani Chitukuko",
+          "infoLabel": "Zobisika za chitukuko",
+          "infoHelp": "Dinani munda kuti musinthe mtundu wa ntchito, mutu, tsiku, kampani, malo, kapena fupikizo la chitukuko chanu.",
+          "field": {
+            "experienceTitlePlaceholder": "Mutu wa chitukuko",
+            "experienceTitleRequired": "* Mutu wa chitukuko ndi wofunika",
+            "startDatePlaceholder": "Tsiku loyambira",
+            "endDatePlaceholder": "Tsiku lomaliza",
+            "companyPlaceholder": "Kampani",
+            "locationPlaceholder": "Malo"
+          },
+          "topSkillsHelpEdit": "Dinani nzeru kuti muone zambiri. Gwiritsani ntchito dropdown kusintha chilembo cha nzeru ndi chizindikiro chofuta kuchichotsa. Dinani batani la Onjezani Nzeru kuti muonjezere.",
+          "addSkillButton": "Onjezani nzeru",
+          "updatingBackdrop": "Kusintha chitukuko...",
+          "maxCharsAllowed": "Zilembo {{count}} pamwamba zololedwa."
+        },
+        "experiencesDrawerHeader": {
+          "closeTitle": "Tsekani zochitika",
+          "lastUpdated": "Zasinthidwa komaliza: {{date}}"
+        },
+        "experiencesDrawerContent": {
+          "menu": {
+            "edit": "Sinthani",
+            "delete": "Chotsani",
+            "revert": "Bwezerani"
+          },
+          "actionsUnavailableUntilExplored": "Zochitazi zidzapezeka pomwe mwakambirana chitukuko ndi {{appName}} mwatsatanetsatane.",
+          "moreOptionsTitle": "Zosankha zambiri",
+          "topSkillsLabel": "Nzeru Zapamwamba",
+          "topSkillsHelp": "Dinani nzeru kuti muone zambiri.",
+          "noSkillsYet": "Palibe nzeru zinapezeka pano",
+          "untitled": "Bila mutu!"
+        },
+        "skillPopover": {
+          "alsoKnownAs": "Ponso amadziwika ngati:"
+        },
+        "restoreExperiencesDrawer": {
+          "title": "Bwezeretsani Zochitika Zachotsedwa",
+          "fetchFailed": "Sitinathe kutenga zochitika zomwe munachotsa pakali pano. Zilipo bwino — chonde yesaninso.",
+          "empty": "Palibe zochitika zachotsedwa zomwe zinapezeka."
+        },
+        "downloadReportButton": {
+          "downloadCv": "Tsitsani lipoti la maluso",
+          "downloading": "Kutsitsa",
+          "helpTipBlockedMessage": "Simungathe kutsitsa report mpaka mwatha kufufuza chitukuko chimodzi."
+        },
+        "shareReportButton": {
+          "shareReport": "Gawani Report",
+          "preparingPdf": "Kukonzekera pdf yanu",
+          "shareTitle": "Report ya Zochitika",
+          "shareText": "Onani report yanga ya zochitika",
+          "shareFailed": "Sitinathe kugawana lipoti lanu. Mukhoza kuitsitsa ndi kugawana fayilo mwachindunji.",
+          "shareCanceled": "Kugawa kwaletetsedwa chifukwa cha pempho la wogwiritsa ntchito",
+          "share": "Gawani"
+        }
+      },
+      "deleteSuccess": "Chitukuko chachotsedwa bwino!",
+      "deleteFailed": "Kuchotsa chitukuko kunalephera.",
+      "userHasNoSessions": "Wogwiritsa alibe masession",
+      "noActiveSession": "Palibe session yogwira zinapezeka",
+      "restoreSuccess": "Chitukuko chabwezeretsedwa bwino!",
+      "restoreFailed": "Kubwezeretsa chitukuko kunalephera.",
+      "personalInfoTooltip": "Zobisikazi zimachokera ku profile yanu ndipo zimaphatikizidwa mu CV yanu. Kuti muzisinthe kapena muzichotsere, sinthani fayilo yotsitsidwa.",
+      "andSkillsTitle": "Zochitika ndi Nzeru",
+      "personalInformationTitle": "Zobisika Za Munthu",
+      "personalInfo": {
+        "nameLabel": "Dzina:",
+        "emailLabel": "Imelo:",
+        "locationLabel": "Malo:",
+        "educationLabel": "Maphunziro:"
+      },
+      "uncategorizedTooltip": "Pamalingaliro a nkhani, zochitikazi sizinathe kugawidwa yekha.",
+      "restoreDeletedLink": "Bwezeretsani zochitika zachotsedwa",
+      "unsavedChanges": {
+        "title": "Zosungidwa Zosinasungidwe",
+        "content": "Muli ndi zosintha zosinasungidwe. Mukutsimikiza kuti mukufuna kutseka popanda kusunga?",
+        "closeButton": "Tsekani",
+        "keepEditingButton": "Pitilizani Kusintha"
+      },
+      "delete": {
+        "title": "Chotsani Chitukuko",
+        "content": "Mukutsimikiza kuti mukufuna kuchotsa chitukukochi? Chochitachi sichingabweretsedwe.",
+        "confirmButton": "Chotsani"
+      },
+      "revert": {
+        "title": "Bwezerani Chitukuko",
+        "content": "Mukutsimikiza kuti mukufuna kubwezeretsa chitukukochi ku mtundu wosinasinthidwe? Izizi zidzachita chilakwira zosintha zilizonse zomwe mwachita.",
+        "confirmButton": "Bwezerani"
+      },
+      "deletingBackdrop": "Kuchotsa chitukuko...",
+      "restoringBackdrop": "Kubwezeretsa chitukuko...",
+      "emptyStateMessage": "Tinabe kufufuza zochitika mpaka pano. Tiyeni tipitilize kukambirana.",
+      "util": {
+        "workTypeDescription": {
+          "selfEmployment": "Mukugwira ntchito nokha, mukuyendetsa bizinesi yanu, kapena mukutenga ntchito za freelance kapena kontrakiti",
+          "formalSectorWagedEmployment": "Muli ndi ntchito yolipidwa ndipo mukugwira ntchito kwa wogwiritsa, kampani, kapena bungwe",
+          "formalSectorUnpaidTraineeWork": "Muli mu udindo wa maphunziro kapena internship kuti mupeze nzeru kapena chitukuko",
+          "unseenUnpaid": "Mukugwira ntchito yosolipidwa monga kusamalira, ntchito za nyumba, kapena kudyerera m'dera",
+          "uncategorized": "{{appName}} sinathe kugawa mtundu wa ntchitowu"
+        },
+        "errors": {
+          "experienceTitleMaxLength": "Zilembo {{max}} pamwamba zololedwa.",
+          "companyMaxLength": "Zilembo {{max}} pamwamba zololedwa.",
+          "locationMaxLength": "Zilembo {{max}} pamwamba zololedwa.",
+          "summaryMaxLength": "Zilembo {{max}} pamwamba zololedwa.",
+          "timelineMaxLength": "Zilembo {{max}} pamwamba zololedwa."
+        }
+      },
+      "reportTitle": "Malipoti Anu a Luso la {{appName}}",
+      "educationLabel": "MAPHUNZIRO",
+      "experiencesAndSkillsLabel": "CHIDZIWITSO NDI LUSO"
+    },
+    "report": {
+      "skillsReportTitle": "Report ya Nzeru",
+      "skillsDescriptionTitle": "Kufotokozera Nzeru",
+      "experiencesTitle": "ZOCHITIKA",
+      "selfEmploymentTitle": "Kugwira Ntchito Nokha",
+      "salaryWorkTitle": "Ntchito Ya Mphotho",
+      "unpaidWorkTitle": "Ntchito Yosolipidwa",
+      "traineeWorkTitle": "Ntchito Ya Wophunzira",
+      "uncategorizedTitle": "Zosagawidwa",
+      "topSkillsTitle": "Nzeru Zapamwamba: ",
+      "skillsDescriptionText": "Pansipa, mupeza mndandanda wa nzeru zinapezeka pamene mukukambirana ndi {{appName}}, limodzi ndi kufotokozera kwake.",
+      "disclaimer": {
+        "part1": "Chidziwitso: ",
+        "part2": "Nzeru zolembedwa zimakhudza nkhani ndi wogwiritsa, sizitsimikizidwa ndi Tabiya, ndipo zingakhale zolakwika. ",
+        "part3": "Zobisika ziyenera kuyang'aniridwa musanagwiritsidwe ntchito kufufuza ntchito, mafunso a ntchito, kapena kupanga CV. Kusintha zobisikazi, kambiranani ndi {{appName}} kenako kapena pangani CV yathunthu kutengera report iyi."
+      },
+      "bodyText": "Report iyi imafupikiza zobisika zofunika zomwe zinasonkhanitsidwa pamene mukukambirana ndi {{appName}} pa {{date}}. {{appName}} ndi chatbot ya AI yomwe imathandiza oyenera ntchito kufufuza nzeru ndi zochitika zawo. Report iyi imaonetsa chitukuko cha ntchito cha wogwiritsa ndi nzeru zinapezeka kuchokera pa chitukuko chilichonse. Zobisikazi zingagwiritsidwe ntchito kutsogolera kufufuza ntchito ndi kuonetsa nzeru zawo pamene akupempha ntchito, makamaka pamene akukambirana ndi ogwiritsa angapo. Zingakhale yoyamba yabwino yopanga CV yathunthu.",
+      "format": {
+        "pdf": "PDF",
+        "docx": "DOCX"
+      }
+    }
+  },
+  "features": {
+    "skillsRanking": {
+      "components": {
+        "skillsRankingPrompt": {
+          "mainMessage": "Posachedwapa! Yankhani mafunso angapo ena a fufuzo ndipo tidzakutumizirani <0>{{compensationAmount}}</0> airtime mukamaliza ntchito zonse."
+        },
+        "skillsRankingBriefing": {
+          "introWorkBased": "Ngati mukufuna, ndingawerengere gawo liti la mwayi a <0>{{jobPlatformUrl}}</0> omwe agwirizana ndi nzeru zanu ndi momwe mukugwirizanira ndi oyenera ena — mukufunira kundionetsa kuti zobisikazi ndi zofunika bwanji kwa inu.",
+          "introTimeBased": "Ngati mukufuna, ndingawerengere gawo liti la mwayi a <0>{{jobPlatformUrl}}</0> omwe agwirizana ndi nzeru zanu ndi momwe mukugwirizanira ndi oyenera ena. Izizi zingachitire nthawi — ngati simukufuna kudikira, mungadinani <0>lambani</0> nthawi iliyonse m'uthenga wotsatira, pamene ndikugwerera. Mukonzekera chonde dinani <1>pitilizani</1>.",
+          "puzzleInstructions": "Muona zilembo zopindika pa skrini zingapo. Pindani chilembo chilichonse cholondola pogwiritsa ntchito mabatani ophindika. Mungalambire nthawi iliyonse. Mwa 5% ya zochitika, <0>zilembo zambiri zokonzedwa = mwayi wapamwamba wopeza zobisikazi.</0> Nthawi ina zimadalira ine.",
+          "failedToContinue": "Kupitiliza kunalephera. Chonde yesani kenako."
+        },
+        "skillsRankingProofOfValue": {
+          "waitingMessage": "Chonde dikirani pamene ndikugwerera ma calculation, kapena dinani lambani nthawi iliyonse ngati simukufuna kudikira zobisikazi.",
+          "puzzleAutoCompleteMessage": "Kukwaniritsa mapuzzle otsalira yekha..."
+        },
+        "skillsRankingCompletionAdvice": {
+          "adviceMessage": "Malangizo: Manambala awa ndi anu. Manambala awa angasinthe bwanji momwe mukufufuzira ntchito mu sabata ino? Imani ndipo ganizirani kuti nthawi ndi mphamvu zanu pano zikugwira bwanji mu ndondomeko yanu yopeza ntchito."
+        },
+        "skillsRankingRetypedRank": {
+          "question_1": "Monga funso lomaliza, tikumbukire zomwe ndinakuuzani pamwambapa okhudza kugwirizana kwanu ndi mwayi:",
+          "question_2": "onani kenako zomwe ndinati uthenga utatu wapitawa, asilimia angati ya mwayi",
+          "question_3": " pa",
+          "question_4": " mukukwaniritsa nzeru zofunika?",
+          "sliderAria": "Slider ya asilimia ya rank yolembedwa kenako"
+        },
+        "skillsRankingPerceivedRank": {
+          "questionWithDisclosure": "Tsopano, ganizirani ogwiritsa 100 awa a <0>{{jobPlatformUrl}}</0>, omwe ambiri ndi oyenera ntchito kuchokera ku South Africa zaka 18-34 ndi matric kuchokera ku sukulu ya tauni kapena kumudzi. <0>Ndi angati mwa 100 amenewa</0> mukumvera kuti angagwirizane ndi <0>mwayi ochepera</0> pa <0>{{jobPlatformUrl}}</0> <0>kuposa inu</0>?",
+          "questionWithoutDisclosure": "Musanathe nkhani yathu, ndili ndi funso limodzi lomaliza lokhudza zomwe tatchula pamwambapa — ngati munganizire anthu 100 omwe ndi oyenera ntchito kuchokera ku South Africa zaka 18-34 ndi matric kuchokera ku sukulu ya tauni kapena kumudzi. Ndi angati mwa oyenera ntchito 100 amenewa mukumvera kuti angagwirizane ndi <0>udindo ochepera</0> pa <1>{{jobPlatformUrl}}</1> kuposa inu?",
+          "sliderAria": "Slider ya asilimia ya rank yomwe mukuganizira"
+        },
+        "skillsRankingDisclosure": {
+          "skillsRankingMarketDisclosure": {
+            "message_1": "Mukukwaniritsa nzeru zofunika pa ",
+            "message_2": " ya mwayi otchulidwa pa ",
+            "message_3": ". Ndi mwayi wabwino wa zosankha!"
+          },
+          "skillsRankingJobSeekerDisclosure": {
+            "pendingMessage": "Zikomo! Tikungodziwanso mwayi apano a {{jobPlatformUrl}} kuti manambala akhale olondola. Tidzagawana zotsatira zanu posachedwapa kapena mungapemphe pamene tidzakuitanira pa foni.",
+            "comparisonPart1_prefix": "Kupatulira apo, ",
+            "comparisonPart1_main": "Pofananitsa ndi ogwiritsa ena a \n{{jobPlatformUrl}}\n, muli mu gulu [\n{{groupIndex}}\n] mwa \n{{groupTotal}}\n.",
+            "comparisonPart2_prefix": "Ganizirani kupanga mndandanda wa ogwiritsa 100 a \n{{jobPlatformUrl}}\n kuchokera kwa omwe ali ndi ntchito zochepera mpaka zambiri zomwe angagwirizane. Tidagawana mndandanda m'mablock asanu a anthu 20. Block 1 (apamwamba 20) agwirizana ndi ntchito zambiri; block 5 (apansi 20) agwirizana ndi zochepera. Muli mu block ",
+            "comparisonPart2_group": "[\n{{groupIndex}}\n]",
+            "comparisonPart2_middle": ", ndicho ndi block ",
+            "comparisonPart2_label": "[\n{{comparisonLabel}}\n]",
+            "comparisonPart2_suffix": ".",
+            "updateError": "Kusintha kalembedwe ka nzeru kunalephera. Chonde yesani kenako."
+          }
+        },
+        "rotateToSolve": {
+          "instructions1": "Pindani chilembo chilichonse mpaka chikhale cholondola. Sankhani chilembo pogwiritsa ntchito dinani, kenako pindani clockwise ndi",
+          "instructions2": " kapena counterclockwise ndi",
+          "allCompleteMessage": "Mapuzzle onse atha! Zabwino!",
+          "puzzleCompleteMessage": "Puzzle yatha! Chonde yesaninso kapena lambani ngati simukufuna kwambiri zobisikazi.",
+          "rotateLeftAria": "Pindani chilembo kumanzere",
+          "rotateRightAria": "Pindani chilembo kudzanja"
+        }
+      }
+    }
+  },
+  "consent": {
+    "components": {
+      "consentPage": {
+        "beforeWeBeginTitle": "Musanayambe...",
+        "introPart1": "Tinapanga chida ichi cha AI kwa inu mwatsatane kuti tithandize inu ndi anyamata ena monga inu kufufuza nzeru zawo ndi kupeza mwayi watsopano.",
+        "introHighlightResponsibly": "Chonde gwiritsani ntchito AI mwamphamvu!",
+        "introPart2": "Tekinolojia ya AI ndi yatsopano ndipo yayikulu kufika pachilengedwe. Sikumvetsa m'mtundu monga anthu.",
+        "introPart3": "Nthawi zonse yang'anirani zofunika ndipo pepani kugawana zobisika za inu ndi ena ndi AI pamene mukukambirana.",
+        "introPart4": "Tithandizeni kusunga zonse za AI ndi zabwino!",
+        "termsAndConditions": "Zikhalidwe ndi Zikhalidwe",
+        "privacyPolicy": "Policy Ya Chinsinsi",
+        "checkboxTermsAndConditions": "Ndadwerenga ndipo ndikuvomereza <0>{{terms_and_conditions}}</0> ya {{appName}}.",
+        "checkboxPrivacyPolicy": "Ndadwerenga ndipo ndikuvomereza <0>{{privacy_policy}}</0> ya {{appName}}.",
+        "areYouReady": "Mukonzekera kuyamba?",
+        "acceptButton": "Inde, ndili ndi chitsimikizo",
+        "withSupportFrom": "Ndi thandizo kuchokera kwa",
+        "modalApology": "Tikuombola kuti mwasankha kusavomereza {{terms_and_conditions}} ndi {{privacy_policy}}.",
+        "modalCannotProceed": "Simudzatha kupitiliza ndipo mudzakhala",
+        "modalLoggedOutHighlight": "atulutsidwa.",
+        "modalYesExit": "Inde, pitani",
+        "snackbarAgreementAccepted": "Chivomerezo Chavomerezedwa",
+        "snackbarUserNotFound": "Wogwiritsa sanapezeke",
+        "snackbarLoggedOutSuccess": "Mwatuluka bwino.",
+        "snackbarLoggedOutFailure": "Kutuluka kunalephera.",
+        "snackbarFailedUpdatePreferences": "Kusintha zokonda za wogwiritsa kunalephera"
+      }
+    }
+  },
+  "sensitiveData": {
+    "components": {
+      "sensitiveDataForm": {
+        "title": "Perekani Zobisika Zanu",
+        "subtitle": "Tikugwiritsa ntchito data yanu kupangira chitukuko chanu ndipo tingalumikizane ndi inu za {{appName}}.",
+        "unskippableSubtitle": "Chonde perekani zobisika zotsatirazi kuti mupitilize.",
+        "skippableSubtitle": "Mungasiye gawo ili.",
+        "helpTipText": "Zobisika zanu zasungidwa ndi encryption yapamwamba ndipo zasungidwa bwino.",
+        "failedToLoadConfig": "Kutenga config ya fomu kunalephera",
+        "failedToLoadProgrammes": "Sitinathe kutenga mapulogalamu a sukuluyi pakadali pano. Chonde yesaninso kusankha sukulu.",
+        "fieldRequired": "Gawoli likufunika.",
+        "invalidForm": "Chonde konzani magawo omwe adawonetsedwa musanatume.",
+        "savedSuccess": "Data ya munthu yasungidwa bwino ndi mwamphamvu.",
+        "errorDefault": "Data ya munthu sinathe kusungidwa. Chonde yesani kenako ndipo ngati vuto likupitirira, chotsani cache ya browser ndipo tsitsani tsamba.",
+        "errorEncryptedDataTooLarge": "Data ya munthu zikuoneka kuti ndi yayikulu kusungidwa. Chonde yesani ndi mtengo waching'ono m'minda. Ngati vuto likupitirira, chotsani cache ndipo tsitsani tsamba.",
+        "collectionSkipped": "Kusonkhanitsa data ya munthu kudasiyidwa.",
+        "rejectParagraph1": "Tikuombola kuti mwasankha kusapereka data yanu. Kupereka zobisikazi kumathandiza {{appName}} kupereka chitukuko chanu. Simudzatha kupitilize ndipo mudzatulutsidwa.",
+        "skipParagraph1": "Tikuombola kuti mwakonda kusapereka data yanu. Kupereka zobisikazi kumathandiza {{appName}} kupereka chitukuko chanu. Chonde dziwani kuti ngati mwasiya gawo ili,",
+        "skipParagraph1Highlighted": " simudzatha kupereka zobisikazi kenako.",
+        "startConversation": "Yambani nkhani",
+        "areYouSureYouWantToSkip": "Mukutsimikiza kuti mukufuna kusiya?",
+        "yesSkip": "Inde, siyani",
+        "shareData": "Gawani data",
+        "skipping": "Kusiya...",
+        "refreshPage": "Tsitsani Tsamba",
+        "fields": {
+          "firstName": "Dzina Loyamba",
+          "lastName": "Dzina la Famu",
+          "institution": "Sukulu",
+          "institutionSearchPlaceholder": "Yambani kulembera kusaka...",
+          "programme": "Pulogalamu",
+          "programmeSelectPlaceholder": "Sankhani pulogalamu",
+          "programmeSelectFirstPlaceholder": "Sankhani sukulu choyamba",
+          "schoolYear": "Chaka cha Sukulu",
+          "typeAtLeastXChars": "Lemba zilembo ziwiri mwachochepa kufunafuna",
+          "searching": "Kufunafuna...",
+          "noInstitutionsFound": "Masukulu alibe",
+          "selectInstitutionFirst": "Sankhani sukulu choyamba",
+          "loadingProgrammes": "Kukweza mapulogalamu...",
+          "noProgrammesAvailable": "Mapulogalamu alibe"
+        },
+        "loadingForm": "Kukweza fomu...",
+        "schoolYearOptions": {
+          "year1": "Chaka 1",
+          "year2": "Chaka 2",
+          "year3": "Chaka 3",
+          "year4": "Chaka 4"
+        }
+      },
+      "enumField": {
+        "pleaseSelectX": "Chonde sankhani {{x}}",
+        "clearSelection": "Chotsani chosankha",
+        "searchPlaceholder": "Sakani…",
+        "searchAriaLabel": "Sakani zisankho"
+      },
+      "multipleSelectField": {
+        "searchPlaceholder": "Sakani…",
+        "searchAriaLabel": "Sakani zisankho",
+        "selectAtLeastOne": "Chonde sankhani {{field}} imodzi mwachochepa"
+      }
+    }
+  },
+  "feedback": {
+    "overallFeedback": {
+      "feedbackForm": {
+        "components": {
+          "customerSatisfactionRating": {
+            "questionText": "Pomaliza, tikufuna kumva maganizo anu pa chitukuko chanu mpaka pano! Mukondwa bwanji ndi {{appName}}?",
+            "ratingLabelLow": "Sikondwa",
+            "ratingLabelHigh": "Ndkondwa",
+            "submitSuccess": "Nkhani ya kuwerenga yatumizidwa bwino!",
+            "submitError": "Chiwongolero chanu sichinatumizidwe. Chonde yesaninso pang'ono."
+          },
+          "feedbackFormContent": {
+            "previous": "Zomwe zidadza",
+            "next": "Zotsatira"
+          }
+        },
+        "submitSuccess": "Nkhani yatumizidwa bwino!",
+        "submitError": "Ndemanga yanu sinatumizidwe. Chonde yesaninso pang'ono. Ngati izi zikupitirira, gwiritsani ntchito chizindikiro chomwe chimawonekera pamene zinthu zikulephera ndi kudziwitsa thandizo.",
+        "helpUsImprove": "Tithandizeni kukonza!",
+        "closeForm": "tsekani fomu ya nkhani",
+        "submittingFeedback": "Kutumiza nkhani..."
+      }
+    },
+    "bugReport": {
+      "reportBug": "Lengezani cholakwika"
+    },
+    "feedbackModal": {
+      "title": "Lengezani cholakwika kapena tumizani ndemanga",
+      "subtitle": "Tiuzeni zomwe zinachitika kapena zomwe zingathandize. Timawerenga zonse.",
+      "type": {
+        "bug": "Cholakwika",
+        "feedback": "Ndemanga",
+        "idea": "Lingaliro"
+      },
+      "priority": {
+        "low": "Yotsika",
+        "medium": "Yapakati",
+        "high": "Yapamwamba"
+      },
+      "messagePlaceholder": "Fotokozani zomwe zinachitika, zomwe munkayembekezera, kapena ndemanga iliyonse...",
+      "addScreenshot": "Onjezani chithunzi cha skiriini",
+      "removeScreenshot": "Chotsani chithunzi cha skiriini",
+      "screenshotAlt": "Chithunzi cha skiriini choyikidwa",
+      "cancel": "Letsani",
+      "send": "Tumizani",
+      "successMessage": "Zikomo chifukwa cha ndemanga zanu!",
+      "errorMessage": "Sitinathe kutumiza ndemanga zanu. Yesaninso."
+    }
+  },
+  "error": {
+    "errorPage": {
+      "illustrationAlt": "chithunzi cha cholakwika",
+      "defaultMessage": "Chinthu chinachitika cholakwika ndi {{appName}}. Yesani kutsitsa tsamba, ndipo ngati chikupitirira kuchitika, koperani chizindikiro chili pansipa ndikuchitumiza ku thandizo.",
+      "notFound": "Cholakwika 404 - Tsamba Silinapezeke",
+      "refreshButton": "Tsitsani tsamba"
+    },
+    "restAPIError": {
+      "storyChooseMessageLabel": "Sankhani uthenga wa cholakwika woonesedwa m'chidziwitso:",
+      "storySelectPlaceholder": "Sankhani uthenga wa cholakwika"
+    },
+    "supportReference": {
+      "copyButton": "Koperani kwa thandizo",
+      "copied": "Zakopedwa",
+      "copyFailed": "Sizinatheke kukopera ku clipboard",
+      "heading": "Ngati izi zikupitirira, koperani zambiri zili pansipa ndi kuzigawana ndi thandizo:",
+      "expand": "Onetsani uthenga wathunthu",
+      "collapse": "Onetsani zochepa",
+      "close": "Tseka"
+    }
+  },
+  "app": {
+    "isOnlineProvider": {
+      "offline": "Simuli pa intaneti",
+      "backOnline": "Mwabwerera pa intaneti"
+    },
+    "compassLogoAlt": "Chizindikiro cha {{appName}}"
+  },
+  "info": {
+    "infoDrawer": {
+      "frontendTitle": "Frontend",
+      "backendTitle": "Backend",
+      "applicationInformation": "Zobisika Za Pulogalamu",
+      "closeApplicationInformation": "Tsekani zobisika za pulogalamu",
+      "versionInfo": {
+        "date": "Tsiku",
+        "version": "Mtundu",
+        "buildNumber": "Nambala Ya Kuyika",
+        "gitSha": "GIT SHA"
+      }
+    }
+  },
+  "theme": {
+    "confirmModalDialog": {
+      "closeConfirmModal": "tsekani modal yotsimikiza"
+    },
+    "passwordInput": {
+      "togglePasswordVisibility": "sinthani kuonekera kwa mawu achinsinsi"
+    },
+    "helpTip": {
+      "tooltip": "thandizo"
+    }
+  },
+  "i18n": {
+    "languageContextMenu": {
+      "selector": "Chosankha Chilankhulo"
+    }
+  },
+  "_deprecated": {
+    "bias_experience_accuracy": "Kulondola Kwa Chosagwirizana ndi Chitukuko",
+    "inaccurate": "Sazolondola",
+    "very_accurate": "Zolondola kwambiri",
+    "skill_accuracy": "Kulondola Kwa Nzeru",
+    "final_feedback": "Nkhani yomaliza",
+    "difficult": "Zovuta",
+    "easy": "Zosavuta",
+    "unlikely": "Sizotheka",
+    "likely": "Zotheka"
+  },
+  "steps": {
+    "biasAndExperience": "Kulondola Kwa Chosagwirizana ndi Chitukuko",
+    "skillAccuracy": "Kulondola Kwa Nzeru",
+    "finalFeedback": "Nkhani yomaliza"
+  },
+  "labels": {
+    "inaccurate": "Sazolondola",
+    "veryAccurate": "Zolondola kwambiri",
+    "difficult": "Zovuta",
+    "easy": "Zosavuta",
+    "unlikely": "Sizotheka",
+    "likely": "Zotheka"
+  },
+  "buttons": {
+    "submit": "Tumizani",
+    "next": "Zotsatira",
+    "previous": "Zomwe zidadza"
+  },
+  "careerExplorer": {
+    "title": "Kafukufuku wa Ntchito",
+    "subtitle": "Onani ntchito zomwe zikugwirizana ndi maluso anu — malipiro, ziyeneretso, ndi olemba ntchito akuluakulu.",
+    "placeholder": "Funsani za gawo...",
+    "send": "Tumizani"
+  },
+  "careerReadiness": {
+    "backToModules": "Bwererani ku ma module onse",
+    "emptyList": "Palibe ma module omwe alipo pano.",
+    "introduction": "Gwirani ntchito module iliyonse mokwanira. Iliyonse ndi mabwenzi otsogoleredwa ndi AI omwe amasokoneza gawo lina la luso. Pitirizani kuchokera kumalo omwe mwanaika kapena yambani module yatsopano.",
+    "pageTitle": "Kukonzekera Ntchito",
+    "pageDescription": "Pangani luso omwe olemba ntchito akufuna kuposa maphunziro anu aukadaulo",
+    "subNavTitle": "Konzekerani — Gawo {{number}}",
+    "listError": "Sitingathe kutsitsa ma module. Chonde yesani kachiwiri.",
+    "statusDone": "Zatha",
+    "statusInProgress": "Ikupitilira",
+    "statusNotStarted": "Sinayambe",
+    "statusUnlocked": "Sinayambe",
+    "moduleNotFound": "Module sipinapezeke.",
+    "moduleComplete": "Module yatha! Mwachita bwino.",
+    "progressTitle": "Kupita Kwanu",
+    "progressDescription": "Maphunziro a kukonzekera ntchito amene mwathera",
+    "progressCompleted": "zachitika",
+    "progressRemaining": "zotsala",
+    "quizRetry": "Yesaninso",
+    "quizQuestionOf": "Funso {{current}} mwa {{total}}",
+    "quizNext": "Tsatira",
+    "quizPrevious": "Bwerani",
+    "quizPassedNotification": "Mwapasa modulu!",
+    "quizFailedNotification": "Simunapase. Mungayesanso quiz.",
+    "quizPassedInline": "Mwapasa modulu!",
+    "quizFailedInline": "Munadana. Mungachitanso quiz.",
+    "quizCorrectAnswersSummary": "Mayankho olondola: {{answers}}",
+    "quizPassedAgentMessage": "Mwapeza {{score}}/{{total}}. Mwayamikirika, mwapasa! Tsopano mungapitirize kundifunsa mafunso ena okhudza mutu uwu.",
+    "quizShowAnswers": "Sonyeza mayankho",
+    "quizHideAnswers": "Bisa mayankho",
+    "quizWrongAnswersTitle": "Onani mayankho olakwika",
+    "quizCorrectAnswer": "Yankho lobwino",
+    "quizYourAnswer": "Yankho lanu",
+    "chatLockedUntilQuizPassed": "Mungapitirize kucheza mukadutsa quiz.",
+    "modulesTitle": "Mamodule",
+    "modulesCompletedOfTotal": "{{completed}} pa {{total}} mamodule",
+    "upNext": "Otsatira",
+    "takes30Min": "Imatenga ~30 mphindi",
+    "approx30Min": "~30 mphindi",
+    "continue": "Pitilizani",
+    "chat": "Yambani",
+    "heroTitle": "Konzekerani Kugwira Ntchito",
+    "heroDescription": "Mamodule asanu ndi limodzi akukuthandizira kukonzekera msika wa ntchito — kulemba CV, zakuyankhula, luso la ntchito, ndi zambiri. Yendani mwachangu wanu.",
+    "illustration": "Chithunzi",
+    "moduleTitles": {
+      "professionalIdentity": "Kumvetsa umunthu wanu wa ukatswiri",
+      "cvDevelopment": "Mmene mungalembere CV?",
+      "coverLetterMotivation": "Kulemba makalata oyambira ndi mawu olimbikitsa",
+      "interviewPreparation": "Kukonzekera mafunso a ntchito",
+      "workplaceReadiness": "Kukonzekera kuyamba ntchito yatsopano: kukonzekera malo a ntchito",
+      "entrepreneurship": "Kudzitangira ntchito ndi chitukuko cha bizinesi"
+    }
+  },
+  "home": {
+    "dashboard": "Malo Anu a Ntchito",
+    "backToDashboard": "Bwererani ku dashibodi",
+    "welcomeBack": "Takulandirani, {{name}}",
+    "subtitle": "{{appName}} ndi mlatho pakati pa zomwe mwaphunzira ndi komwe mukupita. Lankhulani ndi AI kuti mupeze luso lanu, mukonzekere mafunso antchito, ndikufufuza njila za ntchito ku {{country}}.",
+    "profileStrength": "Mphamvu ya mbiri yanu ndi {{progress}}%.",
+    "profileStrengthHint": "Ndi chiyambi chabwino — yesani Luso ndi Zomwe Ndimakonda kuti mudziwe zambiri za zomwe mukudziwa ndikusangalala nazo.",
+    "seeProfile": "Onani mbiri →",
+    "whatToDo": "Mungakonde kuchita chiyani lero?",
+    "whatToDoSubtitle": "Module iliyonse ndi kukambirana kotsogoleredwa ndi AI kapena chinthu chothandiza pa ulendo wanu wa ntchito.",
+    "hero": {
+      "headline1": "Tiyeni tipeze",
+      "headline2": "Maluso & mphamvu zanu",
+      "body": "{{appName}} yanu yowongolera kuchokera ku luso kupita kuntchito yanu yoyamba. Yambani pozindikira zomwe mumabweretsa - kenako fufuzani ntchito, konzekerani ntchito, ndikupeza mwayi weniweni ku {{country}}.",
+      "illustrationAlt": "Munthu ali pachikwangwani panjila, kuyang'ana njila zantchito"
+    },
+    "cta": {
+      "buildProfileTitle": "Pangani mbiri yanu",
+      "buildProfileDesc": "Yambani pozindikira zomwe mumabweretsa, pangani lipoti lathunthu la maluso ndipo tiuzeni mtundu wa ntchito yomwe mukufuna",
+      "buildProfileCta": "Yambani kucheza pa mbiri",
+      "explorePathsTitle": "Kafukufuku wa Ntchito",
+      "explorePathsDesc": "Fufuzani magawo ndi ntchito zomwe mukukondwera nazo - malipiro, njila za ziyeneretso, mapulogalamu a maphunziro, ndi olemba ntchito akuluakulu.",
+      "explorePathsCta": "Fufuzani njila za ntchito",
+      "jobMatchesTitle": "Ntchito zogwirizana",
+      "jobMatchesDesc": "Mwayi weniweni ku {{country}} yonse, wogwirizana ndi zomwe mungathe kuchita pano.",
+      "jobMatchesCta": "Fufuzani ntchito zanu"
+    },
+    "jobReadySection": {
+      "title": "Konzekerani Ntchito",
+      "description": "Mukufuna thandizo posaka ntchito? Yendani m'mamodule awa ndikulimbitsa chidaliro pa CV yanu, mafunso a ntchito, ndi zonse zili pakati.",
+      "seeFullCourse": "Onani mndandanda wonse wa maphunziro →",
+      "startLearning": "YAMBANI KUPHUNZIRA",
+      "continueLearning": "PITIRIZANI KUPHUNZIRA",
+      "chat": "Yambani",
+      "startChat": "Yambani kuphunzira",
+      "continueProfileChat": "Pitilizani kuphunzira",
+      "completedLearning": "ZAMAMALIRIKA",
+      "viewModule": "Onani module",
+      "locked": "Zokhoma",
+      "empty": "Palibe ma module a maphunziro omwe alipo.",
+      "loadError": "Sitinathe kutsitsa maphunziro anu. Yesaninso nthawi ina.",
+      "loading": "Kutsegula ma module a maphunziro",
+      "durationHint": "Zimatenga pafupifupi 30-40 min"
+    },
+    "myExperience": {
+      "sectionTitle": "Chondichitikira changa",
+      "cardTitle": "Onani lipoti langa la maluso",
+      "cardSubtitle": "Tsitsani ndi kugawana CV yanu yokonzedwa payekha."
+    },
+    "profile": {
+      "title": "Mbiri Yanga",
+      "subtitle": "Onani ndikuyang'anira zomwe zili mu mbiri yanu",
+      "myProfile": "Mbiri Yanga",
+      "myAccount": "Akaunti Yanga",
+      "security": "Chitetezo",
+      "preferences": "Zosankha",
+      "profileSection": "Mbiri",
+      "moduleProgress": "Kupita Patsogolo kwa Module",
+      "skillsDiscovered": "Kupita kwa Pangani",
+      "name": "Dzina",
+      "email": "Imelo",
+      "language": "Chilankhulo",
+      "termsAccepted": "Malamulo ndi Mikhalidwe Yovomerezedwa",
+      "location": "Malo",
+      "school": "Sukulu",
+      "program": "Pulogalamu",
+      "year": "Chaka",
+      "notProvided": "Sichinaperekedwe",
+      "notAvailable": "Sichipezeka",
+      "viewMyCv": "Onani lipoti langa la maluso",
+      "share": "Gawani",
+      "shareProfileUnavailable": "Kugawana sikupeneka pa chipangizo ichi.",
+      "linkCopied": "Linki la mbiri yanu likopedwa",
+      "skillsInterestsProgressTitle": "Kupita kwa Pangani",
+      "jobReadiness": "Kukonzekera Ntchito",
+      "skillsInterestsProgressDescription": "Motali mwafika m'kukambirana kwanu kwa kupeza luso",
+      "moduleCompleted": "yathera",
+      "moduleRemaining": "yotsala",
+      "noSkillsYet": "Palibe luso lopezeka mpaka pano. Yambani kukambirana kuti mupeze luso lanu!",
+      "workSkills": "Luso la Ntchito ndi Lina",
+      "educationSkills": "Luso la Maphunziro",
+      "noEducationSkillsYet": "Palibe luso la maphunziro lopezeka mpaka pano.",
+      "careerExplorer": "Kafukufuku wa Ntchito",
+      "noSectorsYet": "Palibe gawo lopezeka mpaka pano.",
+      "sectorsExplored": "Mwafufuza magawo {{count}}",
+      "profileStrength": "Kulimba kwa mbiri",
+      "careerPathways": "Njila za ntchito",
+      "browseAllPathways": "Onani zonse →",
+      "skillsShowLess": "Siyanitsani",
+      "skillsShowAll": "Onani zonse {{count}} →",
+      "pathways": {
+        "mining": {
+          "title": "Migodi",
+          "description": "Kuchotsa pansika, chitetezo, kuwonjezera magalimoto"
+        },
+        "energy": {
+          "title": "Mphamvu",
+          "description": "Kupanga magetsi, solar, kusamalira magalimoto a magetsi"
+        },
+        "agriculture": {
+          "title": "Ulimi",
+          "description": "Ulimi, kukonza zakudya, bizinesi za ulimi"
+        },
+        "hospitality": {
+          "title": "Alendo ndi Ulendo",
+          "description": "Alendo, ma hotelo, chakudya, ntchito ya makasitomala"
+        },
+        "water": {
+          "title": "Madzi ndi Ukhondo",
+          "description": "Kusamalira madzi, ukhondo, zipangizo"
+        },
+        "health": {
+          "title": "Sayansi ya Zachipatala",
+          "description": "Zachipatala, mankhwala, physiotherapy"
+        }
+      },
+      "profileStrengthProgressAriaLabel": "Mapambano a mphamvu ya profaili",
+      "profileStrengthExperienceCollection": "Kusonkhanitsa Zochitika",
+      "profileStrengthSkillsDiscovery": "Kupeza Luso",
+      "profileStrengthPreferences": "Kupeza Zokonda",
+      "profileStrengthCareerReadiness": "Kukonzekera Ntchito",
+      "profileStrengthCareerExplorer": "Kafukufuku wa Ntchito",
+      "viewMyCvSubtitle": "Tsitsani ndi kugawana Malipoti Anu a Luso"
+    },
+    "modules": {
+      "skillsDiscovery": "Pangani mbiri yanu",
+      "skillsDiscoverySubtitle": "Chezani ndi {{appName}} kuti mudziwe luso lanu kuchokera kuntchito ndi pa moyo.",
+      "jobReadiness": "Kukonzekera Ntchito",
+      "careerExplorer": "Kafukufuku wa Ntchito",
+      "knowledgeHub": "Malo Ophunzirira",
+      "jobMatching": "Kufanana kwa Ntchito",
+      "skillsDiscoveryDesc": "Lankhulani ndi {{appName}} kuti mupeze luso lanu ndi zomwe mumakonda — kuchokera ku maphunziro anu, ntchito, ndi moyo wa tsiku ndi tsiku.",
+      "jobReadinessDesc": "Phunzirani luso lofunikira la ntchito kudzera mu ma module otsogoleredwa ndi AI — kuyambira kulemba CV mpaka kuchita mafunso oyeserera.",
+      "careerExplorerDesc": "Fufuzani njila za ntchito mu Mphamvu, Migodi, Ulimi ndi zina — ndi chidziwitso cha malipiro ndi njila zoyenera.",
+      "knowledgeHubDesc": "Fufuzani mbiri ya magawo, malipiro, ndi njila za maphunziro a TEVET pamalo amodzi.",
+      "jobMatchingDesc": "Onani momwe luso lanu limafanana ndi maudindo a ntchito enieni ndikufufuza chidziwitso cha msika wa ntchito ku {{country}}.",
+      "continue": "Pitirizani",
+      "completed": "Zatha",
+      "soon": "Posachedwa",
+      "comingSoon": "Zikubwera posachedwa"
+    },
+    "footer": {
+      "privacyPolicy": "Ndondomeko ya Chinsinsi",
+      "termsOfUse": "Malamulo a Ntchito",
+      "accessibility": "Kufikira",
+      "contact": "Lumikizani",
+      "collaboration": "{{appName}} ndi chida chaulere cha malangizo a ntchito choperekedwa ndi Unduna wa Ukadaulo ndi Sayansi ku {{country}}, chomangidwa mogwirizana ndi World Bank Group ndi Tabiya.",
+      "compassConnectLine1": "Iyi ndi ntchito yosonyeza ya Compass Connect — chida cha malangizo a ntchito chosintha ndi cholera mwaufulu, chomangidwa ndi <tabiyaLink>Tabiya</tabiyaLink>.",
+      "compassConnectLine2": "Chomangidwa pa <compassLink>Compass</compassLink>, chida cha Tabiya chosakanizira ndi anthu ofunafuna ntchito.",
+      "worldBankLogoAlt": "Chizindikiro cha Gulu la World Bank",
+      "ministryTechLogoAlt": "Chizindikiro cha Unduna wa Teknoloji",
+      "tabiyaLogoAlt": "Chizindikiro cha Tabiya"
+    },
+    "sidebar": {
+      "showLess": "Onetsa Pang'ono",
+      "seeAll": "Ona Zonse {{count}} →",
+      "skillsDiscovery": {
+        "title": "Maluso Apezeka",
+        "emptyState": "Maluso adzaonekera apa mukamaliza kucheza kwa \"Imanizani Profaili Yanu\"",
+        "fromWorkAndLife": "Kuchokera ku ntchito ndi moyo",
+        "fromTEVET": "Kuchokera ku pulogalamu ya TEVET"
+      },
+      "careerExplorer": {
+        "title": "Zigawo Zofufuzidwa",
+        "emptyState": "Zigawo zidzaonekera apa mukafufuza ntchito ndi {{appName}}.",
+        "sectorDescription": "Inafufuzidwa mu kucheza {{inquiryCount}}."
+      },
+      "careerReadiness": {
+        "title": "Zitenga"
+      },
+      "home": {
+        "skillsFromWork": "Maluso Kuchokera Ku Ntchito",
+        "skillsFromTEVET": "Maluso Kuchokera Ku Pulogalamu ya TEVET",
+        "myExperience": "Chidziwitso Changa",
+        "workSkillsEmpty": "Maluso adzaonekera apa mukamaliza kucheza kwa \"Imanizani Profaili Yanu\"",
+        "programmeSkillsEmpty": "Maluso a pulogalamu adzaonekera mukamaliza mamojiyu."
+      }
+    },
+    "moduleHandoff": {
+      "message": "Ntchito yabwino! Muli okonzeka kupitirira?",
+      "continueWith": "Pitirizani ndi {{moduleLabel}}"
+    }
+  },
+  "knowledgeHub": {
+    "backToDashboard": "Bwererani ku Dashibodi",
+    "backToKnowledgeHub": "Bwererani ku {{appName}}",
+    "documentNotFound": "Chikalata sichinapezeke",
+    "heroTitlePrefix": "Njila za Ntchito",
+    "heroTitleQuestion": "Kodi ku Zambia akulemba ntchito kuti?",
+    "introduction": "Awa ndi magawo ofunikira a Zambia kwa omaliza maphunziro a TEVET. Mbiri iliyonse ikukupatsani chiwonetsero cha momwe makampaniwo akuwonekera, ntchito zomwe zilipo, ndi zomwe mungayembekezere kupeza. Fufuzani magawo omwe amakusangalatsani kuti mupange zisankho zanzeru pa njila yanu ya ntchito.",
+    "discoverSectorCta": "Dziwani zambiri za gawo la {{sector}} →",
+    "sectors": {
+      "energy": {
+        "title": "Mphamvu",
+        "description": "Gawo la mphamvu ku Zambia likusintha kwambiri, likusamuka kupita ku mphamvu zachilengedwe monga dzuwa ndi mphepo kuti lithandizire malo ake owuka a madzi."
+      },
+      "mining": {
+        "title": "Migodi",
+        "description": "Gawo la kukwera ndi mgodi limakhala mutu wa chuma cha Zambia, likulimbikitsa phindu la kutumiza panja ndi mapinduzi a tekinoloji."
+      },
+      "hospitality": {
+        "title": "Alendo ndi Ulendo",
+        "description": "Cholowa chofunikira cha chilengedwe ndi malo okura a bizinesi ku Zambia zimapanga gawo la ukondwereka kukhala losangalatsa."
+      },
+      "agriculture": {
+        "title": "Ulimi",
+        "description": "Ulimi ndi gwero lalikulu la ntchito ku Zambia, koma likusintha kuchoka ku ulimi wa pakhomo kupita ku bizinesi yamakono ndi ulimi wogwiritsa ntchito tekinoloji."
+      },
+      "water": {
+        "title": "Madzi ndi Ukhondo",
+        "description": "Kukonza madzi, maukwaju a madzi, maziko a ukhondo ndi ntchito zosamala zinyalala."
+      },
+      "health": {
+        "title": "Sayansi ya Zachipatala",
+        "description": "Sayansi za zaumoyo zothandizira zimakhudza chisamaliro cha mankhwala kudzera mu kuzindikira, kukonzanso, kugawa mankhwala, ntchito ya labotale, ndi zaumoyo wa chilengedwe."
+      }
+    },
+    "noDocumentsAvailable": "Palibe zikalata zomwe zilipo pakadali pano.",
+    "careerPathwaysTitle": "Njila za Ntchito",
+    "prioritySector": "Gawo Lofunika Kwambiri",
+    "avgMonthlyEarnings": "Avg zopeza pamwezi (gawo lokhazikika)",
+    "criticalOccupations": "Ntchito zovuta zazindikiridwa",
+    "tevetProgrammes": "Mapulogalamu a TEVET amaperekedwa",
+    "keyEmployers": "Olemba ntchito ofunika kuyang'anira",
+    "tevetAccreditedProgrammes": "Mapulogalamu ovomerezeka a TEVET ogwirizana ndi gawo la {{sector}}",
+    "accreditedProgrammesCount": "{{count}} mapulogalamu ovomerezeka pa {{institutions}} mabungwe. _PH2__",
+    "loadingProgrammes": "Tikutsegula data ya pulogalamu...",
+    "shortCoursesNote": "+ {{count}} maphunziro achidule operekedwa ndi olemba anzawo ntchito komanso akatswiri ophunzitsa.",
+    "criticalSkillsLabel": "Maluso ofunikira {{sector}} azindikirika",
+    "filterAll": "Zonse ({{count}})",
+    "filterZqf": "ZQF {{level}} ({{count}})",
+    "tableOccupation": "Ntchito yofunidwa",
+    "tableZqf": "Mtengo ZQF",
+    "tableDuration": "Kutalika",
+    "tableTevet": "TEVET",
+    "tableCountAll": "Kuwonetsa {{count}} ntchito zonse. Pomwe palibe pulogalamu yomwe yatchulidwa, maphunziro amaperekedwa kuntchito ndi olemba anzawo ntchito kapena maphunziro akutukuka.",
+    "tableCountFiltered": "Kuwonetsa {{count}} ntchito pa ZQF {{level}}. Pomwe palibe pulogalamu yomwe yatchulidwa, maphunziro amaperekedwa kuntchito ndi olemba anzawo ntchito kapena maphunziro akutukuka.",
+    "newProgrammesDev": "Mapulogalamu atsopano akutukuka",
+    "newProgrammesDevDesc": "Magawo ofunikira kwambiri a maphunziro omwe adadziwika kudzera mu ILO/TEVETA Skills Development for Increased Employability Programme (SDEP) ndi zokambirana zamagulu.",
+    "devOccupationsLabel": "Ntchito zopanda mapulogalamu odzipereka a TEVET",
+    "keepInMind": "Zinthu zoti muzikumbukira",
+    "navWhereJobs": "Kumene kuli ntchito",
+    "navProgrammes": "Mapulogalamu",
+    "navCriticalSkills": "Maluso ovuta",
+    "navInDevelopment": "Mu chitukuko",
+    "navKeepInMind": "Kumbukirani",
+    "pageSectionsAriaLabel": "Zigawo za peji",
+    "programmeCount": "Mapulogalamu {{count}}",
+    "zqf": {
+      "skillsAward": {
+        "label": "Mphotho ya Luso",
+        "duration": "Maphunziro achifupi",
+        "frameworkLabel": "ZQF 1–2"
+      },
+      "level3": {
+        "label": "Chiphaso Mlingo 3",
+        "duration": "Chaka 1",
+        "frameworkLabel": "ZQF 3"
+      },
+      "craftCertificate": {
+        "label": "Chiphaso cha Luso",
+        "duration": "Zaka 2",
+        "frameworkLabel": "ZQF 4"
+      },
+      "advancedCertificate": {
+        "label": "Chiphaso cha Padera",
+        "duration": "Zaka 2.5",
+        "frameworkLabel": "ZQF 5"
+      },
+      "diploma": {
+        "label": "Diploma",
+        "duration": "Zaka 3",
+        "frameworkLabel": "ZQF 6"
+      }
+    }
+  },
+  "jobMatching": {
+    "pageTitle": "Kufunana Ntchito",
+    "pageDescription": "Onani mwayi wa ntchito zenizeni ndikuona momwe luso lanu likugwirizana ndi mwayi uzambezi.",
+    "matched": {
+      "programmeBanner": "Pezani zofanana zokonzedwa mwamakonda ambiri pomaliza kucheza kwa Pangani mbiri yanu.",
+      "emptyNoSkills": "Ntchito zofanana sizinapezeke pano. Malizani gawo la \"Pangani mbiri yanu\" kuti mutsegule malingaliro opangidwa mwamakonda.",
+      "emptyProgrammeNoMatches": "Palibe zofanana pano. Malizani kucheza kwa Pangani mbiri yanu kuti mupeze ntchito zogwirizana ndi maluso anu.",
+      "emptySiNoMatches": "Pakali pano tilibe zofanana kwa inu — bwerani mudzayang'anenso mtsogolo."
+    },
+    "tabs": {
+      "browse": "Sakani Ntchito",
+      "matched": "Zosankhulidwa Kwa Inu"
+    },
+    "table": {
+      "sortAscending": "Sungulani kukwera",
+      "sortDescending": "Sungulani kutsika",
+      "filterSearchPlaceholder": "Sakani…",
+      "filterSearchAriaLabel": "Sakani zisankho za chosefa",
+      "sortClear": "Chotsani kusungula",
+      "browseAriaLabel": "Tebulo losakia ntchito",
+      "matchedAriaLabel": "Tebulo la ntchito zosankhulidwa",
+      "noJobsFound": "Ntchito zilibe.",
+      "noData": "Chilibe chidziwitso",
+      "prevPage": "Peji yapitayo",
+      "nextPage": "Peji yotsatira",
+      "searchPlaceholder": "Sakani maina a ntchito kapena makampani...",
+      "searchAriaLabel": "Sakani ntchito",
+      "pageAriaLabel": "Peji {{page}}",
+      "pageRange": "{{start}}–{{end}} mwa {{total}} zinthu",
+      "clearAllFilters": "Chotsani zonse"
+    },
+    "columns": {
+      "jobTitle": "Mutu wa Ntchito",
+      "company": "Kampani",
+      "category": "Mategori",
+      "type": "Mtundu",
+      "location": "Malo",
+      "posted": "Adalembedwa",
+      "match": "Kuyerekeza",
+      "filterAll": "Zonse"
+    },
+    "jobDetail": {
+      "closeButton": "Tsekani",
+      "applyNow": "Iperekeni Tsopano",
+      "category": "Mategori:",
+      "matchScore": "Kuyerekeza:",
+      "extractedSkills": "Maluso Opezedwa ({{count}})",
+      "posted": "Adalembedwa {{date}}"
+    }
+  },
+  "nav": {
+    "search": "Sakani...",
+    "dashboard": "Dashibodi",
+    "pathways": "Njila",
+    "needHelp": "Thandizo",
+    "faq": "Mafunso",
+    "faqAriaLabel": "Thandizo ndi Mafunso"
+  },
+  "faq": {
+    "lede": "Mayankho ku mafunso wamba okhudza {{appName}} — momwe imagwirira ntchito, momwe mungapange akaunti, ndi momwe mungathetsere mavuto wamba.",
+    "searchPlaceholder": "Sakani mafunso…",
+    "searchAriaLabel": "Sakani mu Mafunso",
+    "clearSearch": "Chotsani kufufuza",
+    "tocLabel": "Patsamba lino",
+    "noResults": "Palibe mafunso amene akugwirizana ndi kufufuza kumeneko.",
+    "tutorialEyebrow": "Nthawi 4 yakufundira",
+    "tutorialHeading": "Onani momwe {{appName}} imagwirira ntchito",
+    "tutorialIframeTitle": "Vidiyo yophunzitsira za {{appName}}",
+    "tutorialUnavailableOffline": "Simuli pa intaneti. Lumikizani pa intaneti kuti muone video iyi.",
+    "scrollProgressLabel": "Kupita patsogolo powerenga"
+  }
+}

@@ -1,0 +1,1369 @@
+{
+  "common": {
+    "buttons": {
+      "login": "Ingia",
+      "loginLink": "Ingia kwenye {{appName}}",
+      "logout": "Toka",
+      "submit": "Wasilisha",
+      "register": "Unda akaunti",
+      "registerLink": "Unda akaunti",
+      "startNewConversation": "Anza mazungumzo mapya",
+      "settings": "Mipangilio",
+      "cancel": "Ghairi",
+      "confirm": "Ndio, nina uhakika",
+      "backToLogin": "Rudi kwenye kuingia",
+      "save": "Hifadhi",
+      "goBack": "Rudi",
+      "restore": "Rejesha",
+      "revert": "Rudisha",
+      "continue": "Endelea",
+      "noThankYou": "Hapana, asante",
+      "iWantToStay": "Nataka kubaki",
+      "yes": "Ndio",
+      "no": "Hapana",
+      "skip": "Ruka",
+      "yesExit": "Ndio, toka",
+      "rebuildProfile": "Jenga wasifu upya"
+    },
+    "fields": {
+      "email": "Barua pepe",
+      "password": "Nenosiri",
+      "confirmEmail": "Thibitisha barua pepe",
+      "confirmPassword": "Thibitisha nenosiri"
+    },
+    "validation": {
+      "validEmailRequired": "Tafadhali ingiza anwani sahihi ya barua pepe",
+      "emailRequired": "Tafadhali ingiza barua pepe yako",
+      "passwordRequired": "Tafadhali ingiza nenosiri lako",
+      "emailsDoNotMatch": "Barua pepe hazifanani",
+      "passwordsDoNotMatch": "Nenosiri hayafanani",
+      "passwordMinLength": "Nenosiri lazima liwe na angalau herufi 8.",
+      "passwordNeedLowercase": "Nenosiri lazima liwe na angalau herufi moja ndogo.",
+      "passwordNeedUppercase": "Nenosiri lazima liwe na angalau herufi moja kubwa.",
+      "passwordNeedNumber": "Nenosiri lazima liwe na angalau nambari moja.",
+      "passwordNeedSpecialChar": "Nenosiri lazima liwe na angalau alama moja maalum kama: !@#$%*& nk."
+    },
+    "chat": {
+      "errors": {
+        "messageLimit": "Kikomo cha ujumbe ni herufi {{max}}.",
+        "invalidSpecialCharacters": "Alama maalum zisizo sahihi: {{chars}}"
+      }
+    },
+    "upload": {
+      "errors": {
+        "maxFileSize": "Faili iliyochaguliwa ni kubwa sana. Ukubwa wa juu ni MB 3.",
+        "tooDense": "CV yako ina maandishi zaidi ya yale tunayoweza kushughulikia. Tafadhali fupisha maudhui au pakia faili yenye kurasa chache na ujaribu tena.",
+        "emptyParse": "Hatukuweza kutambua uzoefu katika CV yako. Tafadhali angalia faili na ujaribu tena.",
+        "generic": "Imeshindikana kuchakata CV yako. Tafadhali jaribu tena au tumia faili nyingine.",
+        "rateLimit": "Upakiaji mwingi sana kwa wakati mmoja. Tafadhali subiri dakika moja na ujaribu tena.",
+        "maxUploadsReached": "Umefika kikomo cha upakiaji wa CV kwa mazungumzo haya. Upakiaji zaidi hauruhusiwi.",
+        "duplicate": "CV hii tayari imepakiwa. Ichague kutoka CV zako zilizopakiwa awali.",
+        "unsupportedFileType": "Aina ya faili haikusaiidiwi. Inaruhusiwa: PDF, DOCX, TXT.",
+        "timeout": "Upakiaji umechukua muda mrefu sana. Mara nyingi hii humaanisha muunganisho wa polepole — tafadhali hakiki mtandao wako na ujaribu tena.",
+        "unauthorized": "Huna ruhusa. Tafadhali ingia tena.",
+        "uploadNotFound": "Upakiaji haujapatikana. Huenda haukuanza.",
+        "cvMarkdownTooLong": "Maudhui ya CV yako ni ndefu sana. Tafadhali fupisha CV yako na ujaribu tena."
+      }
+    },
+    "time": {
+      "onDate": "tarehe {{date}}",
+      "yesterday": "jana",
+      "daySingular": "siku",
+      "dayPlural": "siku",
+      "hourSingular": "saa",
+      "hourPlural": "masaa",
+      "minuteSingular": "dakika",
+      "minutePlural": "dakika",
+      "ago": "{{time}} iliyopita",
+      "justNow": "sasa hivi"
+    },
+    "errors": {
+      "updateState": "Imeshindikana kusasisha hali ya upangaji wa ujuzi. Tafadhali jaribu tena baadaye.",
+      "generic": "Kuna kitu kimekwenda vibaya. Tafadhali jaribu tena.",
+      "api": {
+        "requestTooLong": "Data iliyotumwa kwa huduma inaonekana kuwa kubwa sana. Tafadhali jaribu tena na data ndogo zaidi.",
+        "tooManyRequests": "Inaonekana unafanya maombi mengi sana. Tafadhali punguza kasi na ujaribu tena baadaye.",
+        "unexpectedError": "Kitu kimekwenda vibaya kwa upande wetu. Tafadhali jaribu tena baada ya muda mfupi, na kama tatizo litaendelea, nakili kumbukumbu iliyo chini na uishiriki na timu ya msaada.",
+        "serverConnectionError": "Haiwezi kuunganisha na huduma. Tafadhali angalia muunganisho wako wa mtandao au jaribu tena baadaye.",
+        "resourceNotFound": "Rasilimali iliyoombwa haijapatikana. Tafadhali futa kashe ya kivinjari chako na upakie upya ukurasa.",
+        "authenticationFailure": "Inaonekana haujaingia. Tafadhali ingia ili kuendelea.",
+        "permissionDenied": "Inaonekana huna ruhusa zinazohitajika. Tafadhali toka na uingie tena.",
+        "unableToProcessResponse": "Tumekutana na tatizo wakati wa kuchakata data. Futa kashe ya kivinjari na upakie upya au jaribu tena baadaye.",
+        "serviceUnavailable": "Huduma haipatikani kwa sasa. Tafadhali jaribu tena baadaye.",
+        "dataValidationError": "Inaonekana kuna tatizo na ombi lako. Tafadhali hakikisha data ni sahihi na ujaribu tena.",
+        "unableToProcessRequest": "Samahani. Kuna kitu kimekwenda vibaya wakati wa kuchakata ombi lako."
+      }
+    },
+    "status": {
+      "calculating": "Inakokotoa",
+      "cancelling": "Inaghairi",
+      "saving": "Inahifadhi"
+    },
+    "backdrop": {
+      "loggingYouOut": "Tunakutoa nje..."
+    },
+    "modal": {
+      "areYouSure": "Una uhakika?",
+      "areYouSureYouWantToExit": "Una uhakika unataka kutoka?"
+    }
+  },
+  "chat": {
+    "chatHeader": {
+      "viewExperiences": "Ripoti yangu ya ujuzi",
+      "feedbackMessage": "Tungependa kusikia maoni yako kuhusu uzoefu wako hadi sasa!",
+      "giveFeedback": "Toa Maoni",
+      "feedbackMessagePlaceholder": "Tungependa kusikia mawazo yako! Tafadhali shiriki maoni au mapendekezo yoyote unayoyaweka kwa kuboresha {{appName}}.",
+      "sendFeedback": "Tuma Maoni",
+      "feedbackSuccessMessage": "Asante kwa maoni yako!",
+      "giveGeneralFeedback": "Toa maoni ya jumla",
+      "userInfo": "Taarifa za mtumiaji",
+      "viewMyProfile": "Tazama wasifu wangu",
+      "userIconAlt": "Ikoni ya Mtumiaji",
+      "beforeYouGo": "Kabla hujaondoka",
+      "logoutConfirmationMessage": "Una uhakika unataka kutoka?",
+      "anonymousAccountWarning": "Kwa sasa unatumia akaunti isiyojulikana. Ukitoka, utapoteza historia ya mazungumzo yako na uzoefu.",
+      "logoutWarningAnonymous": "Ukitoka, utapoteza historia ya mazungumzo yako na uzoefu.",
+      "createAccountToSaveProgress": "Unda akaunti ili kuhifadhi maendeleo yako",
+      "continueYourJourneyLater": "na uendelee safari yako baadaye.",
+      "formTitle": "Toa maoni ya jumla",
+      "nameLabel": "Jina",
+      "namePlaceholder": "Jina Lako",
+      "emailLabel": "Barua pepe",
+      "descriptionLabel": "Maelezo",
+      "emailPlaceholder": "barua.pepe@mfano.org",
+      "addScreenshot": "Ongeza picha ya skrini",
+      "requiredLabel": "(inahitajika)",
+      "cancelButton": "Ghairi"
+    },
+    "cvUploadPolling": {
+      "uploadingCv": "Inapakia CV",
+      "cancelled": "Upakiaji wa CV umeghairiwa",
+      "uploadedSuccessfully": "CV imepakiwa kwa mafanikio",
+      "converting": "Inabadilisha CV",
+      "processing": "Inachakata CV",
+      "extractingExperiences": "Inatoa uzoefu",
+      "savingCv": "Inahifadhi CV",
+      "failed": "Upakiaji wa CV umeshindikana",
+      "failedToStart": "Hatukuweza kuanzisha upakiaji wako. Tafadhali jaribu tena.",
+      "networkErrorStatus": "Tumepoteza muunganisho tukikagua upakiaji wako. Upakiaji unaweza kuendelea na kufanikiwa — tutaendelea kujaribu.",
+      "failedToCancel": "Hatukuweza kughairi upakiaji. Unaweza kuendelea nyuma ya pazia.",
+      "uploadingFileNamed": "Inapakia {{filename}}...",
+      "thinkingMessage": "Inachakata CV yako, hii inaweza kuchukua muda..."
+    },
+    "chatMessageField": {
+      "addActionAriaLabel": "ongeza",
+      "moreActionsTooltip": "vitendo zaidi",
+      "sendMessageTooltip": "tuma ujumbe",
+      "uploadCvIntro": "Unaweza kupakia CV yako mara tu tunapoanza kuchunguza uzoefu wako",
+      "uploadCvCollectExperiences": "PDF, DOCX, TXT • Upeo wa MB {{MAX_FILE_SIZE_MB}} • Herufi {{MAX_MARKDOWN_CHARS}} upeo",
+      "uploadCvOtherPhase": "Upakiaji wa CV unapatikana tu wakati wa ukusanyaji wa uzoefu",
+      "uploadCvLabel": "Pakia CV",
+      "viewUploadedLabel": "CV zilizopakiwa awali",
+      "sendFailed": "Hatukuweza kutuma ujumbe wako. Tafadhali jaribu tena.",
+      "placeholders": {
+        "chatFinished": "Mazungumzo yamekamilika. Huwezi kutuma ujumbe zaidi.",
+        "aiTyping": "AI inaandika..., subiri ikamilishe.",
+        "offline": "Hauko mtandaoni. Tafadhali unganisha kwenye mtandao ili kutuma ujumbe.",
+        "default": "Andika ujumbe wako...",
+        "uploading": "Inapakia CV...",
+        "bws": "Tumia vitufe vilivyo hapo juu kuchagua unachopendelea zaidi na usichopendelea."
+      }
+    },
+    "chatMessage": {
+      "typingChatMessage": {
+        "typing": "Inaandika",
+        "thinking": "Tafadhali subiri, nafikiri",
+        "thinkingPreferenceElicitation": "Inafikiria jibu lako…",
+        "stillWorking": "Hii inaweza kuchukua muda kidogo, bado ninashughulikia",
+        "thanksForWaiting": "Asante kwa subira yako, bado ninaandaa jibu lako"
+      },
+      "bwsTaskMessage": {
+        "whichWouldYouPrefer": "Ungependa ipi?",
+        "most": "Zaidi:",
+        "least": "Kidogo:",
+        "submit": "Wasilisha",
+        "submitted": "Imewasilishwa",
+        "progress": "{{taskNumber}} kati ya {{totalTasks}}"
+      },
+      "conversationConclusionFooter": {
+        "youCanNow": "Sasa unaweza",
+        "viewAndDownloadCv": "Tazama na upakue ripoti yako ya ujuzi",
+        "here": "hapa.",
+        "createAccountIntro": "Ikiwa ungependa kuchunguza ujuzi na uzoefu wako baadaye, unaweza",
+        "createAccount": "Unda Akaunti",
+        "verificationReminder": "Barua pepe ya uthibitisho imetumwa kwenye anwani yako. Tafadhali thibitisha akaunti yako kabla ya kuingia tena.",
+        "feedbackWelcome": "Tungependa kupata",
+        "feedbackLinkText": "Maoni",
+        "feedbackFromYouSuffix": "zaidi kutoka kwako. Inachukua dakika 5 tu na inatusaidia kuboresha!",
+        "feedbackInProgressPrefix": "Tafadhali",
+        "feedbackInProgressLinkText": "Kamilisha Maoni yako",
+        "feedbackInProgressSuffix": "ili kutusaidia kuboresha uzoefu wako!"
+      },
+      "sent": "imetumwa ",
+      "suggestedActions": {
+        "quickReplyButtons": {
+          "chooseOne": "Chagua moja:"
+        }
+      }
+    },
+    "chat": {
+      "notifications": {
+        "experiencesFetchFailed": "Imeshindikana kupata uzoefu",
+        "logoutSuccess": "Umetoka kwa mafanikio",
+        "startConversationFailed": "Imeshindikana kuanza mazungumzo mapya",
+        "startConversationSuccess": "Mazungumzo mapya yameanza"
+      },
+      "backdrop": {
+        "loggingOut": "Tunakutoa nje, subiri kidogo..."
+      },
+      "startNewConversationDialog": {
+        "title": "Anza Mazungumzo Mapya?",
+        "content": "Unapoanza mazungumzo mapya, ujumbe wote wa mazungumzo ya sasa utapotea milele.",
+        "confirmation": "Una uhakika unataka kuanza mazungumzo mapya?"
+      },
+      "refreshConfirmationDialog": {
+        "title": "Una uhakika ungependa kupaisha upya?",
+        "content": "{{appName}} inaandika na kupaisha upya ukurasa kunaweza kusababisha matatizo. Unaweza kupoteza maendeleo ya mazungumzo yako ya sasa.",
+        "question": "Ungependa kusubiri {{appName}} imalize, au upakie upya?",
+        "waitButton": "Subiri {{appName}}",
+        "refreshButton": "Paisha upya"
+      },
+      "bwsTransitionMessage": "Sasa ningependa kuelewa unachothamini zaidi katika kazi. Nitakuonyesha seti kadhaa za shughuli za kazi — kwa kila moja, chagua ile unayoipendelea **zaidi** na ile unayoipendelea **kidogo** zaidi."
+    },
+    "chatProgressbar": {
+      "labels": {
+        "workTypes": "aina za kazi",
+        "experiences": "uzoefu",
+        "questions": "maswali",
+        "tasks": "kazi"
+      },
+      "phases": {
+        "initializing": "Inaanzisha...",
+        "intro": "Utangulizi",
+        "collecting": "Inakusanya",
+        "exploring": "Inachunguza",
+        "discoveringPreferences": "Inagundua mapendeleo",
+        "rankingOccupations": "Inapanga kazi",
+        "recommendations": "Inajadili mapendekezo",
+        "finished": "Mazungumzo yamekamilika",
+        "unknown": "Hatua isiyojulikana"
+      }
+    },
+    "util": {
+      "feedbackThankYou": "Asante kwa kuchukua muda kushiriki maoni yako muhimu.",
+      "ratingThankYou": "Asante kwa kukadiria {{appName}}.",
+      "errorSomethingWentWrong": "Samahani, kuna kitu kimekwenda vibaya upande wangu... Tafadhali paisha upya ukurasa na ujaribu tena?",
+      "errorPleaseRepeat": "Samahani, kuna kitu kimekwenda vibaya upande wangu... Tafadhali rudia tena?",
+      "messages": {
+        "experiencesIntro": "Hizi ni uzoefu wangu:"
+      }
+    },
+    "reaction": {
+      "components": {
+        "dislikeReasonPopover": {
+          "title": "Tafadhali tuambie tatizo ni nini?",
+          "closeButton": "funga maoni",
+          "reasons": {
+            "inappropriateTone": "Toni isiyofaa",
+            "offensiveLanguage": "Lugha ya kukera",
+            "biased": "Upendeleo",
+            "incorrectInformation": "Taarifa isiyo sahihi",
+            "irrelevant": "Haihusiani",
+            "confusing": "Inachanganya"
+          }
+        },
+        "reactionButtons": {
+          "likeLabel": "penda",
+          "dislikeLabel": "sipendi",
+          "errors": {
+            "submitLike": "Maoni yako hayakutumwa. Gonga tena ili kurejesha.",
+            "removeLike": "Hatukuweza kuondoa maoni yako. Gonga tena ili kurejesha.",
+            "submitDislike": "Maoni yako hayakutumwa. Gonga tena ili kurejesha.",
+            "removeDislike": "Hatukuweza kuondoa maoni yako. Gonga tena ili kurejesha."
+          }
+        }
+      }
+    },
+    "handoffReturn": {
+      "message": "Umemaliza! Rudi kwenye {{site}} ili kuendelea.",
+      "backTo": "Rudi kwenye {{site}}"
+    },
+    "readAloud": {
+      "readAloudAriaLabel": "Soma kwa sauti",
+      "stopReadingAriaLabel": "Acha kusoma",
+      "loadingAriaLabel": "Inaandaa sauti, gusa ili kughairi",
+      "errors": {
+        "network": "Inaonekana huna mtandao. Angalia muunganisho wako na ujaribu tena.",
+        "rateLimited": "Ujumbe mwingi umesomwa kwa muda mfupi. Tafadhali subiri kidogo na ujaribu tena.",
+        "unavailable": "Ujumbe huu haukuweza kusomwa kwa sauti. Tafadhali jaribu tena baadaye.",
+        "autoplayBlocked": "Kivinjari chako kimezuia sauti. Gusa spika tena ili kuicheza.",
+        "unknown": "Hitilafu imetokea wakati wa kusoma ujumbe huu kwa sauti."
+      }
+    },
+    "voiceInput": {
+      "startRecordingAriaLabel": "Sema ujumbe wako",
+      "stopRecordingAriaLabel": "Acha kurekodi",
+      "recording": "Inarekodi",
+      "transcribing": "Inaandika…",
+      "errors": {
+        "permissionDenied": "Ruhusa ya maikrofoni imezuiwa. Iruhusu katika mipangilio ya kivinjari chako ili useme ujumbe wako.",
+        "noMicrophone": "Hakuna maikrofoni iliyopatikana. Unganisha moja, au andika ujumbe wako.",
+        "noSpeech": "Hatukusikia chochote. Tafadhali jaribu tena, karibu kidogo na maikrofoni.",
+        "rateLimited": "Rekodi nyingi kwa muda mfupi. Tafadhali subiri kidogo na ujaribu tena.",
+        "unavailable": "Rekodi yako haikuweza kuandikwa. Tafadhali jaribu tena, au andika ujumbe wako.",
+        "network": "Inaonekana huna mtandao. Angalia muunganisho wako na ujaribu tena.",
+        "unknown": "Hitilafu imetokea na rekodi. Tafadhali jaribu tena, au andika ujumbe wako."
+      }
+    }
+  },
+  "auth": {
+    "pages": {
+      "login": {
+        "welcomeTitle": "Karibu kwenye {{appName}}!",
+        "welcomeBack": "Karibu tena!",
+        "loginToYourAccountToContinue": "Ingia kwenye akaunti yako ili kuendelea",
+        "loginUsing": "Ingia ukitumia",
+        "loggingYouIn": "Tunaingiza...",
+        "loggingInAria": "Kuingia",
+        "signInDescription": "Ikiwa tayari una akaunti ya {{appName}}, weka <0>barua pepe</0> yako na <1>nenosiri</1> ili kuingia, au chagua <2>Google</2> ili kuingia.",
+        "dontHaveAnAccount": "Bado huna akaunti? Unda akaunti bure.",
+        "needHelp": "Msaada",
+        "fillInEmailAndPassword": "Tafadhali jaza barua pepe na nenosiri",
+        "orLoginToYourAccountToContinue": "Au ingia kwenye akaunti yako ili kuendelea",
+        "or": "au",
+        "invitationCodeValid": "Nambari ya mwaliko ni sahihi",
+        "continueAsGuest": "Endelea kama Mgeni",
+        "appHero": {
+          "discoverLine": "Gundua ako",
+          "skillsLine": "ujuzi na nguvu zako",
+          "subheadline": "Njia yako iliyoongozwa kutoka kwa ujuzi hadi kazi yako ya kwanza — imejengwa kulingana na unachojua, ulichofanya, na unapotaka kwenda.",
+          "signInTitle": "Ingia",
+          "cta": "Ingia",
+          "whatIsTitleBefore": "Ni nini ",
+          "whatIsTitleBrand": "{{appName}}",
+          "feature1Title": "Gundua nguvu zako",
+          "feature1Body": "Jua ni ujuzi gani tayari una nao — kutoka mafunzo yako, kazi yako, na maisha yako.",
+          "feature2Title": "Unda CV inayoonekana",
+          "feature2Body": "Unda CV ya kitaalamu inayolingana na kinachotafutwa na waajiri {{country}}.",
+          "feature3Title": "Pata njia yako",
+          "feature3Body": "Chunguza kazi zinazohitajika, elewa sifa zipi unazohitaji, na linganisha na nafasi halisi za kazi."
+        },
+        "components": {
+          "loginWithInviteCodeForm": {
+            "loginCode": "Nambari ya Kuingia"
+          }
+        }
+      },
+      "register": {
+        "signUpTitle": "Fungua akaunti",
+        "signUpDescription": "Ili kuunda akaunti ya {{appName}}, weka <0>anwani yako ya barua pepe</0> na unda <1>nenosiri</1>. Unaweza pia kuunda akaunti ukitumia akaunti yako ya <2>Google</2>.",
+        "emailPlaceholder": "Barua pepe yako",
+        "passwordPlaceholder": "Tengeneza nenosiri",
+        "confirmPasswordPlaceholder": "Rudia nenosiri",
+        "welcomeTitle": "Karibu kwenye {{appName}}!",
+        "welcomeBack": "Karibu tena!",
+        "subtitle": "Tunahitaji taarifa fulani ili kuanza",
+        "registerWithGoogle": "Endelea na Google",
+        "alreadyHaveAccount": "Tayari una akaunti?",
+        "registeringYou": "Tunaunda akaunti yako...",
+        "enterRegistrationCode": "Ingiza nambari yako ya usajili",
+        "registrationCode": "Nambari ya usajili",
+        "andEitherContinueWith": "na endelea na",
+        "components": {
+          "registerWithEmailForm": {
+            "registeringAria": "Inaunda akaunti"
+          }
+        }
+      },
+      "landing": {
+        "continueAsGuest": "Endelea kama Mgeni",
+        "subtitleBold": "Gundua Uwezo Wako Kamili",
+        "subtitleBody": "Gundua na ueleze ujuzi wako kupitia mazungumzo ya asili yanayoongozwa na AI. Jenga wasifu wako wa ujuzi na upakue CV ili kuanza kutafuta kazi. Unda akaunti ya bure ili kuhifadhi maendeleo yako na kutembelea tena historia ya mazungumzo yako.",
+        "invitationCodeValid": "Nambari ya mwaliko ni sahihi",
+        "welcome": "Karibu!",
+        "welcomeTitle": "Karibu kwenye {{appName}}!",
+        "or": "au",
+        "loggingYouIn": "Tunaingiza..."
+      },
+      "verifyEmail": {
+        "registrationThankYou": "Asante kwa kuunda akaunti kwenye {{appName}}.",
+        "verificationEmailSentMessage": "Barua pepe ya uthibitisho imetumwa kwenye anwani yako ya barua pepe. Ili kuendelea, tafadhali thibitisha anwani yako ya barua pepe kwanza.",
+        "verificationEmailSentBadge": "Barua pepe ya uthibitisho imetumwa"
+      },
+      "authHandler": {
+        "processing": "Subiri kidogo, tunashughulikia ombi lako...",
+        "savingPassword": "Tunahifadhi nenosiri lako jipya...",
+        "savePassword": "Hifadhi nenosiri",
+        "passwordRequirementsNotMet": "Tafadhali hakikisha nenosiri lako linakidhi mahitaji yote.",
+        "verifyEmailTitle": "Tunathibitisha barua pepe yako",
+        "verifyEmailSuccess": "Barua pepe imethibitishwa!",
+        "verifyEmailSuccessRedirect": "Barua pepe yako imethibitishwa. Utaelekezwa kuingia hivi karibuni.",
+        "resetPasswordTitle": "Weka upya nenosiri lako",
+        "resetPasswordSubtitle": "Weka nenosiri jipya kwa {{email}}.",
+        "newPasswordPlaceholder": "Nenosiri jipya",
+        "passwordResetSuccess": "Nenosiri lako limesasishwa.",
+        "passwordResetSuccessFull": "Nenosiri lako limesasishwa kwa mafanikio. Sasa unaweza kuingia na nenosiri lako jipya.",
+        "recoverEmailTitle": "Tunarejesha barua pepe yako",
+        "recoverEmailSuccess": "Anwani ya barua pepe yako imerejeshwa.",
+        "recoverEmailSuccessWithEmail": "Anwani ya barua pepe yako imerejeshwa kuwa {{email}}. Pia tumetuma kiungo cha kuweka upya nenosiri kwa anwani hiyo kama hatua ya tahadhari.",
+        "errors": {
+          "title": "Kuna tatizo limetokea",
+          "invalidLink": "Kiungo hiki hakina taarifa zinazohitajika. Inawezekana kimeharibiwa au hakijakamilika.",
+          "linkInvalidOrExpired": "Kiungo hiki si halali au kimeisha muda. Tafadhali omba kingine kipya.",
+          "unknownMode": "Hatuwezi kutambua kitendo kinachoombwa na kiungo hiki."
+        }
+      },
+      "handoff": {
+        "signingIn": "Tunakuingiza...",
+        "invalidLinkTitle": "Kiungo hiki hakiwezi kutumika",
+        "invalidLinkMessage": "Huenda kimeisha muda au kimebadilishwa na kipya zaidi. Rudi kwenye jukwaa lililokuleta hapa na ufungue {{appName}} tena."
+      }
+    },
+    "components": {
+      "anonymousAccountConversionDialog": {
+        "registerAccount": "Unda akaunti",
+        "registrationInfo": "Tafadhali unda akaunti kwa barua pepe ili kuhifadhi ufikivu wa mazungumzo haya. Bila akaunti, hutaweza kuingia tena au kurudi mazungumzo haya.",
+        "closeRegistrationForm": "Funga fomu ya kuunda akaunti",
+        "invalidEmail": "Tafadhali ingiza anwani sahihi ya barua pepe",
+        "emailsMismatch": "Tafadhali hakikisha anwani zote mbili za barua pepe zinafanana",
+        "passwordRequirementsNotMet": "Tafadhali hakikisha nenosiri lako linakidhi mahitaji yote",
+        "registrationSuccess": "Akaunti imeundwa kwa mafanikio!",
+        "verificationSentWithEmail": "Kwa sasa umeingia na barua pepe: {{email}}. Barua pepe ya uthibitisho imetumwa. Tafadhali thibitisha akaunti yako kabla ya kuingia tena.",
+        "registrationFailed": "Imeshindikana kuunda akaunti",
+        "emailWarning": "Tafadhali hakikisha unatumia barua pepe sahihi, kwani haiwezi kubadilishwa baadaye na utaulizwa kuithibitisha."
+      },
+      "passwordReset": {
+        "forgotPassword": "Umesahau nenosiri?",
+        "pleaseEnterEmail": "Tafadhali ingiza anwani yako ya barua pepe",
+        "passwordResetEmailSent": "Barua pepe ya kuweka upya nenosiri imetumwa!",
+        "failedToSendResetEmail": "Hatukuweza kutuma barua pepe ya kuweka upya nenosiri kwa sasa. Tafadhali jaribu tena.",
+        "passwordResetLinkSent": "Kiungo cha kuweka upya nenosiri kimetumwa kwenye anwani yako ya barua pepe.",
+        "resetPassword": "Weka upya Nenosiri",
+        "closePasswordResetForm": "Funga fomu ya kuweka upya nenosiri"
+      },
+      "registrationCodeFormModal": {
+        "closeRegistrationCodeForm": "Funga fomu ya nambari ya usajili",
+        "noRegistrationCodePrompt": "Huna nambari ya usajili?",
+        "reachOut": "Wasiliana nasi"
+      },
+      "requestInvitationCodeFormModal": {
+        "requestAccessTitle": "Omba ufikivu wa {{appName}}",
+        "requestAccessSubtitle": "Tafadhali tuambie jinsi unavyopanga kutumia {{appName}}. Tutakagua ombi lako kwa makini na kukuwasiliana nawe hivi karibuni.",
+        "closeRequestInvitationForm": "Funga fomu ya kuomba nambari ya mwaliko",
+        "name": "Jina",
+        "message": "Ujumbe",
+        "messagePlaceholder": "Tafadhali shiriki jinsi unavyopanga kutumia {{appName}}",
+        "invitationRequestSubmitSuccess": "Ombi lako la ufikivu wa {{appName}} limewasilishwa kwa mafanikio.",
+        "invitationRequestSubmitError": "Kuna kitu kimekwenda vibaya wakati wa kujaribu kutuma ombi lako"
+      },
+      "requestInvitationCode": {
+        "requestLoginCode": "Huna nambari ya kuingia?"
+      },
+      "resendVerificationEmail": {
+        "emailNotVerified": "Barua pepe yako haijathibitishwa. Tafadhali angalia kisanduku chako cha barua pepe.",
+        "resendVerificationEmail": "Tuma tena barua pepe ya uthibitisho",
+        "resendVerificationEmailSuccess": "Barua pepe ya uthibitisho imetumwa kwa mafanikio",
+        "resendVerificationEmailFailedWithMessage": "Imeshindikana kutuma barua pepe ya uthibitisho: {{message}}"
+      },
+      "socialAuth": {
+        "orContinueWith": "Au",
+        "loginWithGoogle": "Endelea na Google",
+        "googleLoginIsNotAvailableWhenOffline": "Huwezi kuingia kwa Google ukiwa nje ya mtandao.",
+        "accountNotRegistered": "Akaunti hii haijasajiliwa. Tafadhali wasiliana na mtoa kiungo hiki."
+      }
+    },
+    "loggingYouOutNotice": "Tunakutoa nje...",
+    "errors": {
+      "loginFailedGeneric": "Hatukuweza kukuingiza kwa sasa. Tafadhali jaribu tena.",
+      "registerFailedGeneric": "Hatukuweza kuunda akaunti yako kwa sasa. Tafadhali jaribu tena.",
+      "preferencesFetchFailedWithMessage": "Kosa limetokea wakati wa kujaribu kupata mapendeleo yako: {{message}}",
+      "firebase": {
+        "emailAlreadyInUse": "Akaunti yenye barua pepe hii tayari ipo. Ikiwa uliunda akaunti kwa Google, tafadhali tumia kitufe cha 'Ingia na Google' kuingia.",
+        "emailNotVerified": "Barua pepe unayotumia imesajiliwa, lakini bado hujaithibitisha. Tafadhali thibitisha barua pepe yako ili kuendelea.",
+        "invalidCredential": "Barua pepe/nenosiri iliyotolewa si sahihi.",
+        "invalidEmail": "Anwani ya barua pepe si sahihi.",
+        "operationNotAllowed": "Akaunti za barua pepe/nenosiri hazijawezeshwa.",
+        "weakPassword": "Nenosiri ni dhaifu sana.",
+        "userDisabled": "Akaunti ya mtumiaji imezimwa.",
+        "userNotFound": "Hakuna mtumiaji aliyepatikana kwa stakabadhi zilizotolewa.",
+        "wrongPassword": "Nenosiri si sahihi.",
+        "tooManyRequests": "Tumezuia maombi yote kutoka kifaa hiki kwa sababu ya shughuli zisizo za kawaida. Jaribu tena baadaye.",
+        "internalError": "Kosa la ndani limetokea.",
+        "tooManyUsers": "Kuna watumiaji wengi sana kwenye mradi huu.",
+        "invalidRegistrationCode": "Nambari ya usajili uliyoingiza si sahihi. Tafadhali angalia nambari na ujaribu tena.",
+        "invalidInvitationCode": "Nambari ya mwaliko uliyoingiza si sahihi. Tafadhali angalia nambari na ujaribu tena.",
+        "invalidInvitationType": "Nambari uliyotumia ni ya kuunda akaunti, si ya kuingia. Tafadhali nenda ukurasa wa Kuunda akaunti.",
+        "invalidRegistrationType": "Nambari uliyotumia ni ya kuingia, si ya kuunda akaunti. Tafadhali nenda ukurasa wa Kuingia.",
+        "popupClosedByUser": "Dirisha la kuingia la Google lilifungwa kabla ya kukamilisha mchakato wa kuingia.",
+        "invalidLoginMethod": "Operesheni hii hairuhusiwi kwa njia ya sasa ya kuingia.",
+        "emailAlreadyVerified": "Anwani ya barua pepe tayari imethibitishwa."
+      }
+    },
+    "verificationEmailSentShort": "Barua pepe ya Uthibitisho Imetumwa!"
+  },
+  "experiences": {
+    "experiencesDrawer": {
+      "components": {
+        "experienceEditForm": {
+          "components": {
+            "summaryEditField": {
+              "summaryPlaceholder": "Muhtasari wa uzoefu",
+              "restoreFailed": "Hatukuweza kurejesha muhtasari huo. Muhtasari wako wa awali bado umehifadhiwa — tafadhali jaribu tena.",
+              "restored": "Muhtasari umejeshwa."
+            },
+            "addSkillsDrawer": {
+              "title": "Chagua Ujuzi",
+              "helpTip": "Bonyeza ujuzi ili kuona maelezo zaidi. Unaweza kuchagua ujuzi unaotaka kuongeza kwenye uzoefu wako.",
+              "subtitle": "Hizi ni ujuzi wa juu wa ziada uliotambuliwa na {{appName}} kulingana na uzoefu wako.",
+              "okButton": "Sawa"
+            }
+          },
+          "updateSuccess": "Uzoefu umesasishwa kwa mafanikio!",
+          "updateFailed": "Mabadiliko yako hayajahifadhiwa. Tafadhali jaribu tena baada ya muda mfupi.",
+          "skillsAddedSuccess": "Ujuzi umeongezwa kwa mafanikio!",
+          "editTitle": "Hariri Uzoefu",
+          "infoLabel": "Taarifa za uzoefu",
+          "infoHelp": "Bonyeza sehemu ili kusasisha aina ya kazi, jina, tarehe, kampuni, mahali, au muhtasari wa uzoefu wako.",
+          "field": {
+            "experienceTitlePlaceholder": "Jina la uzoefu",
+            "experienceTitleRequired": "* Jina la uzoefu linahitajika",
+            "startDatePlaceholder": "Tarehe ya kuanza",
+            "endDatePlaceholder": "Tarehe ya kumaliza",
+            "companyPlaceholder": "Kampuni",
+            "locationPlaceholder": "Mahali"
+          },
+          "topSkillsHelpEdit": "Bonyeza ujuzi ili kuona maelezo zaidi. Tumia menyu ya kushuka kubadilisha lebo ya ujuzi na ikoni ya kufuta kuiondoa. Bonyeza kitufe cha Ongeza Ujuzi kuongeza zaidi.",
+          "addSkillButton": "Ongeza ujuzi",
+          "updatingBackdrop": "Inasasisha uzoefu...",
+          "maxCharsAllowed": "Upeo wa herufi {{count}} unaruhusiwa."
+        },
+        "experiencesDrawerHeader": {
+          "closeTitle": "Funga uzoefu",
+          "lastUpdated": "Imesasishwa mwisho: {{date}}"
+        },
+        "experiencesDrawerContent": {
+          "menu": {
+            "edit": "Hariri",
+            "delete": "Futa",
+            "revert": "Rudisha"
+          },
+          "actionsUnavailableUntilExplored": "Vitendo hivi vitapatikana baada ya kujadili uzoefu kwa undani na {{appName}}.",
+          "moreOptionsTitle": "Chaguo zaidi",
+          "topSkillsLabel": "Ujuzi wa Juu",
+          "topSkillsHelp": "Bonyeza ujuzi ili kuona maelezo zaidi.",
+          "noSkillsYet": "Hakuna ujuzi uliogunduliwa bado",
+          "untitled": "Bila jina!"
+        },
+        "skillPopover": {
+          "alsoKnownAs": "Pia inajulikana kama:"
+        },
+        "restoreExperiencesDrawer": {
+          "title": "Rejesha Uzoefu",
+          "fetchFailed": "Hatukuweza kupakia uzoefu wako uliofutwa kwa sasa. Bado uko salama — tafadhali jaribu tena.",
+          "empty": "Hakuna uzoefu uliofutwa uliopatikana."
+        },
+        "downloadReportButton": {
+          "downloadCv": "Pakua ripoti ya ujuzi",
+          "downloading": "Inapakua",
+          "helpTipBlockedMessage": "Huwezi kupakua ripoti hadi umalize kuchunguza angalau uzoefu mmoja."
+        },
+        "shareReportButton": {
+          "shareReport": "Shiriki Ripoti",
+          "preparingPdf": "Inaandaa pdf yako",
+          "shareTitle": "Ripoti ya Uzoefu",
+          "shareText": "Angalia ripoti yangu ya uzoefu",
+          "shareFailed": "Hatukuweza kushiriki ripoti yako. Unaweza kuipakua na kushiriki faili moja kwa moja.",
+          "shareCanceled": "Kushiriki kumeghairiwa kwa ombi la mtumiaji",
+          "share": "Shiriki"
+        }
+      },
+      "deleteSuccess": "Uzoefu umefutwa kwa mafanikio!",
+      "deleteFailed": "Imeshindikana kufuta uzoefu.",
+      "userHasNoSessions": "Mtumiaji hana vipindi",
+      "noActiveSession": "Hakuna kipindi kinachotumika kilichopatikana",
+      "restoreSuccess": "Uzoefu umerejeshwa kwa mafanikio!",
+      "restoreFailed": "Imeshindikana kurejesha uzoefu.",
+      "personalInfoTooltip": "Maelezo haya yanatoka kwenye wasifu wako na yamejumuishwa kwenye CV yako. Ili kubadilisha au kuondoa, hariri faili iliyopakuliwa.",
+      "andSkillsTitle": "Uzoefu na Ujuzi",
+      "personalInformationTitle": "Taarifa za Kibinafsi",
+      "personalInfo": {
+        "nameLabel": "Jina:",
+        "emailLabel": "Barua pepe:",
+        "locationLabel": "Mahali:",
+        "educationLabel": "Elimu:"
+      },
+      "uncategorizedTooltip": "Kulingana na mazungumzo, uzoefu huu haukuweza kuainishwa kiotomatiki.",
+      "restoreDeletedLink": "Rejesha uzoefu uliofutwa",
+      "unsavedChanges": {
+        "title": "Mabadiliko Yasiyohifadhiwa",
+        "content": "Una mabadiliko yasiyohifadhiwa. Una uhakika unataka kufunga bila kuhifadhi?",
+        "closeButton": "Funga",
+        "keepEditingButton": "Endelea Kuhariri"
+      },
+      "delete": {
+        "title": "Futa Uzoefu",
+        "content": "Una uhakika unataka kufuta uzoefu huu? Kitendo hiki hakiwezi kutenduliwa.",
+        "confirmButton": "Futa"
+      },
+      "revert": {
+        "title": "Rudisha Uzoefu",
+        "content": "Una uhakika unataka kurudisha uzoefu huu kwenye toleo lake la awali? Hii itafuta mabadiliko yoyote uliyoyafanya.",
+        "confirmButton": "Rudisha"
+      },
+      "deletingBackdrop": "Inafuta uzoefu...",
+      "restoringBackdrop": "Inarejesha uzoefu...",
+      "emptyStateMessage": "Bado hatujagunduza uzoefu wowote. Tuendelee kuzungumza.",
+      "util": {
+        "workTypeDescription": {
+          "selfEmployment": "Unajifanyia kazi, unaendesha biashara yako mwenyewe, au unachukua kazi za kujitegemea",
+          "formalSectorWagedEmployment": "Una kazi ya kulipwa na unafanya kazi kwa mwajiri, kampuni, au shirika",
+          "formalSectorUnpaidTraineeWork": "Uko katika jukumu la mafunzo au uzoefu wa kazi ili kupata ujuzi",
+          "unseenUnpaid": "Unafanya kazi isiyolipwa kama kutunza watu, kazi za nyumbani, au kujitolea kwa jamii",
+          "uncategorized": "{{appName}} haikuweza kuainisha aina hii ya kazi"
+        },
+        "errors": {
+          "experienceTitleMaxLength": "Upeo wa herufi {{max}} unaruhusiwa.",
+          "companyMaxLength": "Upeo wa herufi {{max}} unaruhusiwa.",
+          "locationMaxLength": "Upeo wa herufi {{max}} unaruhusiwa.",
+          "summaryMaxLength": "Upeo wa herufi {{max}} unaruhusiwa.",
+          "timelineMaxLength": "Upeo wa herufi {{max}} unaruhusiwa."
+        }
+      },
+      "reportTitle": "Ripoti Yako ya Ujuzi wa {{appName}}",
+      "educationLabel": "ELIMU",
+      "experiencesAndSkillsLabel": "UZOEFU NA UJUZI"
+    },
+    "report": {
+      "skillsReportTitle": "Ripoti ya Ujuzi",
+      "skillsDescriptionTitle": "Maelezo ya Ujuzi",
+      "experiencesTitle": "UZOEFU",
+      "selfEmploymentTitle": "Kujiajiri",
+      "salaryWorkTitle": "Kazi ya Mshahara",
+      "unpaidWorkTitle": "Kazi Isiyolipwa",
+      "traineeWorkTitle": "Kazi ya Mfunzwa",
+      "uncategorizedTitle": "Haijaainishwa",
+      "topSkillsTitle": "Ujuzi wa Juu: ",
+      "skillsDescriptionText": "Hapa chini, utapata orodha ya ujuzi uliogunduliwa wakati wa mazungumzo yako na {{appName}}, pamoja na maelezo yake.",
+      "disclaimer": {
+        "part1": "Kanusho: ",
+        "part2": "Ujuzi ulioorodheshwa unategemea mazungumzo na mgombea, haujathibitishwa na Tabiya, na unaweza kuwa si sahihi. ",
+        "part3": "Taarifa inapaswa kukaguliwa kabla ya kutumika kwa kutafuta kazi, mahojiano ya kazi, au kuunda CV."
+      },
+      "bodyText": "Ripoti hii inafupisha taarifa muhimu zilizokusanywa wakati wa mazungumzo na {{appName}} tarehe {{date}}. {{appName}} ni chatbot ya AI inayosaidia watafutaji wa kazi kuchunguza ujuzi na uzoefu wao.",
+      "format": {
+        "pdf": "PDF",
+        "docx": "DOCX"
+      }
+    }
+  },
+  "features": {
+    "skillsRanking": {
+      "components": {
+        "skillsRankingPrompt": {
+          "mainMessage": "Karibu kumaliza! Jibu maswali machache zaidi ya utafiti na tutakutumia <0>{{compensationAmount}}</0> muda wa maongezi ukishamaliza kazi zote."
+        },
+        "skillsRankingBriefing": {
+          "introWorkBased": "Ikiwa una hamu, ninaweza kukokotoa ni sehemu gani ya fursa za <0>{{jobPlatformUrl}}</0> zinazofanana na ujuzi wako.",
+          "introTimeBased": "Ikiwa una hamu, ninaweza kukokotoa ni sehemu gani ya fursa za <0>{{jobPlatformUrl}}</0> zinazofanana na ujuzi wako. Hii inaweza kuchukua muda.",
+          "puzzleInstructions": "Utaona herufi zilizopinduka kwenye skrini chache. Pindua kila herufi kuwa sawa ukitumia vifungo vya kupindua.",
+          "failedToContinue": "Imeshindikana kuendelea. Tafadhali jaribu tena baadaye."
+        },
+        "skillsRankingProofOfValue": {
+          "waitingMessage": "Tafadhali subiri ninapofanya mahesabu, au bonyeza ghairi wakati wowote.",
+          "puzzleAutoCompleteMessage": "Inakamilisha mafumbo yaliyobaki kiotomatiki..."
+        },
+        "skillsRankingCompletionAdvice": {
+          "adviceMessage": "Ushauri: Nambari hizi ni zako. Nambari hizi zinawezaje kubadilisha jinsi unavyotafuta kazi wiki hii?"
+        },
+        "skillsRankingRetypedRank": {
+          "question_1": "Kama swali la mwisho, tukumbuke nilichokuambia hapo juu kuhusu ufanano wako na fursa:",
+          "question_2": "angalia tena nilichosema ujumbe tatu uliopita, ni asilimia ngapi ya fursa",
+          "question_3": " kwenye",
+          "question_4": " unakidhi ujuzi muhimu?",
+          "sliderAria": "Kitelezi cha asilimia ya nafasi iliyoandikwa tena"
+        },
+        "skillsRankingPerceivedRank": {
+          "questionWithDisclosure": "Sasa, fikiria watumiaji hawa 100 wa <0>{{jobPlatformUrl}}</0>. <0>Ni wangapi kati ya 100 hao</0> unaaminini wanafaa kwa <0>fursa chache zaidi</0> kwenye <0>{{jobPlatformUrl}}</0> <0>kuliko wewe</0>?",
+          "questionWithoutDisclosure": "Kabla hatujamaliza mazungumzo yetu, nina swali moja la mwisho.",
+          "sliderAria": "Kitelezi cha asilimia ya nafasi inayodhaniwa"
+        },
+        "skillsRankingDisclosure": {
+          "skillsRankingMarketDisclosure": {
+            "message_1": "Unakidhi ujuzi muhimu kwa ",
+            "message_2": " ya fursa zilizotangazwa kwenye ",
+            "message_3": ". Huo ni uwanja mzuri wa chaguo!"
+          },
+          "skillsRankingJobSeekerDisclosure": {
+            "pendingMessage": "Asante! Tunakagua fursa za hivi karibuni za {{jobPlatformUrl}} ili nambari ziwe sahihi.",
+            "comparisonPart1_prefix": "Zaidi ya hayo, ",
+            "comparisonPart1_main": "Ikilinganishwa na watumiaji wengine wa \n{{jobPlatformUrl}}\n, uko katika kundi [\n{{groupIndex}}\n] kati ya \n{{groupTotal}}\n.",
+            "comparisonPart2_prefix": "Fikiria kupanga watumiaji 100 wa \n{{jobPlatformUrl}}\n kutoka wenye kazi chache zaidi hadi wengi zaidi wanaofaa. ",
+            "comparisonPart2_group": "[\n{{groupIndex}}\n]",
+            "comparisonPart2_middle": ", ambacho ni kundi ",
+            "comparisonPart2_label": "[\n{{comparisonLabel}}\n]",
+            "comparisonPart2_suffix": ".",
+            "updateError": "Imeshindikana kusasisha hali ya upangaji wa ujuzi. Tafadhali jaribu tena baadaye."
+          }
+        },
+        "rotateToSolve": {
+          "instructions1": "Pindua kila herufi hadi iwe sawa. Chagua herufi kwa kubonyeza, kisha pindua kwa",
+          "instructions2": " au upande mwingine kwa",
+          "allCompleteMessage": "Mafumbo yote yamekamilika! Hongera!",
+          "puzzleCompleteMessage": "Fumbo limekamilika! Tafadhali tatua jingine au ghairi.",
+          "rotateLeftAria": "Pindua herufi kushoto",
+          "rotateRightAria": "Pindua herufi kulia"
+        }
+      }
+    }
+  },
+  "consent": {
+    "components": {
+      "consentPage": {
+        "beforeWeBeginTitle": "Kabla hatujaanza...",
+        "introPart1": "Tulitengeneza zana hii ya AI kwa ajili yako kwa uangalifu ili kukusaidia wewe na vijana wengine kama wewe kuchunguza ujuzi wao na kugundua fursa mpya.",
+        "introHighlightResponsibly": "Tafadhali tumia AI kwa uwajibikaji!",
+        "introPart2": "Teknolojia ya AI ni mpya na si kamilifu. Haielewi muktadha kama binadamu.",
+        "introPart3": "Daima kagua maelezo muhimu na uepuke kushiriki taarifa za kibinafsi kuhusu wewe na wengine na AI wakati wa mazungumzo.",
+        "introPart4": "Tusaidie kuweka maingiliano yote ya AI salama na chanya!",
+        "termsAndConditions": "Vigezo na Masharti",
+        "privacyPolicy": "Sera ya Faragha",
+        "checkboxTermsAndConditions": "Nimesoma na ninakubali <0>{{terms_and_conditions}}</0> ya {{appName}}.",
+        "checkboxPrivacyPolicy": "Nimesoma na ninakubali <0>{{privacy_policy}}</0> ya {{appName}}.",
+        "areYouReady": "Uko tayari kuanza?",
+        "acceptButton": "Ndio, niko tayari",
+        "withSupportFrom": "Kwa msaada kutoka",
+        "modalApology": "Tunasikitika kwamba umechagua kutokubali {{terms_and_conditions}} na {{privacy_policy}}.",
+        "modalCannotProceed": "Hutaweza kuendelea na uta",
+        "modalLoggedOutHighlight": "tolewa nje.",
+        "modalYesExit": "Ndio, toka",
+        "snackbarAgreementAccepted": "Makubaliano Yamekubaliwa",
+        "snackbarUserNotFound": "Mtumiaji hajapatikana",
+        "snackbarLoggedOutSuccess": "Umetoka kwa mafanikio.",
+        "snackbarLoggedOutFailure": "Imeshindikana kutoka.",
+        "snackbarFailedUpdatePreferences": "Imeshindikana kusasisha mapendeleo ya mtumiaji"
+      }
+    }
+  },
+  "sensitiveData": {
+    "components": {
+      "sensitiveDataForm": {
+        "title": "Toa Taarifa Zako",
+        "subtitle": "Tunatumia data yako kubinafsisha uzoefu wako na tunaweza kukuwasiliana kuhusu {{appName}}.",
+        "unskippableSubtitle": "Tafadhali toa taarifa zifuatazo ili kuendelea.",
+        "skippableSubtitle": "Unaweza kuruka hatua hii.",
+        "helpTipText": "Taarifa zako zimesimbwa kwa njia ya kisasa na zimehifadhiwa kwa usalama.",
+        "failedToLoadConfig": "Imeshindikana kupakia usanidi wa fomu",
+        "failedToLoadProgrammes": "Hatukuweza kupakia programu za taasisi hii kwa sasa. Tafadhali jaribu kuichagua tena.",
+        "fieldRequired": "Sehemu hii inahitajika.",
+        "invalidForm": "Tafadhali sahihisha sehemu zilizowekwa alama kabla ya kuwasilisha.",
+        "savedSuccess": "Data ya kibinafsi imehifadhiwa kwa mafanikio na kwa usalama.",
+        "errorDefault": "Data ya kibinafsi haikuweza kuhifadhiwa. Tafadhali jaribu tena.",
+        "errorEncryptedDataTooLarge": "Data ya kibinafsi inaonekana kuwa kubwa sana kuhifadhiwa. Tafadhali jaribu tena kwa maadili madogo zaidi.",
+        "collectionSkipped": "Ukusanyaji wa data ya kibinafsi umerukwa.",
+        "rejectParagraph1": "Tunasikitika kwamba umechagua kutotoa data yako. Hutaweza kuendelea na utatolewa nje.",
+        "skipParagraph1": "Tunasikitika kwamba unapendelea kutotoa data yako.",
+        "skipParagraph1Highlighted": " hutaweza kutoa taarifa hii baadaye.",
+        "startConversation": "Anza mazungumzo",
+        "areYouSureYouWantToSkip": "Una uhakika unataka kuruka?",
+        "yesSkip": "Ndio, ruka",
+        "shareData": "Shiriki data",
+        "skipping": "Inaruka...",
+        "refreshPage": "Paisha Upya Ukurasa",
+        "fields": {
+          "firstName": "Jina la Kwanza",
+          "lastName": "Jina la Familia",
+          "institution": "Taasisi",
+          "institutionSearchPlaceholder": "Anza kuandika kutafuta...",
+          "programme": "Programu",
+          "programmeSelectPlaceholder": "Chagua programu",
+          "programmeSelectFirstPlaceholder": "Chagua taasisi kwanza",
+          "schoolYear": "Mwaka wa Shule",
+          "typeAtLeastXChars": "Andika angalau herufi 2 kutafuta",
+          "searching": "Inatafuta...",
+          "noInstitutionsFound": "Hakuna taasisi zilizopatikana",
+          "selectInstitutionFirst": "Chagua taasisi kwanza",
+          "loadingProgrammes": "Inapakia programu...",
+          "noProgrammesAvailable": "Hakuna programu zinazopatikana"
+        },
+        "loadingForm": "Inapakia fomu...",
+        "schoolYearOptions": {
+          "year1": "Mwaka 1",
+          "year2": "Mwaka 2",
+          "year3": "Mwaka 3",
+          "year4": "Mwaka 4"
+        }
+      },
+      "enumField": {
+        "pleaseSelectX": "Tafadhali chagua {{x}}",
+        "clearSelection": "Futa chaguo",
+        "searchPlaceholder": "Tafuta…",
+        "searchAriaLabel": "Tafuta chaguzi"
+      },
+      "multipleSelectField": {
+        "searchPlaceholder": "Tafuta…",
+        "searchAriaLabel": "Tafuta chaguzi",
+        "selectAtLeastOne": "Tafadhali chagua angalau {{field}} moja"
+      }
+    }
+  },
+  "feedback": {
+    "overallFeedback": {
+      "feedbackForm": {
+        "components": {
+          "customerSatisfactionRating": {
+            "questionText": "Hatimaye, tungependa kusikia mawazo yako kuhusu uzoefu wako hadi sasa! Umeridhika kiasi gani na {{appName}}?",
+            "ratingLabelLow": "Sijaridhika",
+            "ratingLabelHigh": "Nimeridhika",
+            "submitSuccess": "Maoni ya ukadiriaji yamewasilishwa kwa mafanikio!",
+            "submitError": "Tathmini yako haikutumwa. Tafadhali jaribu tena baada ya muda mfupi."
+          },
+          "feedbackFormContent": {
+            "previous": "Iliyotangulia",
+            "next": "Inayofuata"
+          }
+        },
+        "submitSuccess": "Maoni yamewasilishwa kwa mafanikio!",
+        "submitError": "Maoni yako hayakutumwa. Tafadhali jaribu tena baada ya muda mfupi. Kama hili litaendelea, tumia kumbukumbu inayoonyeshwa wakati mambo yanakosea na ujulishe timu ya msaada.",
+        "helpUsImprove": "Tusaidie kuboresha!",
+        "closeForm": "funga fomu ya maoni",
+        "submittingFeedback": "Inawasilisha maoni..."
+      }
+    },
+    "bugReport": {
+      "reportBug": "Ripoti hitilafu"
+    },
+    "feedbackModal": {
+      "title": "Ripoti hitilafu au tuma maoni",
+      "subtitle": "Tuambie kilichotokea au kinachoweza kusaidia. Tunasoma kila ujumbe.",
+      "type": {
+        "bug": "Hitilafu",
+        "feedback": "Maoni",
+        "idea": "Wazo"
+      },
+      "priority": {
+        "low": "Chini",
+        "medium": "Wastani",
+        "high": "Juu"
+      },
+      "messagePlaceholder": "Eleza kilichotokea, ulichotarajia, au maoni yoyote...",
+      "addScreenshot": "Ongeza picha ya skrini",
+      "removeScreenshot": "Ondoa picha ya skrini",
+      "screenshotAlt": "Picha ya skrini iliyoambatishwa",
+      "cancel": "Ghairi",
+      "send": "Tuma",
+      "successMessage": "Asante kwa maoni yako!",
+      "errorMessage": "Hatukuweza kutuma maoni yako. Tafadhali jaribu tena."
+    }
+  },
+  "error": {
+    "errorPage": {
+      "illustrationAlt": "picha ya kosa",
+      "defaultMessage": "Kuna kitu kimekwenda vibaya na {{appName}}. Jaribu kuonyesha upya ukurasa, na kama tatizo litaendelea, nakili kumbukumbu iliyo chini na uishiriki na timu ya msaada.",
+      "notFound": "Kosa la 404 - Ukurasa Haujapatikana",
+      "refreshButton": "Onyesha upya ukurasa"
+    },
+    "restAPIError": {
+      "storyChooseMessageLabel": "Chagua ujumbe wa kosa wa kuonyesha:",
+      "storySelectPlaceholder": "Chagua ujumbe wa kosa"
+    },
+    "supportReference": {
+      "copyButton": "Nakili kwa ajili ya msaada",
+      "copied": "Imenakiliwa",
+      "copyFailed": "Haikuwezekana kunakili kwenye clipboard",
+      "heading": "Kama hii inaendelea kutokea, nakili maelezo yaliyo chini na yashiriki na timu ya msaada:",
+      "expand": "Onyesha ujumbe wote",
+      "collapse": "Onyesha kidogo",
+      "close": "Funga"
+    }
+  },
+  "app": {
+    "isOnlineProvider": {
+      "offline": "Hauko mtandaoni",
+      "backOnline": "Umerudi mtandaoni"
+    },
+    "compassLogoAlt": "Nembo ya {{appName}}"
+  },
+  "info": {
+    "infoDrawer": {
+      "frontendTitle": "Frontend",
+      "backendTitle": "Backend",
+      "applicationInformation": "Taarifa za Programu",
+      "closeApplicationInformation": "Funga taarifa za programu",
+      "versionInfo": {
+        "date": "Tarehe",
+        "version": "Toleo",
+        "buildNumber": "Nambari ya Ujenzi",
+        "gitSha": "GIT SHA"
+      }
+    }
+  },
+  "theme": {
+    "confirmModalDialog": {
+      "closeConfirmModal": "funga dirisha la uthibitisho"
+    },
+    "passwordInput": {
+      "togglePasswordVisibility": "badilisha uonekaji wa nenosiri"
+    },
+    "helpTip": {
+      "tooltip": "msaada"
+    }
+  },
+  "i18n": {
+    "languageContextMenu": {
+      "selector": "Kichaguzi cha Lugha"
+    }
+  },
+  "cv": {
+    "cvTypingChatMessage": {
+      "uploading": "Tafadhali subiri ninapopakia na kuchakata CV yako",
+      "uploadedReady": "Maudhui ya CV yako yako kwenye sehemu ya maandishi. Kagua na utume ukiwa tayari."
+    },
+    "uploadedCVsMenu": {
+      "backTitle": "Rudi kwenye menyu kuu",
+      "titleWithCount": "CV zilizopakiwa awali ({{count}})",
+      "helpCollect": "Bonyeza CV kupakia maudhui yake kwenye sehemu ya maandishi. Kagua na utume ukiwa tayari.",
+      "helpDisabled": "Uchaguzi wa CV unapatikana tu wakati wa awamu ya ukusanyaji wa uzoefu.",
+      "empty": "Hakuna CV zilizopakiwa zilizopatikana."
+    },
+    "cancellableTypingChatMessage": {
+      "typing": "Inaandika",
+      "thinking": "Tafadhali subiri, hii inaweza kuchukua muda",
+      "cancel": "Ghairi"
+    }
+  },
+  "_deprecated": {
+    "bias_experience_accuracy": "Usahihi wa Upendeleo na Uzoefu",
+    "inaccurate": "Si sahihi",
+    "very_accurate": "Sahihi sana",
+    "skill_accuracy": "Usahihi wa Ujuzi",
+    "final_feedback": "Maoni ya mwisho",
+    "difficult": "Ngumu",
+    "easy": "Rahisi",
+    "unlikely": "Si uwezekano",
+    "likely": "Uwezekano"
+  },
+  "steps": {
+    "biasAndExperience": "Usahihi wa Upendeleo na Uzoefu",
+    "skillAccuracy": "Usahihi wa Ujuzi",
+    "finalFeedback": "Maoni ya mwisho"
+  },
+  "labels": {
+    "inaccurate": "Si sahihi",
+    "veryAccurate": "Sahihi sana",
+    "difficult": "Ngumu",
+    "easy": "Rahisi",
+    "unlikely": "Si uwezekano",
+    "likely": "Uwezekano"
+  },
+  "buttons": {
+    "submit": "Wasilisha",
+    "next": "Inayofuata",
+    "previous": "Iliyotangulia"
+  },
+  "careerExplorer": {
+    "title": "Mchunguzi wa Kazi",
+    "subtitle": "Ona ni kazi zipi zinaendana na ujuzi wako — mishahara, sifa na waajiri wakuu.",
+    "placeholder": "Uliza kuhusu sekta...",
+    "send": "Tuma"
+  },
+  "careerReadiness": {
+    "backToModules": "Rudi kwenye moduli zote",
+    "emptyList": "Hakuna moduli inayopatikana kwa sasa.",
+    "introduction": "Fanya kazi kila moduli kwa kasi yako. Kila moduli ni mazungumzo yanayoongozwa na AI yanayolenga eneo maalum la ujuzi. Endelea ulipoacha au anza moduli mpya.",
+    "pageTitle": "Kujiandaa kwa Kazi",
+    "pageDescription": "Jenga ujuzi unaotafutwa na waajiri zaidi ya mafunzo yako ya kiufundi",
+    "subNavTitle": "Jiandae — Moduli {{number}}",
+    "listError": "Imeshindwa kupakia moduli. Tafadhali jaribu tena.",
+    "statusDone": "Imekamilika",
+    "statusInProgress": "Inaendelea",
+    "statusNotStarted": "Haijaanza",
+    "statusUnlocked": "Haijaanza",
+    "moduleNotFound": "Moduli haijapatikana.",
+    "moduleComplete": "Moduli imekamilika! Umefanya vizuri.",
+    "progressTitle": "Maendeleo Yako",
+    "progressDescription": "Moduli za utayari wa kazi ulizokamilisha",
+    "progressCompleted": "imekamilika",
+    "progressRemaining": "imebaki",
+    "quizRetry": "Jaribu Tena",
+    "quizQuestionOf": "Swali {{current}} kati ya {{total}}",
+    "quizNext": "Ifuatayo",
+    "quizPrevious": "Iliyotangulia",
+    "quizPassedNotification": "Umefanikiwa kumoduli!",
+    "quizFailedNotification": "Hukupita. Unaweza jaribu tena jaribio.",
+    "quizPassedInline": "Umefanikiwa kumoduli!",
+    "quizFailedInline": "Hukufaulu. Unaweza kuchukua jaribio tena.",
+    "quizCorrectAnswersSummary": "Majibu sahihi: {{answers}}",
+    "quizPassedAgentMessage": "Ulipata {{score}}/{{total}}. Hongera, umefaulu! Sasa unaweza kuendelea kuniuliza maswali ya kufuatilia kuhusu mada hii.",
+    "quizShowAnswers": "Onyesha majibu",
+    "quizHideAnswers": "Ficha majibu",
+    "quizWrongAnswersTitle": "Kagua majibu yasiyo sahihi",
+    "quizCorrectAnswer": "Jibu sahihi",
+    "quizYourAnswer": "Jibu lako",
+    "chatLockedUntilQuizPassed": "Unaweza kuendelea kuchati baada ya kupita quiz.",
+    "modulesTitle": "Moduli",
+    "modulesCompletedOfTotal": "{{completed}} kati ya {{total}} moduli",
+    "upNext": "Inayofuata",
+    "takes30Min": "Inachukua ~dakika 30",
+    "approx30Min": "~dakika 30",
+    "continue": "Endelea",
+    "chat": "Anza",
+    "heroTitle": "Jiandae Kupata Kazi",
+    "heroDescription": "Moduli sita za kukusaidia kujiandaa kwa soko la kazi — kuandika CV, mahojiano, ujuzi wa mahali pa kazi, na zaidi. Fanya kwa kasi yako mwenyewe.",
+    "illustration": "Mchoro",
+    "moduleTitles": {
+      "professionalIdentity": "Kuelewa utambulisho wako wa kitaaluma",
+      "cvDevelopment": "Jinsi ya kuandika CV?",
+      "coverLetterMotivation": "Kuandaa barua za maombi na taarifa za motisha",
+      "interviewPreparation": "Kujitayarisha kwa mahojiano ya kazi",
+      "workplaceReadiness": "Kujitayarisha kuanza kazi mpya: utayari wa mahali pa kazi",
+      "entrepreneurship": "Ujasiriamali na maendeleo ya biashara"
+    }
+  },
+  "home": {
+    "dashboard": "Kituo Chako cha Kazi",
+    "backToDashboard": "Rudi kwenye dashibodi",
+    "welcomeBack": "Karibu tena, {{name}}",
+    "subtitle": "{{appName}} ni daraja kati ya ulichojifunza na unakoelekea. Zungumza na AI ili kugundua ujuzi wako, kujiandaa kwa mahojiano, na kuchunguza njia za kazi nchini {{country}}.",
+    "profileStrength": "Nguvu ya wasifu wako sasa ni {{progress}}%.",
+    "profileStrengthHint": "Ni mwanzo mzuri — jaribu Ujuzi na Mapendeleo Yangu ili kugundua zaidi kuhusu unachokijua na kufurahia.",
+    "seeProfile": "Tazama wasifu →",
+    "whatToDo": "Ungependa kufanya nini leo?",
+    "whatToDoSubtitle": "Kila moduli ni mazungumzo yanayoongozwa na AI au rasilimali kukusaidia katika safari yako ya kazi.",
+    "hero": {
+      "headline1": "Hebu tugundue",
+      "headline2": "Ujuzi wako na nguvu zako",
+      "body": "Njia yako iliyoongozwa kutoka kwa ujuzi hadi kazi yako ya kwanza. Anza kwa kugundua unachokileta — kisha chunguza kazi, jenga utayari wa kazi, na upate fursa halisi nchini {{country}}.",
+      "illustrationAlt": "Mtu kwenye kigango cha njia, akichunguza mwelekeo wa kazi"
+    },
+    "cta": {
+      "buildProfileTitle": "Jenga wasifu wako",
+      "buildProfileDesc": "Anza kwa kugundua kile unacholeta, unda ripoti ya kina ya ujuzi na utuambie ni aina gani ya kazi unayovutiwa nayo",
+      "buildProfileCta": "Anza mazungumzo ya wasifu",
+      "explorePathsTitle": "Mchunguzi wa Kazi",
+      "explorePathsDesc": "Chunguza sekta na kazi unazovutiwa nazo - mishahara, njia za sifa, programu za mafunzo, waajiri wakuu.",
+      "explorePathsCta": "Chunguza njia za kazi",
+      "jobMatchesTitle": "Kazi zinazolingana",
+      "jobMatchesDesc": "Nafasi halisi kote {{country}}, zinalingana na unachoweza kufanya sasa hivi.",
+      "jobMatchesCta": "Vinjari kazi zako"
+    },
+    "jobReadySection": {
+      "title": "Jiandae kwa ajira",
+      "description": "Unahitaji msaada kutafuta kazi? Pitia moduli hizi na ujenge kujiamini kwa CV yako, mahojiano, na kila kitu kilicho katikati.",
+      "seeFullCourse": "Ona orodha kamili ya kozi →",
+      "startLearning": "ANZA KUJIFUNZA",
+      "continueLearning": "ENDELEA KUJIFUNZA",
+      "chat": "Anza",
+      "startChat": "Anza kujifunza",
+      "continueProfileChat": "Endelea kujifunza",
+      "completedLearning": "IMEKAMILIKA",
+      "viewModule": "Angalia moduli",
+      "locked": "Imefungwa",
+      "empty": "Hakuna moduli za kozi bado.",
+      "loadError": "Hatukuweza kupakia maendeleo ya kozi yako. Jaribu tena baadaye.",
+      "loading": "Inapakia moduli za kozi",
+      "durationHint": "Inachukua dakika 30–40 hivi"
+    },
+    "myExperience": {
+      "sectionTitle": "Uzoefu wangu",
+      "cardTitle": "Tazama ripoti yangu ya ujuzi",
+      "cardSubtitle": "Pakua na ushiriki CV yako binafsi."
+    },
+    "profile": {
+      "title": "Wasifu Wangu",
+      "subtitle": "Tazama na dhibiti taarifa za wasifu wako",
+      "myProfile": "Wasifu Wangu",
+      "myAccount": "Akaunti Yangu",
+      "security": "Usalama",
+      "preferences": "Mapendeleo",
+      "profileSection": "Wasifu",
+      "moduleProgress": "Maendeleo ya Moduli",
+      "skillsDiscovered": "Maendeleo ya Jenga",
+      "name": "Jina",
+      "email": "Barua Pepe",
+      "language": "Lugha",
+      "termsAccepted": "Sheria na Masharti Yamekubaliwa",
+      "location": "Mahali",
+      "school": "Shule",
+      "program": "Programu",
+      "year": "Mwaka",
+      "notProvided": "Haijatolewa",
+      "notAvailable": "Haipatikani",
+      "viewMyCv": "Tazama ripoti yangu ya ujuzi",
+      "share": "Shiriki",
+      "shareProfileUnavailable": "Kushiriki hakupatikani kwenye kifaa hiki.",
+      "linkCopied": "Kiungo cha wasifu kimenakiliwa kwenye ubao wa kunakili",
+      "skillsInterestsProgressTitle": "Maendeleo ya Jenga",
+      "jobReadiness": "Kujiandaa kwa Kazi",
+      "skillsInterestsProgressDescription": "Umbali uliofika katika mazungumzo yako ya kugundua ujuzi",
+      "moduleCompleted": "imekamilika",
+      "moduleRemaining": "imebaki",
+      "noSkillsYet": "Hakuna ujuzi uliogundulika bado. Anza mazungumzo ili kugundua ujuzi wako!",
+      "workSkills": "Ujuzi wa Kazi na Mengineyo",
+      "educationSkills": "Ujuzi wa Elimu",
+      "noEducationSkillsYet": "Hakuna ujuzi wa elimu uliogundulika bado.",
+      "careerExplorer": "Mchunguzi wa Kazi",
+      "noSectorsYet": "Hakuna sekta zilizochunguzwa bado.",
+      "sectorsExplored": "Umechunguza sekta {{count}}",
+      "profileStrength": "Nguvu ya wasifu",
+      "careerPathways": "Njia za kazi",
+      "browseAllPathways": "Tazama zote →",
+      "skillsShowLess": "Onyesha kidogo",
+      "skillsShowAll": "Onyesha zote {{count}} →",
+      "pathways": {
+        "mining": {
+          "title": "Uchimbaji madini",
+          "description": "Uchimbaji chini ya ardhi, usalama, uendeshaji wa vifaa"
+        },
+        "energy": {
+          "title": "Nishati",
+          "description": "Uzalishaji wa umeme, sola, matengenezo ya mitandao"
+        },
+        "agriculture": {
+          "title": "Kilimo",
+          "description": "Kilimo, usindikaji wa chakula, biashara za kilimo"
+        },
+        "hospitality": {
+          "title": "Ukarimu na Utalii",
+          "description": "Utalii, hoteli, huduma za chakula, huduma kwa wateja"
+        },
+        "water": {
+          "title": "Maji na Usafi wa Mazingira",
+          "description": "Usimamizi wa maji, usafi wa mazingira, miundombinu"
+        },
+        "health": {
+          "title": "Sayansi ya Afya",
+          "description": "Afya msaidizi, utambuzi, famasia, fizioterapia"
+        }
+      },
+      "profileStrengthProgressAriaLabel": "Maendeleo ya nguvu ya wasifu",
+      "profileStrengthExperienceCollection": "Ukusanyaji wa Uzoefu",
+      "profileStrengthSkillsDiscovery": "Ugunduzi wa Ujuzi",
+      "profileStrengthPreferences": "Kubaini Mapendeleo",
+      "profileStrengthCareerReadiness": "Kujiandaa kwa Kazi",
+      "profileStrengthCareerExplorer": "Mchunguzi wa Kazi",
+      "viewMyCvSubtitle": "Pakua na kushiriki Ripoti Yako ya Ujuzi"
+    },
+    "modules": {
+      "skillsDiscovery": "Jenga wasifu wako",
+      "skillsDiscoverySubtitle": "Zungumza na {{appName}} kugundua ujuzi wako kutoka kazini na maisha.",
+      "jobReadiness": "Kujiandaa kwa Kazi",
+      "careerExplorer": "Mchunguzi wa Kazi",
+      "knowledgeHub": "Kituo cha Maarifa",
+      "jobMatching": "Kufanana kwa Kazi",
+      "skillsDiscoveryDesc": "Zungumza na {{appName}} ili kugundua ujuzi na mapendeleo yako — kutoka masomo yako, kazi, na maisha ya kila siku.",
+      "jobReadinessDesc": "Jenga ujuzi muhimu wa kazi kupitia moduli zinazoongozwa na AI — kutoka kuandika CV hadi mazoezi ya mahojiano.",
+      "careerExplorerDesc": "Chunguza njia za kazi katika Nishati, Madini, Kilimo na zaidi — na data ya mishahara na njia za sifa.",
+      "knowledgeHubDesc": "Chunguza wasifu wa sekta, viwango vya mishahara, na njia za sifa za TEVET mahali pamoja.",
+      "jobMatchingDesc": "Angalia jinsi ujuzi wako unavyolingana na nafasi za kazi halisi na chunguza maarifa ya soko la ajira nchini {{country}}.",
+      "continue": "Endelea",
+      "completed": "Imekamilika",
+      "soon": "Hivi Karibuni",
+      "comingSoon": "Inakuja Hivi Karibuni"
+    },
+    "footer": {
+      "privacyPolicy": "Sera ya Faragha",
+      "termsOfUse": "Sheria za Matumizi",
+      "accessibility": "Ufikiaji",
+      "contact": "Wasiliana",
+      "collaboration": "{{appName}} ni zana ya bure ya mwongozo wa kazi inayotolewa na Wizara ya Teknolojia na Sayansi ya {{country}}, iliyojengwa kwa ushirikiano na Kundi la Benki ya Dunia na Tabiya.",
+      "compassConnectLine1": "Hii ni utumaji wa maonyesho wa Compass Connect — zana ya mwongozo wa kazi inayoweza kubinafsishwa ya chanzo wazi, iliyojengwa na <tabiyaLink>Tabiya</tabiyaLink>.",
+      "compassConnectLine2": "Imejengwa juu ya <compassLink>Compass</compassLink>, zana ya mazungumzo ya chanzo wazi ya Tabiya kwa watafuta kazi.",
+      "worldBankLogoAlt": "Nembo ya Kundi la Benki ya Dunia",
+      "ministryTechLogoAlt": "Nembo ya Wizara ya Teknolojia",
+      "tabiyaLogoAlt": "Nembo ya Tabiya"
+    },
+    "sidebar": {
+      "showLess": "Onyesha Kidogo",
+      "seeAll": "Ona Yote {{count}} →",
+      "skillsDiscovery": {
+        "title": "Ujuzi Uliotambuliwa",
+        "emptyState": "Ujuzi utaonekana hapa unapomaliza mazungumzo ya \"Jenga Wasifu Wako\"",
+        "fromWorkAndLife": "Kutoka kazi na maisha",
+        "fromTEVET": "Kutoka programu ya TEVET"
+      },
+      "careerExplorer": {
+        "title": "Sekta Zilizochunguzwa",
+        "emptyState": "Sekta zitaonekana hapa unapochunguza kazi na {{appName}}.",
+        "sectorDescription": "Ilichunguzwa katika mazungumzo {{inquiryCount}}."
+      },
+      "careerReadiness": {
+        "title": "Mada"
+      },
+      "home": {
+        "skillsFromWork": "Ujuzi Kutoka Kazini",
+        "skillsFromTEVET": "Ujuzi Kutoka Programu ya TEVET",
+        "myExperience": "Uzoefu Wangu",
+        "workSkillsEmpty": "Ujuzi utaonekana hapa unapomaliza mazungumzo ya \"Jenga Wasifu Wako\"",
+        "programmeSkillsEmpty": "Ujuzi wa programu utaonekana unapomaliza moduli."
+      }
+    },
+    "moduleHandoff": {
+      "message": "Kazi nzuri! Uko tayari kuendelea?",
+      "continueWith": "Endelea na {{moduleLabel}}"
+    }
+  },
+  "knowledgeHub": {
+    "backToDashboard": "Rudi kwenye Dashibodi",
+    "backToKnowledgeHub": "Rudi kwenye Njia",
+    "documentNotFound": "Waraka haujapatikana",
+    "heroTitlePrefix": "Njia za Kazi",
+    "heroTitleQuestion": "Ni wapi Zambia inaajiri?",
+    "introduction": "Hizi ni sekta za kipaumbele za Zambia kwa wanaomaliza TEVET. Kila wasifu unakupa muhtasari wa jinsi tasnia inavyoonekana, nafasi zilizopo, na unachoweza kutarajia kupata. Chunguza sekta zinazokuvutia ili kufanya maamuzi sahihi zaidi kuhusu njia yako ya kazi.",
+    "discoverSectorCta": "Chunguza sekta ya {{sector}} →",
+    "sectors": {
+      "energy": {
+        "title": "Nishati",
+        "description": "Sekta ya nishati ya Zambia inakabiliwa na mabadiliko makubwa, ikielekea vyanzo vya nishati mbadala kama vile jua na upepo ili kukamilisha msingi wake imara wa umeme wa maji."
+      },
+      "mining": {
+        "title": "Uchimbaji Madini",
+        "description": "Sekta ya uchimbaji inabaki kuwa uti wa mgongo wa uchumi wa Zambia, ikihamasisha mapato ya mauzo ya nje na maendeleo ya kiteknolojia."
+      },
+      "hospitality": {
+        "title": "Ukarimu na Utalii",
+        "description": "Urithi tajiri wa asili na vitovu vya biashara vinavyokua nchini Zambia hufanya sekta ya ukarimu kuwa hai na yenye nguvu."
+      },
+      "agriculture": {
+        "title": "Kilimo",
+        "description": "Kilimo ndicho chanzo kikuu cha ajira nchini Zambia, lakini kinabadilika kutoka kilimo cha kujikimu hadi biashara ya kilimo na uzalishaji unaozingatia teknolojia."
+      },
+      "water": {
+        "title": "Maji na Usafi wa Mazingira",
+        "description": "Usafishaji wa maji, mitandao ya usambazaji, miundombinu ya usafi na shughuli za usimamizi wa taka."
+      },
+      "health": {
+        "title": "Sayansi ya Afya",
+        "description": "Sayansi ya afya inayosaidia inaunga mkono huduma ya kliniki kupitia utambuzi, ukarabati, ugawaji wa dawa, kazi za maabara, na afya ya mazingira."
+      }
+    },
+    "noDocumentsAvailable": "Bado hakuna waraka zinazopatikana.",
+    "careerPathwaysTitle": "Njia za Kazi",
+    "prioritySector": "Sekta ya Kipaumbele",
+    "avgMonthlyEarnings": "Wastani wa mapato ya kila mwezi (sekta rasmi)",
+    "criticalOccupations": "Kazi muhimu zimetambuliwa",
+    "tevetProgrammes": "Programu za TEVET zinazotolewa",
+    "keyEmployers": "Waajiri wakuu wa kuwaangalia",
+    "tevetAccreditedProgrammes": "Programu zilizoidhinishwa na TEVET zinazohusiana na sekta ya {{sector}}",
+    "accreditedProgrammesCount": "{{count}} programu zilizoidhinishwa kote {{institutions}} taasisi. {{suffix}}",
+    "loadingProgrammes": "Inapakia data ya programu...",
+    "shortCoursesNote": "+ {{count}} kozi fupi zinazotolewa na waajiri wa sekta na watoa mafunzo maalum.",
+    "criticalSkillsLabel": "Utaalam muhimu unaohusiana na {{sector}} umetambuliwa",
+    "filterAll": "Zote ({{count}})",
+    "filterZqf": "ZQF {{level}} ({{count}})",
+    "tableOccupation": "Kazi katika mahitaji",
+    "tableZqf": "ZQF",
+    "tableDuration": "Muda",
+    "tableTevet": "TEVET",
+    "tableCountAll": "Inaonyesha kazi {{count}} zote. Ambapo hakuna programu iliyoorodheshwa, mafunzo kwa kawaida hutolewa kazini na waajiri au mtaala unaandaliwa kwa sasa.",
+    "tableCountFiltered": "Inaonyesha {{count}} kazi katika ZQF {{level}}. Ambapo hakuna programu iliyoorodheshwa, mafunzo kwa kawaida hutolewa kazini na waajiri au mtaala unaandaliwa kwa sasa.",
+    "newProgrammesDev": "Programu mpya katika maendeleo",
+    "newProgrammesDevDesc": "Maeneo ya kipaumbele ya mtaala yaliyoainishwa kupitia Mpango wa Kukuza Ujuzi wa ILO/TEVETA kwa Ongezeko la Ajira (SDEP) na mashauriano ya kisekta.",
+    "devOccupationsLabel": "Kazi bila programu maalum za TEVET",
+    "keepInMind": "Mambo ya kuzingatia",
+    "navWhereJobs": "Ajira ziko wapi",
+    "navProgrammes": "Mipango",
+    "navCriticalSkills": "Ujuzi muhimu",
+    "navInDevelopment": "Katika maendeleo",
+    "navKeepInMind": "Kumbuka",
+    "pageSectionsAriaLabel": "Sehemu za ukurasa",
+    "programmeCount": "Programu {{count}}",
+    "zqf": {
+      "skillsAward": {
+        "label": "Tuzo ya Ujuzi",
+        "duration": "Kozi fupi",
+        "frameworkLabel": "ZQF 1–2"
+      },
+      "level3": {
+        "label": "Cheti Kiwango cha 3",
+        "duration": "Mwaka 1",
+        "frameworkLabel": "ZQF 3"
+      },
+      "craftCertificate": {
+        "label": "Cheti cha Ufundi",
+        "duration": "Miaka 2",
+        "frameworkLabel": "ZQF 4"
+      },
+      "advancedCertificate": {
+        "label": "Cheti cha Juu",
+        "duration": "Miaka 2.5",
+        "frameworkLabel": "ZQF 5"
+      },
+      "diploma": {
+        "label": "Stashahada",
+        "duration": "Miaka 3",
+        "frameworkLabel": "ZQF 6"
+      }
+    }
+  },
+  "jobMatching": {
+    "pageTitle": "Kuoanisha Kazi",
+    "pageDescription": "Gundua nafasi za kazi halisi na uone jinsi ujuzi wako unavyooanisha fursa nchini Zambia.",
+    "matched": {
+      "programmeBanner": "Pata uoanifu uliobinafsishwa zaidi kwa kukamilisha gumzo la Jenga Wasifu Wako.",
+      "emptyNoSkills": "Kazi zinazooana bado hazipatikani. Kamilisha sehemu ya \"Jenga Wasifu Wako\" ili kufungua mapendekezo yaliyobinafsishwa.",
+      "emptyProgrammeNoMatches": "Bado hakuna uoanifu. Kamilisha gumzo la Jenga Wasifu Wako ili kupata kazi zinazolingana na ujuzi wako.",
+      "emptySiNoMatches": "Kwa sasa hatuna uoanifu kwa ajili yako — rudi uangalie baadaye."
+    },
+    "tabs": {
+      "browse": "Vinjari Kazi",
+      "matched": "Zilizolingana Nawe"
+    },
+    "table": {
+      "sortAscending": "Panga kupanda",
+      "sortDescending": "Panga kushuka",
+      "filterSearchPlaceholder": "Tafuta…",
+      "filterSearchAriaLabel": "Tafuta chaguzi za kichujio",
+      "sortClear": "Futa upangaji",
+      "browseAriaLabel": "Jedwali la kuvinjari kazi",
+      "matchedAriaLabel": "Jedwali la kazi zilizolingana",
+      "noJobsFound": "Hakuna kazi zilizopatikana.",
+      "noData": "Hakuna data",
+      "prevPage": "Ukurasa uliopita",
+      "nextPage": "Ukurasa unaofuata",
+      "searchPlaceholder": "Tafuta majina ya kazi au makampuni...",
+      "searchAriaLabel": "Tafuta kazi",
+      "pageAriaLabel": "Ukurasa {{page}}",
+      "pageRange": "{{start}}–{{end}} kati ya {{total}} vitu",
+      "clearAllFilters": "Futa yote"
+    },
+    "columns": {
+      "jobTitle": "Jina la Kazi",
+      "company": "Kampuni",
+      "category": "Kategoria",
+      "type": "Aina",
+      "location": "Eneo",
+      "posted": "Ilisajiliwa",
+      "match": "Mechi",
+      "filterAll": "Yote"
+    },
+    "jobDetail": {
+      "closeButton": "Funga",
+      "applyNow": "Omba Sasa",
+      "category": "Kategoria:",
+      "matchScore": "Alama za Mechi:",
+      "extractedSkills": "Ujuzi Uliotolewa ({{count}})",
+      "posted": "Ilisajiliwa {{date}}"
+    }
+  },
+  "nav": {
+    "search": "Tafuta...",
+    "dashboard": "Dashibodi",
+    "pathways": "Njia",
+    "needHelp": "Msaada",
+    "faq": "Maswali",
+    "faqAriaLabel": "Msaada na Maswali"
+  },
+  "faq": {
+    "lede": "Majibu ya maswali ya kawaida kuhusu {{appName}} — jinsi inavyofanya kazi, jinsi ya kuunda akaunti, na jinsi ya kutatua matatizo ya kawaida.",
+    "searchPlaceholder": "Tafuta maswali…",
+    "searchAriaLabel": "Tafuta katika Maswali",
+    "clearSearch": "Futa utafutaji",
+    "tocLabel": "Kwenye ukurasa huu",
+    "noResults": "Hakuna maswali yanayolingana na utafutaji huo.",
+    "tutorialEyebrow": "Mafunzo ya dakika 4",
+    "tutorialHeading": "Ona jinsi {{appName}} inavyofanya kazi",
+    "tutorialIframeTitle": "Video ya mafunzo ya {{appName}}",
+    "tutorialUnavailableOffline": "Hauko mtandaoni. Unganisha kwenye mtandao ili kutazama video hii.",
+    "scrollProgressLabel": "Maendeleo ya kusoma"
+  }
+}

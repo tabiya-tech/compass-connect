@@ -24,6 +24,8 @@ on your server when a conversation ends, see [Webhooks](webhooks.md).
 6. When the conversation ends, a button sends the user back to the `return_url` of the request, on your platform.
 7. Your server fetches what the conversation produced with `GET /integration/users/{external_id}/results`, or
    receives it in a [webhook](webhooks.md) when the conversation ends.
+8. Optionally, your server fetches the jobs that best match the user's skills with
+   `GET /integration/users/{external_id}/job-matches`.
 
 ## Before you start
 
@@ -202,6 +204,64 @@ curl -s "$BACKEND_URL/integration/users/EXT-000123/results" -H "x-api-key: $API_
 | `403` | The `x-api-key` header is missing or not accepted. |
 | `404` | No user with this `external_id` on the instance. |
 | `422` | The `external_id` in the path is not valid. |
+
+## Get the job matches: `GET /integration/users/{external_id}/job-matches`
+
+The jobs that best match the skills of a user you sent to Compass, best first. They are the same matches that the user
+sees on the jobs page of Compass. You do not send the skills: Compass uses the ones from the user's conversation.
+Call it from your server with the same `x-api-key`. It needs an instance with a matching service (the operator sets
+`MATCHING_SERVICE_URL`).
+
+```bash
+curl -s "$BACKEND_URL/integration/users/EXT-000123/job-matches?limit=3" -H "x-api-key: $API_KEY"
+```
+
+```json
+{
+  "external_id": "EXT-000123",
+  "profile_status": "ready",
+  "skills_source": "s&i",
+  "matches": [
+    {
+      "uuid": "084214a0-0132-430f-a660-4cc5e79c6258",
+      "opportunity_title": "Vendedor de frutas y verduras",
+      "location": "Tegucigalpa Francisco Morazán",
+      "contract_type": "full_time",
+      "URL": "https://example.org/jobs/084214a0",
+      "final_score": 0.2625,
+      "justification": "Strong match on your procesar frutas y verduras skills.",
+      "rank": 1,
+      "employer": "Empresa de prueba",
+      "category": null,
+      "posted_date": null,
+      "matched_skills": ["procesar frutas y verduras", "Manejar la caja registradora"]
+    }
+  ]
+}
+```
+
+- **`limit`**: how many matches to return, from 1 to 100. The default is 20.
+- **`profile_status`**: `ready` when the user has skills and the matches were computed. `no_profile` when the user
+  has no skills yet because they have not built a skills report: `matches` is then empty, and it does not mean that
+  no job fits. Send the user through the conversation (`action: build_profile`) and ask again later. When
+  `profile_status` is `ready` and `matches` is empty, there are no jobs that fit.
+- **`skills_source`**: where the skills came from. `s&i` is the user's skills conversation. `programme` is the
+  skills of the user's programme, when the user has not done the conversation. `none` goes with `no_profile`.
+- **`matches`**: best first. `final_score` is how good the match is: it only has meaning for comparing the matches
+  of the same user, and is not a percentage. `matched_skills` are the user's skills that matched the essential skills of the job. `justification`
+  is a short sentence. `uuid` is the id of the job. Any field can be `null`, and `URL` is the link the job source
+  gave, which can be empty.
+- **The matches change.** Compass computes them at each call from the current skills of the user and the jobs
+  available at that moment, so the same call can give a different answer later.
+
+| Status | Meaning |
+|---|---|
+| `200` | The matches, or `profile_status: no_profile`, as above. |
+| `403` | The `x-api-key` header is missing or not accepted. |
+| `404` | No user with this `external_id` on the instance. |
+| `422` | The `external_id` in the path is not valid, or `limit` is outside 1 to 100. |
+| `502` | The matching service did not answer. Repeat the call later. |
+| `500` | An unexpected error in Compass. Send the `correlation_id` of the response to the operator. |
 
 ## Not in this version
 

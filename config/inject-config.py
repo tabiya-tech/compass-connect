@@ -3,11 +3,11 @@ import argparse
 import sys
 import re
 from pathlib import Path
-from typing import Dict, Any, Optional, Iterable, Tuple
+from typing import Dict, Any, Optional, Iterable, Tuple, Callable
 
 
 DEFAULT_BACKEND_ENV_PATH = '../backend/.env'
-DEFAULT_FRONTEND_ENV_PATH = '../frontend-new/public/data/env.js'
+DEFAULT_FRONTEND_ENV_PATH = '../frontend/public/data/env.js'
 
 BACKEND_ENV_MAP: Dict[str, str] = {
     'GLOBAL_PRODUCT_NAME': 'branding.appName',
@@ -21,6 +21,10 @@ BACKEND_ENV_MAP: Dict[str, str] = {
 
     # CV Upload
     "GLOBAL_ENABLE_CV_UPLOAD": "cv.enabled",
+
+    # Voice input and read aloud
+    "BACKEND_SPEECH_TO_TEXT_CONFIG": "speech.speechToText",
+    "BACKEND_TEXT_TO_SPEECH_CONFIG": "speech.textToSpeech",
 
     # Add more backend env vars here
 }
@@ -55,9 +59,14 @@ FRONTEND_ENV_MAP: Dict[str, str] = {
     # CV Upload
     "GLOBAL_ENABLE_CV_UPLOAD": "cv.enabled",
 
+    # Modules
+    "FRONTEND_DISABLED_MODULES": "modules.disabled",
+    "FRONTEND_HIDE_PROGRAM_SKILLS": "modules.hideProgramSkills",
+
     # i18n
     "FRONTEND_DEFAULT_LOCALE": "i18n.ui.defaultLocale",
     "FRONTEND_SUPPORTED_LOCALES": "i18n.ui.supportedLocales",
+    "FRONTEND_LOCALE_TEXT_OVERRIDES": "i18n.ui.localeTextOverrides",
 
     # Sensitive data Fields
     "FRONTEND_SENSITIVE_DATA_FIELDS": "sensitiveData.fields",
@@ -65,6 +74,48 @@ FRONTEND_ENV_MAP: Dict[str, str] = {
     # Analytics
     "FRONTEND_GTM_CONTAINER_ID": "analytics.gtmContainerId",
     "FRONTEND_GTM_ENABLED": "analytics.enabled",
+}
+
+
+
+def _enabled_locales(feature: Dict[str, Any]) -> list[str]:
+    """The locales of an enabled feature: a list of locales (speech-to-text), or the enabled keys of an object of
+    settings per locale (text-to-speech)."""
+    if not feature.get('enabled'):
+        return []
+    locales = feature.get('locales') or []
+    if isinstance(locales, dict):
+        return sorted(locale for locale, settings in locales.items() if isinstance(settings, dict) and settings.get('enabled'))
+    return sorted(locale for locale in locales if isinstance(locale, str))
+
+
+def frontend_speech_config(config: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The part of the `speech` section the frontend needs: the switches, the enabled locales and the limits it applies.
+    The rest (voices, prompts, regions, models) stays in the backend."""
+    speech = config.get('speech')
+    if not isinstance(speech, dict):
+        return None
+    speech_to_text = speech.get('speechToText') or {}
+    text_to_speech = speech.get('textToSpeech') or {}
+    return {
+        'speechToText': {
+            'enabled': bool(speech_to_text.get('enabled')),
+            'locales': _enabled_locales(speech_to_text),
+            **({'maxRecordingSeconds': speech_to_text['maxRecordingSeconds']}
+               if 'maxRecordingSeconds' in speech_to_text else {}),
+        },
+        'textToSpeech': {
+            'enabled': bool(text_to_speech.get('enabled')),
+            'locales': _enabled_locales(text_to_speech),
+            **({'maxTextBytes': text_to_speech['maxTextBytes']} if 'maxTextBytes' in text_to_speech else {}),
+        },
+    }
+
+
+# Frontend env.js keys computed from the config rather than copied from one path: (namespace, function of the config).
+# A function returning None leaves the key as it is.
+FRONTEND_DERIVED_ENV_MAP: Dict[str, Tuple[str, Callable[[Dict[str, Any]], Any]]] = {
+    "FRONTEND_SPEECH_CONFIG": ("speech", frontend_speech_config),
 }
 
 FRONTEND_JSON_FIELDS = {
@@ -75,7 +126,18 @@ FRONTEND_JSON_FIELDS = {
     'FRONTEND_SENSITIVE_DATA_FIELDS',
     'FRONTEND_ILLUSTRATIONS',
     'FRONTEND_PARTNER_LOGOS',
+    'FRONTEND_DISABLED_MODULES',
+    'FRONTEND_LOCALE_TEXT_OVERRIDES',
+    'FRONTEND_SPEECH_CONFIG',
     # Add more JSON.stringify fields here
+}
+
+# JSON fields whose value in the config is complete: it replaces the one in env.js instead of being merged into it.
+# The text overrides are the whole list of a deployment's texts, so removing one (or all, with {}) restores the
+# bundled wording. Fields missing from the config keep their value either way.
+FRONTEND_REPLACED_JSON_FIELDS = {
+    'FRONTEND_LOCALE_TEXT_OVERRIDES',
+    'FRONTEND_SPEECH_CONFIG',
 }
 
 
@@ -142,6 +204,22 @@ def build_env_updates(config: Dict[str, Any], mapping: Dict[str, str], namespace
     return updates
 
 
+def build_derived_env_updates(config: Dict[str, Any], mapping: Dict[str, Tuple[str, Callable[[Dict[str, Any]], Any]]],
+                              namespaces: Optional[Iterable[str]] = None) -> Dict[str, Any]:
+    """Build the env var updates that are computed from the config, for the selected namespaces."""
+    selected = set(namespaces) if namespaces else None
+
+    updates: Dict[str, Any] = {}
+    for env_key, (namespace, derive) in mapping.items():
+        if selected is not None and namespace not in selected:
+            continue
+        value = derive(config)
+        if value is None:
+            continue
+        updates[env_key] = value
+    return updates
+
+
 def upsert_env_lines(lines: list[str], key: str, value: str) -> list[str]:
     """Upsert a KEY=VALUE line into .env content preserving other lines."""
     new_line = f"{key}={value}\n"
@@ -184,9 +262,38 @@ def update_backend_env(config: Dict[str, Any], env_path: Path, namespaces: Optio
     env_path.write_text(''.join(lines))
 
 
+# btoa() only takes Latin-1 text and the frontend decodes the base64 as UTF-8 (see getEnv in envService.ts), so values
+# with other characters (e.g. "á") are wrapped to be encoded as UTF-8 first: btoa(unescape(encodeURIComponent(...))).
+# ASCII values keep the plain btoa(...) form.
+UTF8_WRAPPER_START = r'(?:unescape\(encodeURIComponent\(\s*)?'
+UTF8_WRAPPER_END = r'(?:\)\)\s*)?'
+# A double-quoted JS/JSON string, matched whole so that parentheses or commas in a text (e.g. "(paid)), study") are
+# not taken for the end of the btoa(...) expression.
+QUOTED_STRING = r'"(?:[^"\\]|\\.)*"'
+
+
+def frontend_json_pattern(key: str, capture: bool = False) -> str:
+    payload = rf'(?:{QUOTED_STRING}|[^"])*?'
+    if capture:
+        payload = f'({payload})'
+    return (rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\(\s*{UTF8_WRAPPER_START}'
+            rf'JSON\.stringify\({payload}\)\s*{UTF8_WRAPPER_END}\),')
+
+
+def frontend_scalar_pattern(key: str) -> str:
+    return (rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\(\s*{UTF8_WRAPPER_START}'
+            rf'{QUOTED_STRING}\s*{UTF8_WRAPPER_END}\),')
+
+
+def btoa_expression(js_expression: str) -> str:
+    if js_expression.isascii():
+        return f'btoa({js_expression})'
+    return f'btoa(unescape(encodeURIComponent({js_expression})))'
+
+
 def extract_existing_frontend_json_value(content: str, key: str) -> Dict[str, Any]:
     """Extract the existing JSON.stringify payload for a key in env.js"""
-    pattern = rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\(\s*JSON\.stringify\((.*?)\)\s*\),'
+    pattern = frontend_json_pattern(key, capture=True)
     match = re.search(pattern, content, re.DOTALL)
     if not match:
         return {}
@@ -208,13 +315,14 @@ def format_frontend_replacement(key: str, raw_value: Any, existing_content: str)
     if key in FRONTEND_JSON_FIELDS:
         # Merge dicts if possible so config can override but keep existing keys
         existing = extract_existing_frontend_json_value(existing_content, key)
-        if isinstance(raw_value, dict) and isinstance(existing, dict):
+        if key not in FRONTEND_REPLACED_JSON_FIELDS and isinstance(raw_value, dict) and isinstance(existing, dict):
             merged = {**existing, **raw_value}
         else:
             merged = raw_value
 
         formatted_json = json.dumps(merged, indent=2, ensure_ascii=False).replace('\n', '\n    ')
-        return f'{key}: btoa(\n    JSON.stringify({formatted_json})\n  ),', re.DOTALL
+        stringified = f'\n    JSON.stringify({formatted_json})\n  '
+        return f'{key}: {btoa_expression(stringified)},', re.DOTALL
 
     if isinstance(raw_value, bool):
         rendered = 'true' if raw_value else 'false'
@@ -224,7 +332,8 @@ def format_frontend_replacement(key: str, raw_value: Any, existing_content: str)
         rendered = str(raw_value)
 
     rendered = rendered.replace('\\', '\\\\').replace('"', '\\"')
-    return f'{key}: btoa("{rendered}"),', 0
+    quoted = '"' + rendered + '"'
+    return f'{key}: {btoa_expression(quoted)},', 0
 
 
 def update_frontend_env(config: Dict[str, Any], env_js_path: Path, namespaces: Optional[Iterable[str]] = None):
@@ -234,7 +343,10 @@ def update_frontend_env(config: Dict[str, Any], env_js_path: Path, namespaces: O
 
     content = env_js_path.read_text()
 
-    updates = build_env_updates(config, FRONTEND_ENV_MAP, namespaces)
+    # a list, as both builders read the namespaces, and an iterator can only be read once
+    selected_namespaces = list(namespaces) if namespaces is not None else None
+    updates = {**build_env_updates(config, FRONTEND_ENV_MAP, selected_namespaces),
+               **build_derived_env_updates(config, FRONTEND_DERIVED_ENV_MAP, selected_namespaces)}
     if not updates:
         return
 
@@ -244,13 +356,11 @@ def update_frontend_env(config: Dict[str, Any], env_js_path: Path, namespaces: O
     for key, raw_value in updates.items():
         replacement, flags = format_frontend_replacement(key, raw_value, content)
 
-        if key in FRONTEND_JSON_FIELDS:
-            pattern = rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\(\s*JSON\.stringify\(.*?\)\s*\),'
-        else:
-            pattern = rf'(?:"{re.escape(key)}"|{re.escape(key)}):\s*btoa\([^)]+\),'
+        pattern = frontend_json_pattern(key) if key in FRONTEND_JSON_FIELDS else frontend_scalar_pattern(key)
 
         if re.search(pattern, content, flags):
-            content = re.sub(pattern, replacement, content, count=1, flags=flags)
+            # a function as replacement: re.sub would otherwise read the escapes of the serialized value (e.g. "\n")
+            content = re.sub(pattern, lambda _match: replacement, content, count=1, flags=flags)
         else:
             content = insert_before_closing_brace(content, f'  {replacement}\n')
 
@@ -265,7 +375,7 @@ def parse_args(argv: Optional[list[str]] = None):
 Examples:
   python3 inject-config.py --config default.json
   python3 inject-config.py --config default.json --namespaces branding auth
-  python3 inject-config.py --config default.json --backend-env backend/.env --frontend-env frontend-new/public/data/env.js
+  python3 inject-config.py --config default.json --backend-env backend/.env --frontend-env frontend/public/data/env.js
         """
     )
 
