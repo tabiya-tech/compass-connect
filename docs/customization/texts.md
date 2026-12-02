@@ -28,7 +28,7 @@ The same in a config file (see [Applying Changes](applying-changes.md#without-do
 
 ## Finding a Key
 
-1. Open `frontend-new/src/i18n/locales/<locale>/translation.json`, for example `es-ES`.
+1. Open `frontend/src/i18n/locales/<locale>/translation.json`, for example `es-ES`.
 2. Search it for the text you see on the page.
 3. Join the names that lead to it with dots: `"headline1"` inside `"hero"` inside `"home"` is `home.hero.headline1`.
 

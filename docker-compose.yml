@@ -139,7 +139,7 @@ services:
 
   frontend:
     build:
-      context: ./frontend-new
+      context: ./frontend
     image: compass-connect-frontend:${COMPASS_VERSION:-local}
     env_file: ${COMPASS_ENV_FILE:-.env}
     ports:

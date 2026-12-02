@@ -26,10 +26,10 @@ To develop this application locally, follow these steps:
 
 2. Clone the repository
 
-3. Navigate to the frontend-new directory:
+3. Navigate to the frontend directory:
 
     ```shell
-    cd ./frontend-new
+    cd ./frontend
     ```
 
 4. Install the project's dependencies:

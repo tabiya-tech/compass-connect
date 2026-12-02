@@ -1,7 +1,7 @@
 """
 Fonts and images used by the skills report.
 
-The files in `assets/` are copies of the frontend public assets (`frontend-new/public`), so that both sides render with
+The files in `assets/` are copies of the frontend public assets (`frontend/public`), so that both sides render with
 the same fonts and icons. Logos/icons are referenced by URL in the (shared) report config; the backend resolves them by
 file name against the assets directory.
 

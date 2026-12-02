@@ -130,7 +130,7 @@ class SkillsRankingStateService(ISkillsRankingStateService):
             # Job Seeker Disclosure phase applies differently.
             # If in Group 1 and Group 3 -> You see the actual jobseeker rank.
             # But if the Group 2 and Group 4 -> You see the message telling you, we will contact you later.
-            # @see: frontend-new/src/features/skillsRanking/components/skillsRankingDisclosure/skillsRankingJobSeekerDisclosure/SkillsRankingJobSeekerDisclosure.tsx
+            # @see: frontend/src/features/skillsRanking/components/skillsRankingDisclosure/skillsRankingJobSeekerDisclosure/SkillsRankingJobSeekerDisclosure.tsx
             # So that is why we are jumping to the `JOB_SEEKER_DISCLOSURE` phase if you have been moved to Group 2.
             # Otherwise, you get to see the `MARKET_DISCLOSURE` phase. (which comes before the `JOB_SEEKER_DISCLOSURE` phase)
             correct_phase = "JOB_SEEKER_DISCLOSURE"

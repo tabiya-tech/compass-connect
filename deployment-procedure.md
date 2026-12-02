@@ -23,7 +23,7 @@ _______
 #### Building and uploading artifacts
 
 - Backend [requisites](/backend/README.md#prerequisites)
-- Frontend [requisites](/frontend-new/README.md#prerequisites)
+- Frontend [requisites](/frontend/README.md#prerequisites)
 
 ### Iac Virtual Environment
 

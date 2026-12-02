@@ -21,7 +21,7 @@ To change texts beyond these two names, use [text overrides](texts.md).
 
 ## Logos and Icons
 
-Put the files in `frontend-new/public/` and reference them as `/filename.ext`, or use the full URL of a hosted file.
+Put the files in `frontend/public/` and reference them as `/filename.ext`, or use the full URL of a hosted file.
 
 | Setting | `.env` variable | What it is |
 |---|---|---|
@@ -88,9 +88,9 @@ contrast meets WCAG AA (4.5 : 1 for body text, 3 : 1 for large text), for exampl
 
 The privacy policy and terms of use are chosen by `branding.appName` (case-insensitive). This needs a code change:
 
-1. Add two Markdown files to `frontend-new/src/legal/documents/`: `privacy-policy-{product-slug}.md` and
+1. Add two Markdown files to `frontend/src/legal/documents/`: `privacy-policy-{product-slug}.md` and
    `terms-of-use-{product-slug}.md`.
-2. Register them in `frontend-new/src/legal/legalDocumentLoader.ts`, under `documentsByProductName`.
+2. Register them in `frontend/src/legal/legalDocumentLoader.ts`, under `documentsByProductName`.
 
 Without a match, the application shows the default documents.
 

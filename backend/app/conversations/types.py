@@ -50,7 +50,7 @@ class ConversationMessageSender(int, Enum):
 
 
 # There should be a contract between this enum and the frontend.
-# Refer to the file frontend-new/src/chat/ChatService/ChatService.types.ts#ConversationMessage.
+# Refer to the file frontend/src/chat/ChatService/ChatService.types.ts#ConversationMessage.
 class ConversationMessageType(str, Enum):
     TEXT = "TEXT"
     """ A normal chat message """
@@ -106,7 +106,7 @@ class ConversationMessage(BaseModel):
 
 # The current phase of the conversation.
 # There should be a contract between this enum with the frontend.
-# Refer to the file frontend-new/src/chat/chatProgressbar/types.ts#ConversationPhase.
+# Refer to the file frontend/src/chat/chatProgressbar/types.ts#ConversationPhase.
 # And the user-friendly message is located in the frontend on this module.
 # If you are adding a new phase, please add it to the frontend as well.
 class CurrentConversationPhaseResponse(Enum):

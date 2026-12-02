@@ -1,9 +1,9 @@
 """
 Input models of the skills report.
 
-They mirror the frontend types (`frontend-new/src/experiences/report/types.ts`,
-`frontend-new/src/experiences/experienceService/experiences.types.ts` and
-`frontend-new/src/experiences/report/config/types.ts`). The aliases use the frontend (JSON) field names so that the
+They mirror the frontend types (`frontend/src/experiences/report/types.ts`,
+`frontend/src/experiences/experienceService/experiences.types.ts` and
+`frontend/src/experiences/report/config/types.ts`). The aliases use the frontend (JSON) field names so that the
 same payload/fixtures can be used by the frontend and the backend.
 """
 from enum import Enum

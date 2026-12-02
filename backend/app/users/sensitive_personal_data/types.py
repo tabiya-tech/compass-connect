@@ -58,7 +58,7 @@ class EncryptedSensitivePersonalData(BaseModel):
     """
     The data are encrypted with AES and consist of three parts (IV, encrypted data, tag) which are concatenated and then Base64 encoded.
        - The first part, with a fixed length of 12 bytes (for AES-GCM), contains the initialization vector (IV).
-           See frontend-new/src/sensitiveData/config/encryptionConfig.ts
+           See frontend/src/sensitiveData/config/encryptionConfig.ts
        - The second part is the encrypted JSON representation of the user's sensitive data
        - The last part is the authentication tag which is 16 bytes long (for AES-GCM).       
     """

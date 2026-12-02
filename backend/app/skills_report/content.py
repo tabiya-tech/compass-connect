@@ -1,5 +1,5 @@
 """
-The report texts (port of `frontend-new/src/experiences/report/reportContent.ts`).
+The report texts (port of `frontend/src/experiences/report/reportContent.ts`).
 
 Translations live in `app/i18n/locales/<locale>/skills_report.json` (copied from the frontend `experiences.report.*`
 keys, with `{{name}}` placeholders converted to `{name}`).

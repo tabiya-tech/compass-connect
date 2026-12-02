@@ -45,7 +45,7 @@ AES_KEY_LENGTH: Final[int] = 32  # 32 bytes, which is 256 bits
 ####################################################
 
 # the field content values can either be a string, or a list of strings
-# @see: frontend-new/src/sensitiveData/types.ts#FieldContentValue.
+# @see: frontend/src/sensitiveData/types.ts#FieldContentValue.
 FieldContentValue = Union[str, list[str]]
 
 

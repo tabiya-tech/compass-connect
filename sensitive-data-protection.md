@@ -27,7 +27,7 @@ openssl rsa -in private-key.pem -pubout -out public-key.pem
 
 The public key created in the previous step  must be added to the frontend. 
 
-Refer to the [frontend documentation](frontend-new/README.md#installation) for more information.
+Refer to the [frontend documentation](frontend/README.md#installation) for more information.
 
 ### Decrypting Sensitive Personal Data
 

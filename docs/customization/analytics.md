@@ -146,7 +146,7 @@ This will:
    - SPA page view tracking (Virtual Page URL variable, History Change trigger, GA4 Page View tag)
 3. Publish the GTM container
 4. Write the generated IDs into `config/default.json`
-5. Run `inject-config.py` to propagate IDs to `frontend-new/public/data/env.js`
+5. Run `inject-config.py` to propagate IDs to `frontend/public/data/env.js`
 
 > **Post-setup:** Disable "Page changes based on browser history events" in your GA4 data stream's
 > Enhanced Measurement → Advanced Settings to avoid duplicate page views.
@@ -235,7 +235,7 @@ These values flow through the config injection pipeline:
 ```
 config/default.json
   → inject-config.py
-    → frontend-new/public/data/env.js (base64-encoded)
+    → frontend/public/data/env.js (base64-encoded)
       → envService.ts (decoded at runtime)
         → gtmInit.ts (reads env vars, loads GTM)
 ```
@@ -266,10 +266,10 @@ The frontend will skip GTM initialization entirely.
 
 | File | Purpose |
 |------|---------|
-| `frontend-new/src/gtmInit.ts` | Initializes GTM at runtime, exports `pushToDataLayer()` |
-| `frontend-new/src/gtmInit.test.ts` | Tests for GTM initialization and dataLayer pushes |
-| `frontend-new/src/envService.ts` | `getGtmEnabled()` and `getGtmContainerId()` getters |
-| `frontend-new/src/index.tsx` | Calls `initGTM()` at app startup |
+| `frontend/src/gtmInit.ts` | Initializes GTM at runtime, exports `pushToDataLayer()` |
+| `frontend/src/gtmInit.test.ts` | Tests for GTM initialization and dataLayer pushes |
+| `frontend/src/envService.ts` | `getGtmEnabled()` and `getGtmContainerId()` getters |
+| `frontend/src/index.tsx` | Calls `initGTM()` at app startup |
 
 ### Adding New Events
 

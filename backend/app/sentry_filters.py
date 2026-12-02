@@ -36,7 +36,7 @@ CLIENT_ERROR_STATUS_CODES: frozenset[int] = frozenset({
 })
 """
 Statuses that are an expected outcome of what the client did, not a defect. Same list as the frontend
-(frontend-new/src/sentryFilters.ts). Other 4xx are still reported: 403 can point at broken permission logic and 422
+(frontend/src/sentryFilters.ts). Other 4xx are still reported: 403 can point at broken permission logic and 422
 at a schema mismatch between the frontend and the backend. Spikes in these statuses are watched as a rate in Sentry,
 not as one issue per request.
 """

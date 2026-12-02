@@ -2,9 +2,9 @@
 The skills report PDF document tree.
 
 This is a 1:1 mirror of the frontend react-pdf components (keep them in sync!):
-  - frontend-new/src/experiences/report/reportPdf/SkillReportPDF.tsx
-  - frontend-new/src/experiences/report/reportPdf/components/**
-  - frontend-new/src/experiences/report/reportPdf/styles.ts
+  - frontend/src/experiences/report/reportPdf/SkillReportPDF.tsx
+  - frontend/src/experiences/report/reportPdf/components/**
+  - frontend/src/experiences/report/reportPdf/styles.ts
 
 Text fragments mirror the JSX children (e.g. `({experience.location})` is three fragments "(", location, ")"),
 because react-pdf shapes every fragment separately, which affects the glyph positions and therefore the line breaks.

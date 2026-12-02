@@ -3,8 +3,8 @@
 Skills report parity check: frontend (react-pdf / docx.js) vs backend (reportlab / python-docx).
 
 For every fixture in `fixtures/` this script
-  1. generates the PDF and DOCX with the real frontend code (a Jest runner in frontend-new, see
-     frontend-new/src/experiences/report/_parity/generateParityReports.test.tsx),
+  1. generates the PDF and DOCX with the real frontend code (a Jest runner in frontend, see
+     frontend/src/experiences/report/_parity/generateParityReports.test.tsx),
   2. generates the PDF and DOCX with the backend (app.skills_report),
   3. reduces every file to a canonical model (see canonical_pdf.py / canonical_docx.py) and compares the SHA-256 of
      the canonical models. The raw file bytes of two different engines can never be identical, the canonical model
@@ -36,7 +36,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = SCRIPT_DIR.parent.parent
 REPO_DIR = BACKEND_DIR.parent
-FRONTEND_DIR = REPO_DIR / "frontend-new"
+FRONTEND_DIR = REPO_DIR / "frontend"
 FIXTURES_DIR = SCRIPT_DIR / "fixtures"
 GOLDEN_DIR = SCRIPT_DIR / "golden"
 FRONTEND_GENERATOR = "src/experiences/report/_parity"
