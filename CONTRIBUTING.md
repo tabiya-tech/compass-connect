@@ -27,11 +27,21 @@ If you're planning a large change, opening an issue first is a great way to alig
 
 1. **Fork and branch**
    Fork the repository, clone your fork locally, and create a new branch from `main`:
+
    ```bash
    git checkout -b my-short-branch-name
    ```
 
 2. **Set up your local environment**
+   - **Commit message hook:** every commit message must follow our [commit message convention](#commit-messages-and-pull-request-titles). The repository's `commit-msg` hook checks each commit and rejects messages that don't follow it. It needs only Python 3.9+, and you don't have to install anything:
+     - **Dev container:** the hook is on as soon as the container is created.
+     - **Otherwise:** `./run-before-merge.sh` (step 4) turns it on the first time you run it. To have your commits checked from the start, turn it on yourself now:
+
+       ```bash
+       git config core.hooksPath .githooks
+       ```
+
+     This setting replaces `.git/hooks`, so any hooks you keep there stop running.
    - For a full local setup (Docker or step-by-step), see the [Getting Started guide](docs/getting-started/README.md).
    - For working on a specific subproject, follow its README:
      - [backend/README.md](backend/README.md)
@@ -44,10 +54,12 @@ If you're planning a large change, opening an issue first is a great way to alig
 
 4. **Run the checks**
    Before opening a pull request, run the pre-merge script from a bash-compatible terminal (Linux, macOS, or Cygwin; Windows cmd and PowerShell are not supported):
+
    ```bash
    ./run-before-merge.sh
    ```
-   This checks formatting, linting, builds, and tests. If it fails, double-check that the subproject setup in step 2 is complete.
+
+   This checks formatting, linting, builds, and tests. It also turns on the commit message hook from step 2 if it isn't on yet. If it fails, double-check that the subproject setup in step 2 is complete.
 
 5. **Open a Pull Request**
    Push your branch to your fork and open a pull request targeting `main`. Briefly explain what changed and why, and reference any related GitHub issue (for example, `Closes #123`) or Jira ticket (for example, `CORE-123`).
@@ -91,22 +103,23 @@ Test outputs are saved to `backend/evaluation_tests/test_output/`, in one timest
 
 </details>
 
-## Pull Request Titles
+## Commit Messages and Pull Request Titles
 
-We use **Squash and merge** on `main`, which means **your pull request title becomes the commit message on `main`**. You don't need to squash or rewrite individual commits on your branch.
-
-An automated check validates that your PR title follows [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
+Both your **commit messages** and your **pull request title** must follow [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
 
 ```text
 <type>(<optional scope>): <description>
 ```
 
-For breaking changes, add `!` before the colon (e.g., `feat(api)!: change /users response format`) and explain the migration in your PR description under `BREAKING CHANGE:`.
+- **Commit messages:** the first line (the subject) of every commit follows this format. If the change needs more explanation, add a body after a blank line. The [`commit-msg` hook](#making-a-code-contribution) checks this as you commit. It accepts messages that git writes for you, such as merge commits, `Revert "…"` and `fixup!`.
+- **Pull request titles:** we use **Squash and merge** on `main`, so **your pull request title becomes the commit message on `main`**. The **Validate PR title** check enforces the format on every pull request. You don't need to squash your commits yourself.
+
+For breaking changes, add `!` before the colon (e.g., `feat(api)!: change /users response format`) and explain the migration under `BREAKING CHANGE:` in the commit body and the PR description.
 
 ### Allowed Types
 
 | Type | When to use | Example |
-|---|---|---|
+| --- | --- | --- |
 | `feat` | A new user-facing or API feature | `feat(speech): add optional fallback locales` |
 | `fix` | A bug fix | `fix(frontend): prevent double form submission` |
 | `docs` | Documentation-only changes | `docs: clarify local Docker setup in README` |
@@ -124,9 +137,15 @@ For breaking changes, add `!` before the colon (e.g., `feat(api)!: change /users
 - **Scope** (optional): lowercase only (e.g., `backend`, `frontend`, `admin-frontend`, `iac`, `config`, `docker`, `deps`, `speech`, `skill-linker`, `channels`).
 - **Description:** start with a lowercase letter (or digit), use imperative mood (`add`, `fix`, not `added`/`fixes`), and do not end with a period (`.`).
 - **Length:** aim for 72 characters or fewer (100 characters max).
-- **Jira ticket (optional):** if your PR corresponds to a Jira ticket, you can include the key in parentheses at the end of the title (for example, `fix(sentry): drop known noise (CORE-882)`).
+- **Jira ticket (optional):** if your change corresponds to a Jira ticket, you can include the key in parentheses at the end of the commit subject or PR title (for example, `fix(sentry): drop known noise (CORE-882)`).
 
 If the **Validate PR title** check fails, simply click **Edit** next to your PR title on GitHub and save. The check re-runs automatically with no need to force-push.
+
+To check a title before opening your PR, run the same validator the check uses ([.githooks/commit-msg](.githooks/commit-msg)):
+
+```bash
+python3 .githooks/commit-msg --title="feat(speech): add optional fallback locales"
+```
 
 ## License
 

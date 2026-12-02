@@ -40,13 +40,14 @@ yarn test
 
 - Never commit secrets, `.env` files or credentials.
 - Keep each pull request to one task, targeting `main`.
+- If the `commit-msg` hook rejects a commit, fix the message instead of using `git commit --no-verify`.
 
-## Pull request titles
+## Commit messages and pull request titles
 
-PRs are squash-merged, so the title becomes the commit message on `main`. `.github/workflows/pr-title.yml` enforces [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<optional scope>): <description>`
+Commit subjects and PR titles both follow [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<optional scope>): <description>`. PRs are squash-merged, so the PR title becomes the commit message on `main`. The `.githooks/commit-msg` hook checks commits, and `.github/workflows/pr-title.yml` runs the same script on PR titles. To check a title before opening a PR, run `python3 .githooks/commit-msg --title="<title>"`.
 
 - Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`, `revert`
 - Scope: optional and lowercase, e.g. `backend`, `frontend`, `admin-frontend`, `iac`, `deps`
 - Description: imperative, starts with a lowercase letter or digit, no trailing period. Aim for ≤72 characters in total (hard limit 100).
-- Reference the Jira key at the end of the title, e.g. `fix(sentry): drop known noise (CORE-882)`, or `Closes #123` in the description.
-- Breaking change: add `!` before `:` and explain the migration under `BREAKING CHANGE:` in the description.
+- Reference the Jira key at the end of the subject or title, e.g. `fix(sentry): drop known noise (CORE-882)`, or `Closes #123` in the PR description.
+- Breaking change: add `!` before `:` and explain the migration under `BREAKING CHANGE:` in the commit body and PR description.

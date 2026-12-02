@@ -4,9 +4,14 @@ name: PR Title Check
 # Because this repository squash-merges PRs, the PR title becomes the commit
 # message on main.
 #
+# The rules live in .githooks/commit-msg, which is also the local commit-msg
+# hook, so the local and CI checks cannot drift apart.
+#
 # Security notes:
-# - Uses `pull_request` (runs in fork context with no secrets) and `permissions: {}`.
-# - Never checks out untrusted PR code.
+# - Uses `pull_request` (fork PRs get no secrets) with a read-only token.
+# - Checks out only .githooks/ and does not persist credentials. Like the other
+#   CI workflows, this runs the PR's own copy of the code, so changes to the
+#   validator show up in the PR diff.
 # - Passes the PR title exclusively via an environment variable to prevent
 #   shell / expression injection.
 
@@ -14,139 +19,21 @@ on:
   pull_request:
     types: [opened, edited, reopened, synchronize]
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   validate-pr-title:
     name: Validate PR title
     runs-on: ubuntu-latest
     steps:
+      - name: Check out the validator
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .githooks
+          persist-credentials: false
+
       - name: Validate Conventional Commits PR title
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
-          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
-        run: |
-          python3 - <<'PY'
-          import os
-          import re
-          import sys
-
-          ALLOWED_TYPES = (
-              "feat",
-              "fix",
-              "docs",
-              "refactor",
-              "perf",
-              "test",
-              "build",
-              "ci",
-              "chore",
-              "style",
-              "revert",
-          )
-          MAX_LENGTH = 100
-          SCOPE_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
-          HEADER_RE = re.compile(
-              r"^(?P<type>[A-Za-z0-9_-]+)(?:\((?P<scope>[^)]*)\))?(?P<breaking>!)?:(?P<rest>.*)$"
-          )
-
-          title = os.environ.get("PR_TITLE", "")
-          repo_url = os.environ.get("REPO_URL", "")
-          guide_url = (
-              f"{repo_url}/blob/main/CONTRIBUTING.md#pull-request-titles"
-              if repo_url
-              else "CONTRIBUTING.md#pull-request-titles"
-          )
-
-          errors = []
-
-          if not title.strip():
-              errors.append("PR title must not be empty.")
-          elif "\n" in title or "\r" in title:
-              errors.append("PR title must be a single line.")
-          else:
-              if len(title) > MAX_LENGTH:
-                  errors.append(
-                      f"PR title is {len(title)} characters long (maximum is {MAX_LENGTH}; aim for <= 72)."
-                  )
-
-              match = HEADER_RE.match(title)
-              if not match:
-                  errors.append(
-                      "PR title must follow '<type>(<optional scope>): <description>' "
-                      "(for example: 'feat(speech): add fallback locales')."
-                  )
-              else:
-                  commit_type = match.group("type")
-                  scope = match.group("scope")
-                  rest = match.group("rest")
-
-                  if commit_type not in ALLOWED_TYPES:
-                      errors.append(
-                          f"Invalid type '{commit_type}'. Allowed types: {', '.join(ALLOWED_TYPES)}."
-                      )
-
-                  if scope is not None:
-                      if not scope:
-                          errors.append("Empty scope '()' is not allowed; omit parentheses if no scope is needed.")
-                      elif not SCOPE_RE.match(scope):
-                          errors.append(
-                              f"Invalid scope '{scope}'. Scope must be lowercase and use only letters, digits, '.', '_', '-', or '/'."
-                          )
-
-                  if not rest.startswith(" "):
-                      errors.append("Missing a single space after ':'.")
-                  elif rest.startswith("  "):
-                      errors.append("Use only a single space after ':'.")
-                  else:
-                      description = rest[1:]
-                      if not description.strip():
-                          errors.append("Description after ': ' must not be empty.")
-                      else:
-                          if not re.match(r"^[a-z0-9]", description):
-                              errors.append(
-                                  "Description must start with a lowercase letter or digit "
-                                  "(for example: 'fix: prevent crash', not 'fix: Prevent crash')."
-                              )
-                          if description.endswith("."):
-                              errors.append("Description must not end with a period ('.').")
-
-          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-
-          if errors:
-              print(f"PR title failed Conventional Commits check: {title!r}\n")
-              for err in errors:
-                  print(f"::error::{err}")
-              print(
-                  "\nFormat: <type>(<optional scope>): <description>\n"
-                  "Examples:\n"
-                  "  feat(speech): add optional fallback locales\n"
-                  "  fix(sentry): drop known noise before it reaches Sentry\n"
-                  "  docs: clarify local Docker setup in README\n"
-                  f"\nSee {guide_url} for details. Click 'Edit' next to your PR title on GitHub to fix it."
-              )
-
-              if summary_path:
-                  safe_title = title.replace("`", "'")
-                  with open(summary_path, "a", encoding="utf-8") as fh:
-                      fh.write("### PR Title Check Failed\n\n")
-                      fh.write(f"**Current title:** `{safe_title}`\n\n")
-                      fh.write("**Issues found:**\n")
-                      for err in errors:
-                          fh.write(f"- {err}\n")
-                      fh.write(
-                          "\n**Expected format:** `<type>(<optional scope>): <description>`\n\n"
-                          "**Examples:**\n"
-                          "- `feat(speech): add optional fallback locales`\n"
-                          "- `fix(sentry): drop known noise before it reaches Sentry`\n"
-                          "- `docs: clarify local Docker setup in README`\n\n"
-                          f"Click **Edit** next to your PR title to update it. See [CONTRIBUTING.md]({guide_url}) for full guidelines.\n"
-                      )
-              sys.exit(1)
-
-          print(f"PR title is valid: {title}")
-          if summary_path:
-              safe_title = title.replace("`", "'")
-              with open(summary_path, "a", encoding="utf-8") as fh:
-                  fh.write(f"### PR Title Check Passed\n\n`{safe_title}`\n")
-          PY
+        run: python3 .githooks/commit-msg --title="$PR_TITLE"
