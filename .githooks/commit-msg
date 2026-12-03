@@ -63,11 +63,14 @@ FORMAT = "<type>(<optional scope>): <description>"
 GUIDE_PATH = "CONTRIBUTING.md#commit-messages-and-pull-request-titles"
 
 
-def _run_git_stripspace(flag: str, text: str) -> str | None:
-    """Run ``git stripspace`` with ``flag`` on ``text``, or return None if unavailable."""
+def _run_git_stripspace(text: str, flag: str | None = None) -> str | None:
+    """Run ``git stripspace`` (with optional ``flag``) on ``text``, or return None."""
+    cmd = ["git", "stripspace"]
+    if flag:
+        cmd.append(flag)
     try:
         result = subprocess.run(
-            ["git", "stripspace", flag],
+            cmd,
             input=text,
             text=True,
             capture_output=True,
@@ -80,11 +83,56 @@ def _run_git_stripspace(flag: str, text: str) -> str | None:
     return result.stdout
 
 
+def _get_git_cleanup_mode() -> str:
+    """Return Git's configured ``commit.cleanup`` mode, defaulting to ``'default'``."""
+    try:
+        result = subprocess.run(
+            ["git", "config", "--get", "commit.cleanup"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return "default"
+    if result.returncode != 0:
+        return "default"
+    mode = result.stdout.strip().lower()
+    if mode in ("default", "strip", "whitespace", "verbatim", "scissors"):
+        return mode
+    return "default"
+
+
+def _is_edited_commit() -> bool:
+    """Return whether Git opened an editor for this commit message.
+
+    Git sets ``GIT_EDITOR=:`` when invoking ``commit-msg`` for non-edited
+    commits such as ``git commit -m`` or ``git commit -F``.
+    """
+    return os.environ.get("GIT_EDITOR") != ":"
+
+
+def _resolve_cleanup_mode(cleanup_mode: str, edited: bool) -> str:
+    """Resolve Git's effective cleanup mode for a commit message."""
+    if cleanup_mode == "default":
+        return "strip" if edited else "whitespace"
+    if cleanup_mode == "scissors" and not edited:
+        return "whitespace"
+    return cleanup_mode
+
+
+def _first_non_empty_line(text: str) -> str:
+    """Return the first non-empty line in ``text`` without trailing whitespace."""
+    for line in text.splitlines():
+        if line.strip():
+            return line.rstrip()
+    return ""
+
+
 def _strip_scissors(raw_message: str) -> str:
     """Drop the git scissors line and everything below it, if present."""
     if SCISSORS_BODY not in raw_message:
         return raw_message
-    scissors = _run_git_stripspace("--comment-lines", f"{SCISSORS_BODY}\n")
+    scissors = _run_git_stripspace(f"{SCISSORS_BODY}\n", "--comment-lines")
     scissors_line = scissors.rstrip("\r\n") if scissors else SCISSORS_LINE
     kept: list[str] = []
     for line in raw_message.splitlines():
@@ -94,25 +142,44 @@ def _strip_scissors(raw_message: str) -> str:
     return "\n".join(kept)
 
 
-def extract_header(raw_message: str) -> str:
+def extract_header(
+    raw_message: str,
+    *,
+    cleanup_mode: str | None = None,
+    edited: bool | None = None,
+) -> str:
     """Return the subject line git will commit.
 
-    That is the first non-empty, non-comment line before any scissors marker,
-    without trailing whitespace (git strips it after the hook has run).
+    Mirrors Git's ``commit.cleanup`` behavior (``strip``, ``whitespace``,
+    ``scissors``, ``verbatim``, and ``default``) so the validated subject
+    matches what Git will actually record.
     """
-    message = _strip_scissors(raw_message)
-    cleaned = _run_git_stripspace("--strip-comments", message)
+    is_edited = _is_edited_commit() if edited is None else edited
+    configured_mode = (
+        _get_git_cleanup_mode() if cleanup_mode is None else cleanup_mode
+    )
+    effective_mode = _resolve_cleanup_mode(configured_mode, is_edited)
+
+    if effective_mode == "verbatim":
+        return _first_non_empty_line(raw_message)
+
+    message = raw_message
+    if is_edited and effective_mode in ("strip", "scissors"):
+        message = _strip_scissors(message)
+
+    flag = "--strip-comments" if effective_mode == "strip" else None
+    cleaned = _run_git_stripspace(message, flag)
     if cleaned is not None:
-        for line in cleaned.splitlines():
-            if line.strip():
-                return line.rstrip()
+        return _first_non_empty_line(cleaned)
+
+    if effective_mode == "strip":
+        for line in message.splitlines():
+            if line.startswith("#") or not line.strip():
+                continue
+            return line.rstrip()
         return ""
 
-    for line in message.splitlines():
-        if line.startswith("#") or not line.strip():
-            continue
-        return line.rstrip()
-    return ""
+    return _first_non_empty_line(message)
 
 
 def validate_header(header: str, label: str) -> list[str]:
