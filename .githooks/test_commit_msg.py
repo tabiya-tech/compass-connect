@@ -235,6 +235,23 @@ class TestCommitMsgCleanupModes(unittest.TestCase):
         committed = self._git("log", "-1", "--format=%s").stdout.strip()
         self.assertEqual(committed, "feat: valid scissors subject")
 
+    def test_edited_commit_treats_scissors_as_comment_under_strip_cleanup(
+        self,
+    ) -> None:
+        # GIVEN commit.cleanup=strip
+        self._git("config", "commit.cleanup", "strip")
+        editor = self._make_editor(f"{commit_msg.SCISSORS_LINE}\nfeat: valid\n")
+
+        # WHEN creating an edited commit with a scissors line above a valid subject
+        result = self._git(
+            "commit", "--allow-empty", env={"GIT_EDITOR": editor}, check=False
+        )
+
+        # THEN the hook strips the scissors line as a comment and accepts the commit
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        committed = self._git("log", "-1", "--format=%s").stdout.strip()
+        self.assertEqual(committed, "feat: valid")
+
     def test_edited_verbose_commit_strips_comments_and_scissors(self) -> None:
         # GIVEN default commit.cleanup and a staged change for git commit -v
         (self.repo / "file.txt").write_text("hello\n", encoding="utf-8")

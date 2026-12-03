@@ -164,7 +164,7 @@ def extract_header(
         return _first_non_empty_line(raw_message)
 
     message = raw_message
-    if is_edited and effective_mode in ("strip", "scissors"):
+    if is_edited and effective_mode == "scissors":
         message = _strip_scissors(message)
 
     flag = "--strip-comments" if effective_mode == "strip" else None
