@@ -141,6 +141,14 @@ def _patch_index_html(*, artifacts_dir: str, stack_name: str):
     print(f"Done patching index.html for stack: {stack_name}.")
 
 
+def _optional_output(outputs, name: str) -> str:
+    """
+    A stack output that may not exist yet, e.g. before the auth stack has been updated. Returns "" when missing.
+    """
+    output = outputs.get(name)
+    return (output.value or "") if output is not None else ""
+
+
 def _construct_env_js_content(*, artifacts_dir: str, stack_name: str):
     sentry_dsn: str = getenv("FRONTEND_SENTRY_DSN", True, False)
     enable_sentry: str = getenv("FRONTEND_ENABLE_SENTRY", False, False)
@@ -212,6 +220,10 @@ def _construct_env_js_content(*, artifacts_dir: str, stack_name: str):
     frontend_env_json = {
         "FIREBASE_API_KEY": base64_encode(auth_outputs["identity_platform_client_api_key"].value),
         "FIREBASE_AUTH_DOMAIN": base64_encode(environment_outputs["auth_domain"].value),
+        # Remote Config + A/B Testing. Optional: the frontend falls back to the classic experience without them.
+        "FIREBASE_PROJECT_ID": base64_encode(_optional_output(auth_outputs, "firebase_project_id")),
+        "FIREBASE_APP_ID": base64_encode(_optional_output(auth_outputs, "firebase_web_app_id")),
+        "FIREBASE_MEASUREMENT_ID": base64_encode(_optional_output(auth_outputs, "firebase_measurement_id")),
         "BACKEND_URL": base64_encode(backend_url),
         "TARGET_ENVIRONMENT_NAME": base64_encode(env_name),
         "FRONTEND_ENABLE_SENTRY": base64_encode(enable_sentry),

@@ -3,6 +3,9 @@ import { EnvError } from "./error/commonErrors";
 export enum EnvVariables {
   FIREBASE_AUTH_DOMAIN = "FIREBASE_AUTH_DOMAIN",
   FIREBASE_API_KEY = "FIREBASE_API_KEY",
+  FIREBASE_PROJECT_ID = "FIREBASE_PROJECT_ID",
+  FIREBASE_APP_ID = "FIREBASE_APP_ID",
+  FIREBASE_MEASUREMENT_ID = "FIREBASE_MEASUREMENT_ID",
   BACKEND_URL = "BACKEND_URL",
   FRONTEND_SENTRY_DSN = "FRONTEND_SENTRY_DSN",
   FRONTEND_ENABLE_SENTRY = "FRONTEND_ENABLE_SENTRY",
@@ -133,6 +136,11 @@ export const getFirebaseDomain = () => {
 export const getFirebaseAPIKey = () => {
   return getEnv(EnvVariables.FIREBASE_API_KEY);
 };
+
+// Optional: only needed for Remote Config / A/B testing (see src/experiments/compassExperience.ts).
+export const getFirebaseProjectId = () => getEnv(EnvVariables.FIREBASE_PROJECT_ID);
+export const getFirebaseAppId = () => getEnv(EnvVariables.FIREBASE_APP_ID);
+export const getFirebaseMeasurementId = () => getEnv(EnvVariables.FIREBASE_MEASUREMENT_ID);
 
 export const getBackendUrl = () => {
   return getEnv(EnvVariables.BACKEND_URL);

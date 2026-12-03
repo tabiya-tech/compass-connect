@@ -8,6 +8,8 @@ import {
   generateTestChatResponses,
   generateTestHistory,
 } from "src/chat/ChatService/_test_utilities/generateTestChatResponses";
+import * as CompassExperienceModule from "src/experiments/compassExperience";
+import { CompassExperience } from "src/experiments/compassExperience";
 
 describe("ChatService", () => {
   let givenApiServerUrl: string = "/path/to/api";
@@ -42,6 +44,9 @@ describe("ChatService", () => {
     test("should fetch the correct URL, with POST and the correct headers and payload successfully", async () => {
       // GIVEN some message specification to send
       const givenMessage = "Hello";
+      // AND the user is in some A/B test arm
+      const givenCompassExperience = CompassExperience.LITE;
+      jest.spyOn(CompassExperienceModule, "getCompassExperience").mockResolvedValue(givenCompassExperience);
       // AND the send message REST API will respond with OK and some message response
       const expectedRootMessageResponse = generateTestChatResponses();
       const fetchSpy = setupAPIServiceSpy(
@@ -61,7 +66,7 @@ describe("ChatService", () => {
       expect(fetchSpy).toHaveBeenCalledWith(`${givenApiServerUrl}/conversations/${givenSessionId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_input: givenMessage }),
+        body: JSON.stringify({ user_input: givenMessage, compass_experience: givenCompassExperience }),
         expectedStatusCode: StatusCodes.CREATED,
         serviceName: "ChatService",
         serviceFunction: "sendMessage",

@@ -2,6 +2,10 @@ console.log("env.js loaded.....");
 window.tabiyaConfig = {
   FIREBASE_API_KEY: btoa("Some API Key"),
   FIREBASE_AUTH_DOMAIN: btoa("someAuthDomain"), // auth domain. auth.<env-name>.<realm-name>.<base-domain-name>
+  // Optional: only needed for the Remote Config / A/B testing experiments (Firebase console > Project settings > Web app)
+  FIREBASE_PROJECT_ID: btoa(""),
+  FIREBASE_APP_ID: btoa(""),
+  FIREBASE_MEASUREMENT_ID: btoa(""),
   BACKEND_URL: btoa("https://foo.bar/api"),
   TARGET_ENVIRONMENT_NAME: btoa("local"),
   // The SENTRY_DSN variable is picked up by the Sentry SDK.
