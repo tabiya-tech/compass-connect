@@ -85,7 +85,7 @@ poetry run pytest -m "golden_test" evaluation_tests/test_golden_set.py
 
 # Run specific golden tests
 poetry run pytest -m "golden_test" evaluation_tests/test_golden_set.py \
-  -k "golden_simple_formal_employment or golden_volunteer_student"
+  -k "golden_simple_unpaid_trainee or golden_volunteer_student"
 
 # Generate a baseline metrics report for regression tracking
 poetry run python evaluation_tests/generate_baseline_report.py

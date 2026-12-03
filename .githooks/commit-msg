@@ -22,6 +22,7 @@ import os
 import pathlib
 import re
 import shlex
+import subprocess
 import sys
 
 ALLOWED_TYPES = (
@@ -42,7 +43,8 @@ SCOPE_RE = re.compile(r"^[a-z0-9][a-z0-9._/-]*$")
 HEADER_RE = re.compile(
     r"^(?P<type>[A-Za-z0-9_-]+)(?:\((?P<scope>[^)]*)\))?(?P<breaking>!)?:(?P<rest>.*)$"
 )
-SCISSORS_LINE = "# ------------------------ >8 ------------------------"
+SCISSORS_BODY = "------------------------ >8 ------------------------"
+SCISSORS_LINE = f"# {SCISSORS_BODY}"
 # Messages that git generates itself are accepted in commits. PR titles are
 # never skipped.
 SKIP_PREFIXES = (
@@ -61,15 +63,52 @@ FORMAT = "<type>(<optional scope>): <description>"
 GUIDE_PATH = "CONTRIBUTING.md#commit-messages-and-pull-request-titles"
 
 
+def _run_git_stripspace(flag: str, text: str) -> str | None:
+    """Run ``git stripspace`` with ``flag`` on ``text``, or return None if unavailable."""
+    try:
+        result = subprocess.run(
+            ["git", "stripspace", flag],
+            input=text,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout
+
+
+def _strip_scissors(raw_message: str) -> str:
+    """Drop the git scissors line and everything below it, if present."""
+    if SCISSORS_BODY not in raw_message:
+        return raw_message
+    scissors = _run_git_stripspace("--comment-lines", f"{SCISSORS_BODY}\n")
+    scissors_line = scissors.rstrip("\r\n") if scissors else SCISSORS_LINE
+    kept: list[str] = []
+    for line in raw_message.splitlines():
+        if line == scissors_line:
+            break
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def extract_header(raw_message: str) -> str:
     """Return the subject line git will commit.
 
     That is the first non-empty, non-comment line before any scissors marker,
     without trailing whitespace (git strips it after the hook has run).
     """
-    for line in raw_message.splitlines():
-        if line == SCISSORS_LINE:
-            break
+    message = _strip_scissors(raw_message)
+    cleaned = _run_git_stripspace("--strip-comments", message)
+    if cleaned is not None:
+        for line in cleaned.splitlines():
+            if line.strip():
+                return line.rstrip()
+        return ""
+
+    for line in message.splitlines():
         if line.startswith("#") or not line.strip():
             continue
         return line.rstrip()
