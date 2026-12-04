@@ -7,6 +7,12 @@ from enum import Enum
 from app.conversations.reactions.types import ReactionKind, Reaction
 
 
+class CompassExperience(str, Enum):
+    """POC: the arms of the Compass Lite A/B test (see app.conversations.compass_experience)."""
+    CLASSIC = "classic"
+    LITE = "lite"
+
+
 class MessageReaction(BaseModel):
     """
     Response model for reactions in ConversationMessage. Only exposes id and kind.
