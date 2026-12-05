@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/react";
 import { TabiyaUser } from "src/auth/auth.types";
 import { PersistentStorageService } from "src/app/PersistentStorageService/PersistentStorageService";
+import { onCompassExperienceUserChanged } from "src/experiments/compassExperience";
 
 /**
  * AuthenticationStateService manages the authentication state of the application.
@@ -67,6 +68,8 @@ export default class AuthenticationStateService {
     this.user = user;
     // Without this, Sentry attributes events to the request IP, not the Firebase UID.
     Sentry.setUser(user ? { id: user.id } : null);
+    // the Compass Lite A/B arm is drawn per user, on login
+    onCompassExperienceUserChanged(user ? user.id : null);
     return this.user;
   }
 
