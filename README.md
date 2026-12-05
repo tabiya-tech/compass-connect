@@ -145,68 +145,11 @@ Each operator is responsible for complying with the data protection laws of the 
 
 ## Contribution Guidelines
 
-Contributions are welcome: bug reports and suggestions as GitHub issues, and code, tests, documentation, and
-translations as pull requests.
+Contributions are welcome: bug reports, feature ideas, documentation improvements, translations, tests, and code!
 
-### Set Up
-
-The scripts need a bash-compatible terminal (Linux, macOS, or Cygwin). They do not work in Windows cmd or PowerShell.
-
-1. Fork the repository, clone it, and create a branch for your changes.
-2. Set up the subproject you work on. For example, for `backend/` follow [backend/README.md](backend/README.md).
-3. Before you open a pull request, run the checks:
-
-    ```bash
-    ./run-before-merge.sh
-    ```
-
-    The script checks formatting, lints, builds, and tests every subproject. A common cause of errors is an
-    incomplete step 2.
-
-4. Commit with [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) messages, push to your fork,
-   and open a pull request to `main`.
-
-### Code Style
-
-- **Frontend**: [Prettier](https://prettier.io/), configured in
-  [frontend/.prettierrc.json](frontend/.prettierrc.json).
-- **Backend**: the [PEP 8 Style Guide](https://peps.python.org/pep-0008/), checked with pylint and `pylint-pydantic`,
-  configured in [backend/.pylintrc](backend/.pylintrc).
-
-In IntelliJ IDEA or PyCharm, restart the IDE after you change either configuration.
-
-### Tests
-
-We aim for 100 percent code coverage. See the
-[Guidelines for Readable BDD Testing](testing-guidelines.md) and the
-[Snapshot Testing Guidelines](snapshot-testing-guidelines.md).
-
-Golden tests are end-to-end conversation tests. They check the agents' behavior against curated cases that represent
-different user personas and scenarios. Run them from `backend/`:
-
-```bash
-# The whole golden test suite
-poetry run pytest -m "golden_test" evaluation_tests/test_golden_set.py
-
-# Specific golden tests
-poetry run pytest -m "golden_test" evaluation_tests/test_golden_set.py \
-  -k "golden_simple_formal_employment or golden_volunteer_student"
-
-# A baseline metrics report, for regression tracking
-poetry run python evaluation_tests/generate_baseline_report.py
-
-# Replay golden transcripts and collect metrics (CI gating)
-poetry run python evaluation_tests/golden_transcript_runner.py \
-  --transcripts-dir evaluation_tests/golden_transcripts \
-  --output-dir evaluation_tests/golden_transcripts/output
-
-# Validate the metrics against the thresholds
-poetry run python evaluation_tests/check_metrics_thresholds.py \
-  --transcripts-dir evaluation_tests/golden_transcripts \
-  --metrics-dir evaluation_tests/golden_transcripts/output
-```
-
-Test outputs are saved to `backend/evaluation_tests/test_output/`, in one timestamped folder per run.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to report issues, set up locally, run checks, and open a pull request.
+- Please follow our [Code of Conduct](CODE_OF_CONDUCT.md) when participating in this project.
+- To report a security vulnerability, follow our [Security Policy](SECURITY.md) instead of opening a public issue.
 
 ## License
 

@@ -15,10 +15,11 @@
 	// "features": {},
 
 	// Use 'forwardPorts' to make a list of ports inside the container available locally.
-	"forwardPorts": [8080]
+	"forwardPorts": [8080],
 
 	// Use 'postCreateCommand' to run commands after the container is created.
-	// "postCreateCommand": "pip3 install --user -r requirements.txt",
+	// Enables the repository's commit-msg hook (see CONTRIBUTING.md).
+	"postCreateCommand": "git config core.hooksPath .githooks"
 
 	// Configure tool-specific properties.
 	// "customizations": {},
