@@ -1,0 +1,597 @@
+{
+  "$defs": {
+    "Agent": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "default": "default",
+          "description": "\"default\", \"reasoning\", \"deep_reasoning\", or provider:model",
+          "title": "Model",
+          "type": "string"
+        },
+        "model_settings": {
+          "$ref": "#/$defs/ModelSettings"
+        },
+        "max_model_requests_per_turn": {
+          "default": 5,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Max Model Requests Per Turn",
+          "type": "integer"
+        },
+        "max_tool_calls_per_turn": {
+          "default": 8,
+          "maximum": 40,
+          "minimum": 0,
+          "title": "Max Tool Calls Per Turn",
+          "type": "integer"
+        }
+      },
+      "title": "Agent",
+      "type": "object"
+    },
+    "Collect": {
+      "additionalProperties": false,
+      "properties": {
+        "questions": {
+          "default": 8,
+          "minimum": 0,
+          "title": "Questions",
+          "type": "integer"
+        },
+        "tasks_per_experience": {
+          "default": 4,
+          "minimum": 1,
+          "title": "Tasks Per Experience",
+          "type": "integer"
+        },
+        "ends_early_when": {
+          "items": {
+            "$ref": "#/$defs/CollectEndCondition"
+          },
+          "title": "Ends Early When",
+          "type": "array"
+        }
+      },
+      "title": "Collect",
+      "type": "object"
+    },
+    "CollectEndCondition": {
+      "enum": [
+        "every_experience_has_enough_tasks",
+        "every_experience_has_had_a_question",
+        "every_kind_asked",
+        "agent_says_done"
+      ],
+      "title": "CollectEndCondition",
+      "type": "string"
+    },
+    "Conversation": {
+      "additionalProperties": false,
+      "properties": {
+        "question_budget": {
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Question Budget",
+          "type": "integer"
+        },
+        "one_question_per_message": {
+          "default": true,
+          "title": "One Question Per Message",
+          "type": "boolean"
+        },
+        "order": {
+          "$ref": "#/$defs/ConversationOrder"
+        },
+        "flow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlowPlan"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only with order \"custom\"."
+        }
+      },
+      "required": [
+        "question_budget",
+        "order"
+      ],
+      "title": "Conversation",
+      "type": "object"
+    },
+    "ConversationOrder": {
+      "enum": [
+        "breadth_first",
+        "by_work_type",
+        "one_experience_at_a_time",
+        "custom"
+      ],
+      "title": "ConversationOrder",
+      "type": "string"
+    },
+    "Depth": {
+      "additionalProperties": false,
+      "properties": {
+        "questions_per_experience": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Questions Per Experience",
+          "type": "integer"
+        },
+        "task_target": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "null: no target.",
+          "title": "Task Target"
+        },
+        "stop_when_a_question_adds_nothing": {
+          "default": false,
+          "title": "Stop When A Question Adds Nothing",
+          "type": "boolean"
+        },
+        "order": {
+          "default": "order_found",
+          "enum": [
+            "main_work_first",
+            "most_tasks_first",
+            "order_found"
+          ],
+          "title": "Order",
+          "type": "string"
+        }
+      },
+      "title": "Depth",
+      "type": "object"
+    },
+    "Ending": {
+      "additionalProperties": false,
+      "properties": {
+        "user_can_stop": {
+          "default": true,
+          "title": "User Can Stop",
+          "type": "boolean"
+        },
+        "hand_over": {
+          "default": "next_compass_step",
+          "enum": [
+            "next_compass_step",
+            "end_session"
+          ],
+          "title": "Hand Over",
+          "type": "string"
+        }
+      },
+      "title": "Ending",
+      "type": "object"
+    },
+    "FlowPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "$ref": "#/$defs/FlowUnit"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/FlowStep"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "enforcement": {
+          "default": "advise",
+          "enum": [
+            "advise",
+            "require"
+          ],
+          "title": "Enforcement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit",
+        "steps"
+      ],
+      "title": "FlowPlan",
+      "type": "object"
+    },
+    "FlowStep": {
+      "enum": [
+        "ask_kind",
+        "ask_other_of_kind",
+        "collect",
+        "ask_other_work",
+        "depth"
+      ],
+      "title": "FlowStep",
+      "type": "string"
+    },
+    "FlowUnit": {
+      "enum": [
+        "conversation",
+        "kind_of_work",
+        "experience"
+      ],
+      "title": "FlowUnit",
+      "type": "string"
+    },
+    "Guards": {
+      "additionalProperties": false,
+      "properties": {
+        "no_repeated_question": {
+          "default": true,
+          "title": "No Repeated Question",
+          "type": "boolean"
+        },
+        "deadline_action": {
+          "default": "tell_the_agent",
+          "enum": [
+            "tell_the_agent",
+            "ask_it_ourselves"
+          ],
+          "title": "Deadline Action",
+          "type": "string"
+        },
+        "empty_answers_before_fallback": {
+          "default": 2,
+          "minimum": 1,
+          "title": "Empty Answers Before Fallback",
+          "type": "integer"
+        }
+      },
+      "title": "Guards",
+      "type": "object"
+    },
+    "Kind": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/KindOfWork"
+        },
+        "work_types": {
+          "description": "Recorded work types that count as this kind.",
+          "items": {
+            "$ref": "#/$defs/WorkType"
+          },
+          "minItems": 1,
+          "title": "Work Types",
+          "type": "array"
+        },
+        "name": {
+          "$ref": "#/$defs/LocalizedText",
+          "description": "Fills {kind} in messages.other_of_kind."
+        },
+        "question": {
+          "$ref": "#/$defs/LocalizedText",
+          "description": "Asked word for word at step ask_kind."
+        }
+      },
+      "required": [
+        "id",
+        "work_types",
+        "name",
+        "question"
+      ],
+      "title": "Kind",
+      "type": "object"
+    },
+    "KindOfWork": {
+      "enum": [
+        "paid_for_someone_else",
+        "own_account",
+        "unpaid",
+        "paid",
+        "unpaid_trainee"
+      ],
+      "title": "KindOfWork",
+      "type": "string"
+    },
+    "KindsOfWork": {
+      "additionalProperties": false,
+      "properties": {
+        "deadline": {
+          "default": 2,
+          "minimum": 0,
+          "title": "Deadline",
+          "type": "integer"
+        },
+        "always_ask_unpaid_question": {
+          "default": true,
+          "title": "Always Ask Unpaid Question",
+          "type": "boolean"
+        },
+        "kinds": {
+          "description": "In the order asked.",
+          "items": {
+            "$ref": "#/$defs/Kind"
+          },
+          "minItems": 1,
+          "title": "Kinds",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kinds"
+      ],
+      "title": "KindsOfWork",
+      "type": "object"
+    },
+    "Locale": {
+      "description": "Locale codes of backend/app/i18n (Locale enum).",
+      "enum": [
+        "en-US",
+        "en-GB",
+        "es-AR",
+        "es-ES",
+        "sw-KE",
+        "pt-MZ"
+      ],
+      "title": "Locale",
+      "type": "string"
+    },
+    "LocalizedText": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "A text per locale. Locale codes as in backend/app/i18n. Must include the flow's default_locale.",
+      "propertyNames": {
+        "$ref": "#/$defs/Locale"
+      },
+      "title": "LocalizedText",
+      "type": "object"
+    },
+    "Messages": {
+      "additionalProperties": false,
+      "properties": {
+        "opener": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "other_of_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalizedText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "other_work": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "typical_day": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "depth_fallbacks": {
+          "items": {
+            "$ref": "#/$defs/LocalizedText"
+          },
+          "title": "Depth Fallbacks",
+          "type": "array"
+        },
+        "closing_line": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "wait_for_skills": {
+          "$ref": "#/$defs/LocalizedText"
+        }
+      },
+      "required": [
+        "opener",
+        "other_work",
+        "typical_day",
+        "closing_line",
+        "wait_for_skills"
+      ],
+      "title": "Messages",
+      "type": "object"
+    },
+    "ModelSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "gemini_temperature": {
+          "default": 1.0,
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Gemini Temperature",
+          "type": "number"
+        },
+        "claude_effort": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Claude Effort",
+          "type": "string"
+        }
+      },
+      "title": "ModelSettings",
+      "type": "object"
+    },
+    "Skills": {
+      "additionalProperties": false,
+      "properties": {
+        "linking": {
+          "default": "background",
+          "description": "wait: link when an experience is done while the jobseeker waits; background: link when done, keep asking; at_the_end: link all after the conversation; off: local runs only.",
+          "enum": [
+            "wait",
+            "background",
+            "at_the_end",
+            "off"
+          ],
+          "title": "Linking",
+          "type": "string"
+        },
+        "linker": {
+          "default": "default",
+          "enum": [
+            "default",
+            "llm_pipeline",
+            "classifier"
+          ],
+          "title": "Linker",
+          "type": "string"
+        },
+        "give": {
+          "default": "marker",
+          "enum": [
+            "marker",
+            "show",
+            "none"
+          ],
+          "title": "Give",
+          "type": "string"
+        }
+      },
+      "title": "Skills",
+      "type": "object"
+    },
+    "Tools": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": [
+            "remove_experience"
+          ],
+          "items": {
+            "enum": [
+              "search_occupations",
+              "remove_experience",
+              "merge_experiences"
+            ],
+            "type": "string"
+          },
+          "title": "Enabled",
+          "type": "array"
+        },
+        "experience_fields": {
+          "default": [
+            "title",
+            "work_type",
+            "responsibilities"
+          ],
+          "items": {
+            "enum": [
+              "title",
+              "work_type",
+              "responsibilities",
+              "timeline",
+              "company",
+              "location"
+            ],
+            "type": "string"
+          },
+          "title": "Experience Fields",
+          "type": "array"
+        }
+      },
+      "title": "Tools",
+      "type": "object"
+    },
+    "WorkType": {
+      "enum": [
+        "FORMAL_SECTOR_WAGED_EMPLOYMENT",
+        "FORMAL_SECTOR_UNPAID_TRAINEE_WORK",
+        "SELF_EMPLOYMENT",
+        "UNSEEN_UNPAID"
+      ],
+      "title": "WorkType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "id": {
+      "description": "Must equal the flow's folder name.",
+      "pattern": "^lite_[a-z0-9_]+$",
+      "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "default_locale": {
+      "$ref": "#/$defs/Locale"
+    },
+    "locales": {
+      "items": {
+        "$ref": "#/$defs/Locale"
+      },
+      "minItems": 1,
+      "title": "Locales",
+      "type": "array"
+    },
+    "agent": {
+      "$ref": "#/$defs/Agent"
+    },
+    "conversation": {
+      "$ref": "#/$defs/Conversation"
+    },
+    "kinds_of_work": {
+      "$ref": "#/$defs/KindsOfWork"
+    },
+    "collect": {
+      "$ref": "#/$defs/Collect"
+    },
+    "depth": {
+      "$ref": "#/$defs/Depth"
+    },
+    "messages": {
+      "$ref": "#/$defs/Messages"
+    },
+    "tools": {
+      "$ref": "#/$defs/Tools"
+    },
+    "skills": {
+      "$ref": "#/$defs/Skills"
+    },
+    "guards": {
+      "$ref": "#/$defs/Guards"
+    },
+    "ending": {
+      "$ref": "#/$defs/Ending"
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "default_locale",
+    "locales",
+    "conversation",
+    "kinds_of_work",
+    "messages"
+  ],
+  "title": "Compass Lite flow spec settings",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tabiya.org/schemas/compass-lite/flow-spec.v1.json"
+}
