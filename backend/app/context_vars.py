@@ -48,6 +48,10 @@ sub_module_ctx_var = contextvars.ContextVar("sub_module", default=":none:")
 # tag LLM traces so they can be split by treatment group.
 treatment_group_ctx_var = contextvars.ContextVar("treatment_group", default=":none:")
 
+# The Compass experience experiment bucket (e.g. "CLASSIC", "grid_s3_b_d3") the current user is in.
+# Set by the conversation route (see app.conversations.compass_experience), used to tag LLM traces.
+compass_experience_ctx_var = contextvars.ContextVar("compass_experience", default=":none:")
+
 # LLM call duration in milliseconds (for current operation)
 llm_call_duration_ms_ctx_var = contextvars.ContextVar(
     "llm_call_duration_ms", default=-1

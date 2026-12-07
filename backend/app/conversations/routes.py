@@ -38,6 +38,7 @@ from app.conversations.types import ConversationInput, ConversationResponse
 from app.errors.constants import NO_PERMISSION_FOR_SESSION
 from app.errors.errors import UnauthorizedSessionAccessError
 from app.observability.treatment_group import set_treatment_group
+from app.conversations.compass_experience import resolve_compass_experience
 from app.job_preferences.get_job_preferences_service import get_job_preferences_service
 from app.job_preferences.service import IJobPreferencesService
 from app.metrics.application_state_metrics_recorder.recorder import (
@@ -95,6 +96,19 @@ async def get_conversation_service(
     )
 
 
+async def get_compass_lite_conversation_service(
+    classic_service: IConversationService = Depends(get_conversation_service),
+) -> IConversationService:
+    """
+    POC: the conversation service for the non-classic buckets of the Compass experience experiment.
+
+    TODO: replace with the Compass Lite flow, configured by the bucket (e.g. grid_s3_b_d3). Until then every bucket
+    runs the classic flow, which still lets us check the split end to end (stored bucket, Langfuse tags, Sentry tags,
+    metrics events).
+    """
+    return classic_service
+
+
 def add_conversation_routes(app: FastAPI, authentication: Authentication):
     """
     Adds all the conversation routes to the FastAPI app
@@ -139,6 +153,7 @@ def add_conversation_routes(app: FastAPI, authentication: Authentication):
         user_info: UserInfo = Depends(authentication.get_user_info()),
         user_preferences_repository=Depends(get_user_preferences_repository),
         service: IConversationService = Depends(get_conversation_service),
+        compass_lite_service: IConversationService = Depends(get_compass_lite_conversation_service),
         plain_personal_data_service: IPlainPersonalDataService = Depends(
             get_plain_personal_data_service
         ),
@@ -183,6 +198,16 @@ def add_conversation_routes(app: FastAPI, authentication: Authentication):
             client_id_ctx_var.set(current_user_preferences.client_id)
             # and the treatment group, so the turn's trace is tagged with it
             set_treatment_group(current_user_preferences.experiments)
+
+            # POC: the Compass experience experiment bucket (also tags the Langfuse trace and Sentry events)
+            compass_experience = await resolve_compass_experience(
+                user_id=user_id,
+                session_id=session_id,
+                experiments=current_user_preferences.experiments,
+                user_preferences_repository=user_preferences_repository,
+            )
+            if not compass_experience.is_classic:
+                service = compass_lite_service
 
             # Set user profile context from plain personal data
             plain_personal_data = await plain_personal_data_service.get(user_id)
