@@ -111,6 +111,10 @@ class BackendServiceConfig:
     text_to_speech_config: Optional[str]
     """ BACKEND_TEXT_TO_SPEECH_CONFIG: the JSON of speech.textToSpeech. """
 
+    # A/B tests (optional): none unless configured, see backend/app/ab_testing/README.md.
+    ab_tests: Optional[str]
+    """ BACKEND_AB_TESTS: the JSON of the A/B tests, by key. """
+
 
 """
 # Set up GCP API Gateway.
@@ -617,6 +621,9 @@ def _deploy_cloud_run_service(
                         gcp.cloudrunv2.ServiceTemplateContainerEnvArgs(
                             name="BACKEND_TEXT_TO_SPEECH_CONFIG",
                             value=backend_service_cfg.text_to_speech_config or ""),
+                        gcp.cloudrunv2.ServiceTemplateContainerEnvArgs(
+                            name="BACKEND_AB_TESTS",
+                            value=backend_service_cfg.ab_tests or ""),
                         # Add more environment variables here
                     ],
                 )

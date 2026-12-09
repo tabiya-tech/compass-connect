@@ -147,6 +147,9 @@ def main():
         # Voice input and read aloud (optional, off by default)
         speech_to_text_config=getenv("BACKEND_SPEECH_TO_TEXT_CONFIG", False, False),
         text_to_speech_config=getenv("BACKEND_TEXT_TO_SPEECH_CONFIG", False, False),
+
+        # A/B tests (optional, none by default)
+        ab_tests=getenv("BACKEND_AB_TESTS", False, False),
     )
 
     # version of the artifacts to deploy

@@ -14,6 +14,9 @@ from app.admin.routes import get_admin_routes
 from app.channels.bots.registry import build_channel_bots
 from app.channels.config import parse_channels_config
 from app.channels.routes import add_channels_routes
+from app.ab_testing.config import parse_ab_tests_config, AB_TESTS_CONFIG_ENV_VAR
+from app.ab_testing.lifecycle import start_ab_testing, stop_ab_testing
+from app.ab_testing.routes import add_ab_testing_routes
 from app.speech_to_text.config import parse_speech_to_text_config, SPEECH_TO_TEXT_CONFIG_ENV_VAR
 from app.speech_to_text.routes import add_speech_to_text_routes
 from app.text_to_speech.config import parse_text_to_speech_config, TEXT_TO_SPEECH_CONFIG_ENV_VAR
@@ -328,6 +331,7 @@ application_config = ApplicationConfig(
                                           backend_url=backend_url),
     speech_to_text_config=parse_speech_to_text_config(os.getenv(SPEECH_TO_TEXT_CONFIG_ENV_VAR)),
     text_to_speech_config=parse_text_to_speech_config(os.getenv(TEXT_TO_SPEECH_CONFIG_ENV_VAR)),
+    ab_tests=parse_ab_tests_config(os.getenv(AB_TESTS_CONFIG_ENV_VAR)),
 )
 
 set_application_config(application_config)
@@ -410,6 +414,8 @@ async def lifespan(_app: FastAPI):
                                 embeddings_model_name=app_cfg.embeddings_model_name),
     )
 
+    await start_ab_testing(app_cfg.ab_tests, application_db)
+
     # We are initializing the feature loader here
     # so that plugins will be loaded after the application is initialized.
     await feature_loader.init(application_db)
@@ -438,6 +444,9 @@ async def lifespan(_app: FastAPI):
     # this is important to ensure that the features are properly cleaned up
     # and any resources they hold (which may need database connections) are released.
     await feature_loader.tear_down()
+
+    # Store the pending A/B test assignments while the database is still up.
+    await stop_ab_testing()
 
     # Shutdown logic
     logger.info("Shutting down...")
@@ -548,6 +557,11 @@ add_conversation_routes(app, auth)
 # Add routes relevant for the user management
 ############################################
 add_users_routes(app, auth)
+
+############################################
+# Add the A/B testing routes (BACKEND_AB_TESTS)
+############################################
+add_ab_testing_routes(app, auth)
 
 ############################################
 # Add the user invitations routes
