@@ -1,0 +1,37 @@
+# Configuration of gitleaks (https://github.com/gitleaks/gitleaks), the secret scanner run by the pre-commit hook in
+# .githooks/pre-commit. It extends the default rules, and only silences known false positives.
+# Requires gitleaks >= 8.25.0, the version that introduced [[allowlists]].
+
+title = "compass-zambia-fork"
+
+[extend]
+useDefault = true
+
+# The ESCO evaluation data sets are full of ids and hashes that the generic-api-key rule mistakes for keys. Only that
+# rule is silenced there, the rules that detect specific secrets (GCP, AWS, private keys, ...) still apply.
+[[allowlists]]
+description = "Ids in the ESCO evaluation data sets"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^backend/evaluation_tests/esco_search/.*\.csv$''',
+]
+
+# Test ids of the frontend components, e.g. data-testid="auth-header-title=40374529-...", in the code and in the jest
+# snapshots.
+[[allowlists]]
+description = "Frontend test ids"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = [
+  '''[\w-]+=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}''',
+]
+
+# Placeholders in documentation and examples, e.g. "Authorization: Bearer YOUR_ACCESS_TOKEN" or
+# GOOGLE_APPLICATION_CREDENTIALS=<PATH_TO_SERVICE_ACCOUNT_KEY>.
+[[allowlists]]
+description = "Documentation placeholders"
+regexTarget = "secret"
+regexes = [
+  '''^YOUR_[A-Z_]+$''',
+  '''^<[A-Z_]+>$''',
+]
