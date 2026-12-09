@@ -17,7 +17,7 @@ paths = [
 ]
 
 # Test ids of the frontend components, e.g. data-testid="auth-header-title=40374529-...", in the code and in the jest
-# snapshots. Only a finding that is itself a kebab-case test id and a uuid, and only in the frontends, so that e.g.
+# snapshots. Only the known test id prefixes (add new ones here), and only in the frontends, so that e.g.
 # api_key=<uuid>, or another key on the same line, is still detected.
 [[allowlists]]
 description = "Frontend test ids"
@@ -28,7 +28,7 @@ paths = [
 ]
 regexTarget = "match"
 regexes = [
-  '''^[a-z]+(-[a-z]+)+=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}["']?$''',
+  '''^(auth-header-title)=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}["']?$''',
 ]
 
 # Placeholders in documentation and examples, e.g. "Authorization: Bearer YOUR_ACCESS_TOKEN" or
