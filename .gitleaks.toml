@@ -17,13 +17,18 @@ paths = [
 ]
 
 # Test ids of the frontend components, e.g. data-testid="auth-header-title=40374529-...", in the code and in the jest
-# snapshots. Only lines with a data-testid attribute, so that e.g. api_key=<uuid> is still detected.
+# snapshots. Only a finding that is itself a kebab-case test id and a uuid, and only in the frontends, so that e.g.
+# api_key=<uuid>, or another key on the same line, is still detected.
 [[allowlists]]
 description = "Frontend test ids"
 targetRules = ["generic-api-key"]
-regexTarget = "line"
+condition = "AND"
+paths = [
+  '''^(frontend|frontend-new|admin-frontend)/''',
+]
+regexTarget = "match"
 regexes = [
-  '''data-testid=["'][\w-]+=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}["']''',
+  '''^[a-z]+(-[a-z]+)+=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}["']?$''',
 ]
 
 # Placeholders in documentation and examples, e.g. "Authorization: Bearer YOUR_ACCESS_TOKEN" or
