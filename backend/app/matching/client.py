@@ -18,7 +18,7 @@ class MatchingServiceClient:
     """Generic, transport-only client for the matching service.
 
     The caller supplies the response Pydantic model and the endpoint path, so this
-    class can be reused across `/match`, `/match_v2`, etc. Authentication is via
+    class can be reused across `/match`, `/jobs`, etc. Authentication is via
     `x-api-key`.
     """
 

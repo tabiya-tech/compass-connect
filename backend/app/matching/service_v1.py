@@ -20,8 +20,7 @@ class OptionalSkillMatch(BaseModel):
 
 
 class SkillComponents(BaseModel):
-    # Optional so /match can emit a partial, interpretable breakdown (ess/opt in [0,1];
-    # loc/grp null = "not computed"). The legacy Node2Vec /match path still fills all four.
+    # /match fills ess/opt in [0,1]; loc/grp are null ("not computed").
     loc: Optional[float] = None
     ess: Optional[float] = None
     opt: Optional[float] = None
@@ -40,12 +39,8 @@ class MatchedSkill(BaseModel):
     best_user_skill_label: Optional[str] = None
     similarity: float
     meets_threshold: bool
-
-
-class MatchedSkills(BaseModel):
-    essential_skill_matches: List[MatchedSkill] = Field(default_factory=list)
-    optional_exact_matches: List[OptionalSkillMatch] = Field(default_factory=list)
-    skill_group_matches: List[SkillGroupMatch] = Field(default_factory=list)
+    # `exact` / `embedding` / `none`: how the job skill was matched to the user's skills.
+    match_tier: Optional[str] = None
 
 
 class MatchedSkills(BaseModel):
@@ -63,6 +58,8 @@ class MatchedWorkActivity(BaseModel):
     norm_importance: float
     norm_level: float
     wa_contribution: float
+    weight: Optional[float] = None
+    beta: Optional[float] = None
 
 
 class ScoreBreakdown(BaseModel):
@@ -79,6 +76,13 @@ class ScoreBreakdown(BaseModel):
     preference_score_legacy: Optional[float] = None
     demand_score: Optional[float] = None
     demand_label: Optional[str] = None
+    # --- Skill coverage and location (POST /match) ---
+    p_hat_source: Optional[str] = None
+    essential_coverage: Optional[float] = None
+    skill_match_level: Optional[str] = None
+    coverage_gamma: Optional[float] = None
+    coverage_factor: Optional[float] = None
+    location_tier_factor: Optional[float] = None
 
 
 class MatchedPreference(BaseModel):
@@ -95,6 +99,10 @@ class MatchedPreference(BaseModel):
 class WorkActivityBWS(BaseModel):
     wa_score_sum: float = 0.0
     details: List[MatchedWorkActivity] = Field(default_factory=list)
+    wa_aggregation: Optional[str] = None
+    n_work_activities: Optional[int] = None
+    V_task: Optional[float] = None
+    V_task_hat: Optional[float] = None
 
 
 class OccupationRecommendation(BaseModel):
@@ -106,6 +114,9 @@ class OccupationRecommendation(BaseModel):
     is_eligible: bool
     justification: str
     occupation_description: Optional[str] = None
+    salary_range: Optional[str] = None
+    typical_tasks: List[str] = Field(default_factory=list)
+    career_path_next_steps: List[str] = Field(default_factory=list)
     final_score: float
     score_breakdown: ScoreBreakdown
     matched_skills: MatchedSkills
@@ -116,10 +127,13 @@ class OccupationRecommendation(BaseModel):
 class OpportunityRecommendation(BaseModel):
     uuid: str
     URL: Optional[str] = None
+    originUuid: Optional[str] = None
     rank: int
     opportunity_title: str
     opportunity_isco_occupation_group: Optional[str] = None
     opportunity_isco_occupation_group_id: Optional[str] = None
+    related_occupation_id: Optional[str] = None
+    posted_date: Optional[str] = None
     location: Optional[str] = None
     employer: Optional[str] = None
     employment_type: Optional[str] = None
