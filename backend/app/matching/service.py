@@ -1,7 +1,7 @@
 """Abstract base for matching-service implementations.
 
-Concrete implementations (`MatchingServiceV1`, `MatchingServiceV2`) live in
-`service_v1.py` / `service_v2.py`. Callers should obtain a service via
+The concrete implementation, `MatchingServiceV1`, lives in `service_v1.py` and calls
+the matching service's `POST /match`. Callers should obtain a service via
 `get_matching_service()` in `get_service.py` and code against this ABC.
 """
 

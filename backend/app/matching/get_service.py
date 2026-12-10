@@ -1,7 +1,7 @@
 """Single entry point for obtaining a `MatchingService`.
 
 Callers should not construct concrete services directly; instead they should
-call `get_matching_service()` so that swapping between v1 and v2 is a one-line
+call `get_matching_service()` so that swapping implementations is a one-line
 change in this file.
 """
 
@@ -10,16 +10,12 @@ from app.matching.client import MatchingServiceClient
 from app.matching.service import MatchingService
 
 from app.matching.service_v1 import MatchingServiceV1
-from app.matching.service_v2 import MatchingServiceV2
 
 _matching_service: MatchingService | None = None
 
 
 def get_matching_service() -> MatchingService:
     """Return the lazily-initialized matching service singleton.
-
-    To switch the application to v2, swap `MatchingServiceV1` for `MatchingServiceV2`
-    below.
     """
     global _matching_service
 
