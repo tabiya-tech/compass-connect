@@ -39,6 +39,7 @@ from app.context_vars import (
     module_ctx_var,
     sub_module_ctx_var,
     treatment_group_ctx_var,
+    compass_experience_ctx_var,
 )
 from common_libs.observability.config import TracingConfig
 from common_libs.observability.masking import build_mask_function
@@ -248,6 +249,7 @@ def current_context_metadata() -> dict:
             ("agent_type", _clean(agent_type_ctx_var.get())),
             ("phase", _clean(phase_ctx_var.get())),
             ("treatment_group", _clean(treatment_group_ctx_var.get())),
+            ("compass_experience", _clean(compass_experience_ctx_var.get())),
             ("correlation_id", _clean(correlation_id_ctx_var.get())),
             ("client_id", _clean(client_id_ctx_var.get())),
     ):
@@ -376,10 +378,12 @@ def start_trace(
             return
 
         treatment_group = _clean(treatment_group_ctx_var.get())
+        compass_experience = _clean(compass_experience_ctx_var.get())
         grouping = {
             "module": module,
             **({"sub_module": sub_module} if sub_module else {}),
             **({"treatment_group": treatment_group} if treatment_group else {}),
+            **({"compass_experience": compass_experience} if compass_experience else {}),
         }
         all_tags = [f"{dimension}:{value}" for dimension, value in grouping.items()] + list(tags or [])
 
