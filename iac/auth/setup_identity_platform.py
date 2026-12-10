@@ -13,6 +13,7 @@ sys.path.insert(0, libs_dir)
 
 from lib import get_resource_name, ProjectBaseConfig, get_project_base_config
 from identity_platform import IdentityPlatform, NotificationConfigArgs, SendEmailArgs, DNSInfoArgs, EmailTemplateArgs
+from remote_config import RemoteConfigParameters, RemoteConfigParameterArgs
 
 
 def _setup_google_signin(*,
@@ -263,6 +264,54 @@ def _setup_identity_platform(
     return idp_config
 
 
+def _setup_experiments(*, basic_config: ProjectBaseConfig, app_name: str):
+    """
+    Set up what the frontend needs for Firebase Remote Config + A/B Testing:
+    — a Firebase web app, whose app id and GA4 measurement id the frontend's Firebase config needs
+    — the Remote Config parameters the experiments are attached to, with their defaults
+
+    The experiments themselves (variants, split, goal metrics) are created in the Firebase console: there is no API.
+    """
+    web_app = gcp.firebase.WebApp(
+        get_resource_name(resource="firebase", resource_type="web-app"),
+        project=basic_config.project,
+        display_name=f"{app_name} frontend",
+        opts=pulumi.ResourceOptions(provider=basic_config.provider)
+    )
+    # The web app config read does not honour `user_project_override` alone: it bills the API call to the
+    # deployer's own (root) project, where the Firebase Management API is not enabled. Bill it explicitly to the
+    # environment project. A separate provider, so the resources on the shared provider are not touched.
+    web_app_config_provider = gcp.Provider(
+        get_resource_name(resource="firebase-web-app-config", resource_type="provider"),
+        project=basic_config.project,
+        billing_project=basic_config.project,
+        user_project_override=True,
+    )
+    web_app_config = gcp.firebase.get_web_app_config_output(
+        project=basic_config.project,
+        web_app_id=web_app.app_id,
+        opts=pulumi.InvokeOptions(provider=web_app_config_provider)
+    )
+
+    RemoteConfigParameters(
+        get_resource_name(resource="remote-config", resource_type="parameters"),
+        project=basic_config.project,
+        parameters={
+            # The Compass Lite A/B test (see frontend-new/src/experiments/compassExperience.ts)
+            "compass_experience": RemoteConfigParameterArgs(
+                default_value="classic",
+                description="The Compass Lite A/B test arm: classic | lite"
+            ),
+        },
+        opts=pulumi.ResourceOptions(provider=basic_config.provider)
+    )
+
+    pulumi.export("firebase_project_id", basic_config.project)
+    pulumi.export("firebase_web_app_id", web_app.app_id)
+    # empty until Google Analytics is linked to the Firebase project
+    pulumi.export("firebase_measurement_id", web_app_config.apply(lambda c: c.measurement_id or ""))
+
+
 def deploy_auth(*,
                 location: str,
                 environment_type: pulumi.Output[str],
@@ -321,3 +370,5 @@ def deploy_auth(*,
         gcp_oauth_client_secret=gcp_oauth_client_secret,
         dependencies=[idp_cfg]  # Wait for the identity platform to be setup first
     )
+
+    _setup_experiments(basic_config=_basic_config, app_name=app_name)

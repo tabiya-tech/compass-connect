@@ -4,6 +4,9 @@ REQUIRED_SERVICES = [
     # # Firebase
     "firebasehosting.googleapis.com",
     "firebase.googleapis.com",
+    # Firebase Remote Config + A/B Testing (the web SDK needs Installations to fetch Remote Config)
+    "firebaseremoteconfig.googleapis.com",
+    "firebaseinstallations.googleapis.com",
     # GCP Identity Platform
     "identitytoolkit.googleapis.com",
 ]

@@ -1,6 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChatService from "src/chat/ChatService/ChatService";
+import { CompassExperienceEvent, logCompassExperienceEvent } from "src/experiments/compassExperience";
 import { IChatMessage } from "src/chat/Chat.types";
 import { BWS_TASK_MESSAGE_TYPE } from "src/chat/chatMessage/bwsTaskMessage/BWSTaskMessage";
 import {
@@ -355,6 +356,13 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
           (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) - startTimeMs
         );
         recordChatResponseMetrics({ sessionId, userMessage, response, durationMs, previousExploredExperiences });
+        // A/B outcome events: the empty message kicks off a new conversation
+        if (userMessage === "") {
+          void logCompassExperienceEvent(CompassExperienceEvent.CONVERSATION_STARTED);
+        }
+        if (response.conversation_completed) {
+          void logCompassExperienceEvent(CompassExperienceEvent.CONVERSATION_COMPLETED);
+        }
 
         setExploredExperiences(response.experiences_explored);
         if (response.experiences_explored > exploredExperiences) {

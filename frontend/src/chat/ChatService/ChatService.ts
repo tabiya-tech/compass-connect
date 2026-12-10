@@ -4,6 +4,7 @@ import { customFetch } from "src/utils/customFetch/customFetch";
 import ErrorConstants from "src/error/restAPIError/RestAPIError.constants";
 import { getBackendUrl } from "src/envService";
 import { ConversationResponse } from "./ChatService.types";
+import { getCompassExperience } from "src/experiments/compassExperience";
 
 export default class ChatService {
   private static instance: ChatService;
@@ -31,6 +32,8 @@ export default class ChatService {
     const method = "POST";
     const errorFactory = getRestAPIErrorFactory(serviceName, serviceFunction, method, this.chatEndpointUrl);
     const constructedSendMessageURL = `${this.chatEndpointUrl}/${sessionId}/messages`;
+    // the A/B variant from Remote Config; the backend keeps the first one it sees for the user
+    const compassExperience = await getCompassExperience();
 
     const response = await customFetch(constructedSendMessageURL, {
       method: method,
@@ -39,6 +42,7 @@ export default class ChatService {
       },
       body: JSON.stringify({
         user_input: message,
+        compass_experience: compassExperience,
       }),
       expectedStatusCode: StatusCodes.CREATED,
       serviceName,
