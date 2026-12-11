@@ -1,0 +1,20 @@
+# Findings of gitleaks that were reviewed and accepted, one fingerprint per line (commit:file:rule:line).
+
+# The API key of the dev matching service gateway, hard coded in a test script in February 2026 and removed in db64de10.
+# It stays in the history, so it must be rotated (or restricted), its presence here only stops the full scans failing.
+78d8c13ac2d5a95b12afff44c3528387079866bc:backend/scripts/test_matching_service_integration.py:gcp-api-key:40
+78d8c13ac2d5a95b12afff44c3528387079866bc:backend/scripts/test_matching_service_integration.py:gcp-api-key:85
+78d8c13ac2d5a95b12afff44c3528387079866bc:backend/scripts/test_matching_service_integration.py:gcp-api-key:162
+78d8c13ac2d5a95b12afff44c3528387079866bc:backend/scripts/test_matching_service_integration.py:gcp-api-key:205
+
+# The Firebase web API key in the URLs that the Storybook stories mock. A Firebase web API key identifies the project,
+# the frontend sends it from the browser, so it is public by design.
+8a785e556417fc26a7cde929f31b7f6382ff4cfb:frontend-new/src/auth/pages/Login/Login.stories.tsx:gcp-api-key:13
+8a785e556417fc26a7cde929f31b7f6382ff4cfb:frontend-new/src/auth/components/passwordReset/PasswordReset.stories.tsx:gcp-api-key:26
+8a785e556417fc26a7cde929f31b7f6382ff4cfb:frontend-new/src/auth/components/passwordReset/PasswordReset.stories.tsx:gcp-api-key:70
+
+# Not a secret: the rule matched across the lines of a dotenv example, from <PATH_TO_SERVICE_ACCOUNT_KEY> to the region.
+1f07256dca133f4970cbb4524fc6ea6cb7fe56c8:backend/README.md:generic-api-key:225
+
+# The hand-off link token of the example response in the integration guide, on compass.example.org.
+11e6e9eccae78b5a773bf29bf822401999e839e0:docs/integration/README.md:generic-api-key:58

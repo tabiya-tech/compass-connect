@@ -44,6 +44,10 @@ If you're planning a large change, opening an issue first is a great way to alig
        ```
 
      This setting replaces `.git/hooks`, so any hooks you keep there stop running.
+   - **Secret scanning hook:** the repository's `pre-commit` hook scans the staged changes with [gitleaks](https://github.com/gitleaks/gitleaks) and rejects a commit that contains a secret, e.g. an API key or a cloud credential. It runs once the hooks are on (see above) and needs gitleaks 8.25.0 or later, e.g. `brew install gitleaks` (see [installing](https://github.com/gitleaks/gitleaks#installing)). Without gitleaks the hook only warns, and the Secret Scan workflow still scans every push.
+     - A false positive is silenced in [.gitleaks.toml](.gitleaks.toml), or by adding its fingerprint to [.gitleaksignore](.gitleaksignore).
+     - Never bypass the hook with `--no-verify` to commit a real secret: a secret that was committed must be rotated, even if the commit is removed later.
+     - To scan the whole history, run `gitleaks git` at the repository root.
    - For a full local setup (Docker or step-by-step), see the [Getting Started guide](docs/getting-started/README.md).
    - For working on a specific subproject, follow its README:
      - [backend/README.md](backend/README.md)

@@ -12,6 +12,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  secret-scan:
+    uses: ./.github/workflows/secret-scan.yml
+
   frontend-ci:
     uses: ./.github/workflows/frontend-ci.yml
     secrets: inherit
@@ -36,7 +39,7 @@ jobs:
     if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/zambia-working-branch'  || contains(github.event.head_commit.message, '[pulumi up]'))) }}
 
   deploy:
-    needs: [ frontend-ci, admin-frontend-ci, backend-ci, config-ci ]
+    needs: [ secret-scan, frontend-ci, admin-frontend-ci, backend-ci, config-ci ]
     if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/zambia-working-branch'  || contains(github.event.head_commit.message, '[pulumi up]'))) }}
     uses: ./.github/workflows/deploy.yml
     secrets: inherit
