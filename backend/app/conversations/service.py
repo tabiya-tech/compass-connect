@@ -20,9 +20,9 @@ from app.sensitive_filter import sensitive_filter
 from app.metrics.application_state_metrics_recorder.recorder import IApplicationStateMetricsRecorder
 from app.job_preferences.service import IJobPreferencesService
 from app.conversations.phase_data import (
+    allowed_phases_for,
     apply_entry_phase,
     build_phase_data_status_from_state,
-    CONVERSATION_ALLOWED_PHASES,
 )
 from app.user_recommendations.services.service import IUserRecommendationsService
 from app.job_preferences.types import JobPreferences
@@ -181,7 +181,7 @@ class ConversationService(IConversationService):
             data = await build_phase_data_status_from_state(
                 state, user_id, self._user_recommendations_service
             )
-            entry_phase = determine_start_phase(data, allowed_phases=CONVERSATION_ALLOWED_PHASES)
+            entry_phase = determine_start_phase(data, allowed_phases=allowed_phases_for(state))
             self._logger.info(
                 "Step-skip check: session=%s user=%s entry_phase=%s",
                 session_id, user_id, entry_phase.value,
@@ -207,6 +207,10 @@ class ConversationService(IConversationService):
         self._agent_director.get_explore_experiences_agent().get_exploring_skills_agent().set_state(
             state.skills_explorer_agent_state)
         self._agent_director.get_preference_elicitation_agent().set_state(state.preference_elicitation_agent_state)
+        if state.harness_session_state is not None:
+            # Only sessions pinned to a conversation flow have one, and only they are routed to the harness.
+            self._agent_director.get_harness_agent().set_state(state.harness_session_state,
+                                                               state.explore_experiences_director_state)
         self._conversation_memory_manager.set_state(state.conversation_memory_manager_state)
 
         # Handle the user input

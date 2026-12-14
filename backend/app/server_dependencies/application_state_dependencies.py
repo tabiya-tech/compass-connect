@@ -18,7 +18,11 @@ async def get_application_state_manager(db: AsyncIOMotorDatabase = Depends(Compa
     if _application_state_manager_singleton is None:  # initial check to avoid the lock if the singleton instance is already created (lock is expensive)
         async with _application_state_manager_lock:  # before modifying the singleton instance, acquire the lock
             if _application_state_manager_singleton is None:  # double check after acquiring the lock
-                _application_state_manager_singleton = ApplicationStateManager(store=DatabaseApplicationStateStore(db),
-                                                                               default_country_of_user=get_application_config().default_country_of_user
-                                                                               )
+                _app_config = get_application_config()
+                _application_state_manager_singleton = ApplicationStateManager(
+                    store=DatabaseApplicationStateStore(db),
+                    default_country_of_user=_app_config.default_country_of_user,
+                    conversation_flow_id=_app_config.conversation_flow_id,
+                    conversation_flow_region_context_id=_app_config.conversation_flow_region_context_id
+                )
     return _application_state_manager_singleton

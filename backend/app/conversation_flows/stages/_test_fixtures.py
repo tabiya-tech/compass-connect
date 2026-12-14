@@ -3,11 +3,10 @@ Builders the Stage 3/4/6 tests share: a flow bundle with field overrides, a sess
 extraction result. Everything is built in memory from the real bundled YAML, so a test reads like the
 flow it exercises and a spec change shows up as a test change.
 """
-from dataclasses import replace
 from typing import Any
 
+from app.conversation_flows._test_doubles import with_flow_overrides
 from app.conversation_flows.config.loader import FlowBundle, clear_spec_cache, load_flow_bundle
-from app.conversation_flows.config.schemas import FlowConfig
 from app.conversation_flows.state import (
     AddExperienceCall,
     AddResponsibilitiesCall,
@@ -47,7 +46,7 @@ def load_bundle(flow_id: str = LITE_FLOW_ID) -> FlowBundle:
 
 def make_bundle(flow_id: str = LITE_FLOW_ID, **overrides: Any) -> FlowBundle:
     """
-    The bundled flow with top-level ``FlowConfig`` fields replaced.
+    The bundled flow with top-level ``FlowConfig`` fields replaced, and a hash that reflects the change.
 
     Nested blocks are replaced whole, e.g.
     ``make_bundle(strategy=given_strategy(order="breadth_first"))`` or
@@ -56,8 +55,7 @@ def make_bundle(flow_id: str = LITE_FLOW_ID, **overrides: Any) -> FlowBundle:
     bundle = load_bundle(flow_id)
     if not overrides:
         return bundle
-    flow_config = FlowConfig.model_validate({**bundle.flow.config.model_dump(), **overrides})
-    return replace(bundle, flow=replace(bundle.flow, config=flow_config))
+    return with_flow_overrides(bundle, **overrides)
 
 
 def make_state(bundle: FlowBundle,  # pylint: disable=too-many-arguments  # a builder: every field is an opt-in

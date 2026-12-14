@@ -162,6 +162,31 @@ class TestSchemaNarrowing:
         with pytest.raises(ValidationError):
             given_model.model_validate_json(_answer(tool_calls=[given_call]))
 
+    def test_the_schema_is_built_once_per_bundle(self):
+        # GIVEN the same bundle, loaded twice
+        given_bundle = load_bundle()
+        given_same_bundle = load_bundle()
+
+        # WHEN the schema is built for each
+        actual_model = build_output_model(given_bundle)
+        actual_same_model = build_output_model(given_same_bundle)
+
+        # THEN expect the same model, not a fresh one per turn
+        assert actual_model is actual_same_model
+
+    def test_a_changed_bundle_gets_its_own_schema(self):
+        # GIVEN a bundle, and the same bundle with fewer topics
+        given_bundle = load_bundle()
+        given_changed_bundle = with_flow_overrides(given_bundle, topics=given_bundle.flow.config.topics[:1])
+
+        # WHEN the schema is built for each
+        actual_model = build_output_model(given_bundle)
+        actual_changed_model = build_output_model(given_changed_bundle)
+
+        # THEN expect two different models, each narrowed to its own topics
+        assert actual_model is not actual_changed_model
+        assert given_bundle.flow.config.topic_ids[-1] not in json.dumps(actual_changed_model.model_json_schema())
+
     def test_asks_for_the_reasoning_before_anything_else(self):
         # GIVEN the schema of the bundled flow
         given_model = build_output_model(load_bundle())

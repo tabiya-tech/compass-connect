@@ -18,6 +18,9 @@ from features.types import FeatureSetupConfig
 
 DEFAULT_HANDOFF_LINK_TTL_MINUTES = 24 * 60
 
+DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID = "kenya_en"
+"""The region context a conversation flow runs with when the deployment does not name one."""
+
 # The first question (the typical day) is not enough: the model tends to end the exploration after a brief answer to it,
 # when the user already shared some details while the experiences were being collected (CORE-903).
 DEFAULT_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING = 2
@@ -239,6 +242,22 @@ class ApplicationConfig(BaseModel):
     """
     The A/B tests to run, by key. None by default: everyone gets the fallback arm and GrowthBook is not loaded.
     Loaded from BACKEND_AB_TESTS, see `parse_ab_tests_config` and app/ab_testing/README.md.
+    """
+
+    conversation_flow_id: Optional[str] = None
+    """
+    The id of the conversation flow (`app/conversation_flows/specs/flows/<id>.yaml`) every new session runs,
+    e.g. "compass_lite". None, the default, runs the legacy flow: the experience collection, skills exploration,
+    preference elicitation and recommendations of `ExploreExperiencesAgentDirector`, unchanged.
+    The flow is pinned per session when the session is created, so changing this does not move running sessions.
+    Loaded from the BACKEND_CONVERSATION_FLOW_ID environment variable.
+    """
+
+    conversation_flow_region_context_id: str = DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
+    """
+    The id of the region context (`app/conversation_flows/specs/region_contexts/<id>.yaml`) the conversation flow
+    runs with: the locale, cultural framing and glossary of its prompts. Only used when conversation_flow_id is set.
+    Loaded from the BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID environment variable.
     """
 
     @model_validator(mode='after')

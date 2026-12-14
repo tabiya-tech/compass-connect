@@ -45,6 +45,11 @@ class AgentDirectorState(BaseModel):
     conversation_conducted_at: Optional[datetime] = None
     persona_type: PersonaType = Field(default=PersonaType.INFORMAL)
     skip_to_phase: Optional[JourneyPhase] = Field(default=None)
+    conversation_flow_id: Optional[str] = Field(default=None)
+    """
+    The conversation flow this session runs, pinned when the session was created.
+    None means the legacy flow. See `app/conversation_flows/`.
+    """
 
     class Config:
         extra = "forbid"
@@ -133,7 +138,8 @@ class AgentDirectorState(BaseModel):
                                   sticky_turn_counter=_doc.get("sticky_turn_counter", 0),
                                   conversation_conducted_at=_doc.get("conversation_conducted_at", None),
                                   persona_type=_doc.get("persona_type", PersonaType.INFORMAL),
-                                  skip_to_phase=skip_to_phase)
+                                  skip_to_phase=skip_to_phase,
+                                  conversation_flow_id=_doc.get("conversation_flow_id", None))
 
 
 def _parse_data(value: Optional[datetime | str]) -> Optional[datetime]:

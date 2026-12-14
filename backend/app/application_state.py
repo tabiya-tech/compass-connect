@@ -1,7 +1,7 @@
 import logging
 from abc import ABC, abstractmethod
 from pydantic import BaseModel
-from typing import AsyncIterator
+from typing import AsyncIterator, Optional
 
 from app.agent.agent_director.abstract_agent_director import AgentDirectorState
 from app.agent.collect_experiences_agent import CollectExperiencesAgentState
@@ -10,6 +10,9 @@ from app.agent.skill_explorer_agent import SkillsExplorerAgentState
 from app.agent.welcome_agent import WelcomeAgentState
 from app.agent.preference_elicitation_agent import PreferenceElicitationAgentState
 from app.agent.recommender_advisor_agent import RecommenderAdvisorAgentState
+from app.app_config import DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
+from app.conversation_flows.config.loader import load_flow_bundle
+from app.conversation_flows.state import HarnessSessionState
 from app.conversation_memory.conversation_memory_types import ConversationMemoryManagerState
 from app.countries import Country
 
@@ -28,6 +31,11 @@ class ApplicationState(BaseModel):
     skills_explorer_agent_state: SkillsExplorerAgentState
     preference_elicitation_agent_state: PreferenceElicitationAgentState
     recommender_advisor_agent_state: RecommenderAdvisorAgentState
+    harness_session_state: Optional[HarnessSessionState] = None
+    """
+    The state of the conversation flow harness, for sessions that run one. None for legacy sessions,
+    which is every session unless a flow is configured. See `app/conversation_flows/`.
+    """
 
     def __init__(self, *,
                  session_id: int,
@@ -38,7 +46,8 @@ class ApplicationState(BaseModel):
                  collect_experience_state: CollectExperiencesAgentState,
                  skills_explorer_agent_state: SkillsExplorerAgentState,
                  preference_elicitation_agent_state: PreferenceElicitationAgentState,
-                 recommender_advisor_agent_state: RecommenderAdvisorAgentState):
+                 recommender_advisor_agent_state: RecommenderAdvisorAgentState,
+                 harness_session_state: Optional[HarnessSessionState] = None):
         if session_id != agent_director_state.session_id:
             raise ValueError("Session ID mismatch in Agent Director State")
         if session_id != welcome_agent_state.session_id:
@@ -55,6 +64,8 @@ class ApplicationState(BaseModel):
             raise ValueError("Session ID mismatch in Preference Elicitation Agent State")
         if session_id != recommender_advisor_agent_state.session_id:
             raise ValueError("Session ID mismatch in Recommender Advisor Agent State")
+        if harness_session_state is not None and session_id != harness_session_state.session_id:
+            raise ValueError("Session ID mismatch in Harness Session State")
 
         super().__init__(session_id=session_id,
                          agent_director_state=agent_director_state,
@@ -64,29 +75,47 @@ class ApplicationState(BaseModel):
                          collect_experience_state=collect_experience_state,
                          skills_explorer_agent_state=skills_explorer_agent_state,
                          preference_elicitation_agent_state=preference_elicitation_agent_state,
-                         recommender_advisor_agent_state=recommender_advisor_agent_state
+                         recommender_advisor_agent_state=recommender_advisor_agent_state,
+                         harness_session_state=harness_session_state
                          )
 
     @classmethod
-    def new_state(cls, session_id: int, country_of_user: Country = None) -> "ApplicationState":
+    def new_state(cls,
+                  session_id: int,
+                  country_of_user: Country = None,
+                  conversation_flow_id: Optional[str] = None,
+                  conversation_flow_region_context_id: str = DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
+                  ) -> "ApplicationState":
         """
         Create a new application state for the given session ID.
         All the states are initialized with the session ID and their default values.
         :param session_id:
         :param country_of_user: The country of the user
+        :param conversation_flow_id: The conversation flow the session runs, or None for the legacy flow.
+            When set, it is pinned on the agent director state and the harness state is created from its specs.
+        :param conversation_flow_region_context_id: The region context the conversation flow runs with.
+        :raises FlowSpecError: when conversation_flow_id or conversation_flow_region_context_id names
+            a spec that does not exist or is invalid.
         """
         if country_of_user is None:
             country_of_user = Country.UNSPECIFIED
+        harness_session_state: Optional[HarnessSessionState] = None
+        if conversation_flow_id:
+            harness_session_state = HarnessSessionState.new(
+                session_id,
+                load_flow_bundle(conversation_flow_id, conversation_flow_region_context_id))
         return cls(
             session_id=session_id,
-            agent_director_state=AgentDirectorState(session_id=session_id),
+            agent_director_state=AgentDirectorState(session_id=session_id,
+                                                    conversation_flow_id=conversation_flow_id or None),
             welcome_agent_state=WelcomeAgentState(session_id=session_id),
             explore_experiences_director_state=ExploreExperiencesAgentDirectorState(session_id=session_id, country_of_user=country_of_user),
             conversation_memory_manager_state=ConversationMemoryManagerState(session_id=session_id),
             collect_experience_state=CollectExperiencesAgentState(session_id=session_id, country_of_user=country_of_user),
             skills_explorer_agent_state=SkillsExplorerAgentState(session_id=session_id, country_of_user=country_of_user),
             preference_elicitation_agent_state=PreferenceElicitationAgentState(session_id=session_id),
-            recommender_advisor_agent_state=RecommenderAdvisorAgentState(session_id=session_id)
+            recommender_advisor_agent_state=RecommenderAdvisorAgentState(session_id=session_id),
+            harness_session_state=harness_session_state
         )
 
 
@@ -170,9 +199,20 @@ class ApplicationStateManager(IApplicationStateManager):
 
     def __init__(self, *,
                  store: ApplicationStateStore,
-                 default_country_of_user: Country = Country.UNSPECIFIED):
+                 default_country_of_user: Country = Country.UNSPECIFIED,
+                 conversation_flow_id: Optional[str] = None,
+                 conversation_flow_region_context_id: str = DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID):
+        """
+        :param store: Where the state is persisted.
+        :param default_country_of_user: The country a new session is created for.
+        :param conversation_flow_id: The conversation flow a new session runs, or None for the legacy flow.
+            Typically `get_application_config().conversation_flow_id`.
+        :param conversation_flow_region_context_id: The region context that flow runs with.
+        """
         self._store = store
         self._default_country_of_user = default_country_of_user
+        self._conversation_flow_id = conversation_flow_id
+        self._conversation_flow_region_context_id = conversation_flow_region_context_id
         self.logger = logging.getLogger(self.__class__.__name__)
 
     async def get_state(self, session_id: int) -> ApplicationState:
@@ -186,7 +226,9 @@ class ApplicationStateManager(IApplicationStateManager):
             # The default country is typically deployment-specific
             state = ApplicationState.new_state(
                 session_id=session_id,
-                country_of_user=self._default_country_of_user
+                country_of_user=self._default_country_of_user,
+                conversation_flow_id=self._conversation_flow_id,
+                conversation_flow_region_context_id=self._conversation_flow_region_context_id
             )
             logging.info("Creating a new application state for session ID %s", session_id)
             await self._store.save_state(state)

@@ -51,5 +51,10 @@ class Interviewer(Protocol):
                       state: HarnessSessionState,
                       directive: NextDirective,
                       transcript: Transcript,
-                      retry_feedback: str | None = None) -> tuple[InterviewerOutput, list[LLMStats]]:
-        """Phrase ``directive``. ``retry_feedback`` explains why Stage 6 rejected the previous attempt."""
+                      retry_feedback: str | None = None) -> tuple[InterviewerOutput | None, list[LLMStats]]:
+        """
+        Phrase ``directive``. ``retry_feedback`` explains why Stage 6 rejected the previous attempt.
+
+        Returns ``None`` instead of an output when the call failed outright, so the orchestrator can tell
+        an outage, which it should not call again, from an empty draft, which a retry may fix.
+        """

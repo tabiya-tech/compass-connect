@@ -153,6 +153,36 @@ def get_total_explored_experiences(state: ApplicationState, with_skills: Optiona
     return experiences_explored
 
 
+def get_harness_conversation_phase_response(state: ApplicationState) -> ConversationPhaseResponse:
+    """
+    The progress of a session that runs a conversation flow.
+
+    A flow has one phase of its own, bounded by its question budget, so progress is how much of that
+    budget has been used rather than how many experiences of an unknown total have been explored.
+    The counters below the bar stay on experiences, because that is what the person sees being collected.
+
+    :param state: ApplicationState the application state. Its `harness_session_state` must be set.
+    :return: The phase, the percentage and the experience counters.
+    """
+    harness = state.harness_session_state
+    tracking = harness.turn_tracking
+    gap = FINISHED_CONVERSATION_PERCENTAGE - COLLECT_EXPERIENCES_PERCENTAGE
+    used_ratio = min(1.0, tracking.questions_used / tracking.max_questions) if tracking.max_questions else 0.0
+
+    total_experiences = len(harness.experiences)
+    linked_experiences = len([exp for exp in harness.experiences if exp.top_skills])
+
+    return ConversationPhaseResponse(
+        percentage=round(COLLECT_EXPERIENCES_PERCENTAGE + used_ratio * gap),
+        # The flow collects experiences and explores them in the same phase; once there is one to show,
+        # the UI is past collecting.
+        phase=(CurrentConversationPhaseResponse.DIVE_IN if total_experiences
+               else CurrentConversationPhaseResponse.COLLECT_EXPERIENCES),
+        current=min(linked_experiences + 1, total_experiences) if total_experiences else None,
+        total=total_experiences or None,
+    )
+
+
 def get_current_conversation_phase_response(state: ApplicationState, logger: Logger) -> ConversationPhaseResponse:
     """
     Get the current conversation phase.
@@ -173,6 +203,12 @@ def get_current_conversation_phase_response(state: ApplicationState, logger: Log
         ##############################
         current_phase = CurrentConversationPhaseResponse.INTRO
         current_phase_percentage = BEGINNING_CONVERSATION_PERCENTAGE
+    elif (current_conversation_phase == ConversationPhase.COUNSELING
+          and state.harness_session_state is not None):
+        ##############################
+        #    2. Counseling phase, run by a conversation flow.
+        ##############################
+        return get_harness_conversation_phase_response(state)
     elif (current_conversation_phase == ConversationPhase.COUNSELING
           and state.agent_director_state.skip_to_phase is not None):
         skip_phase = state.agent_director_state.skip_to_phase

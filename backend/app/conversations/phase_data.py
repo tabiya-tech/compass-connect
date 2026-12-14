@@ -17,6 +17,27 @@ CONVERSATION_ALLOWED_PHASES: Sequence[JourneyPhase] = (
 )
 
 
+FLOW_ALLOWED_PHASES: Sequence[JourneyPhase] = (JourneyPhase.SKILLS_ELICITATION,)
+"""
+The only phase a session pinned to a conversation flow may start in.
+
+A flow runs skills elicitation and nothing else: it never hands over to preference elicitation,
+matching or recommendations, so there is no later phase a returning session could be sent to.
+"""
+
+
+def allowed_phases_for(state: ApplicationState) -> Sequence[JourneyPhase]:
+    """
+    The journey phases this session may start in.
+
+    :param state: The application state of the session.
+    :return: `FLOW_ALLOWED_PHASES` for a session pinned to a conversation flow, `CONVERSATION_ALLOWED_PHASES` otherwise.
+    """
+    if state.agent_director_state.conversation_flow_id:
+        return FLOW_ALLOWED_PHASES
+    return CONVERSATION_ALLOWED_PHASES
+
+
 def conversation_phase_for_entry(journey_phase: JourneyPhase) -> ConversationPhase | None:
     """
     Map journey phase to conversation phase when step-skipping.

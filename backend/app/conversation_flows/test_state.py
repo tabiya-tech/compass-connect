@@ -118,6 +118,41 @@ class TestHarnessSessionStateNew:
         assert actual_state.finish_reason is None
 
 
+class TestAlignTopicCoverage:
+    """Tests for bringing the topic coverage in line with a spec that changed under a running session."""
+
+    def test_a_topic_added_to_the_spec_starts_not_covered_and_the_rest_keep_their_coverage(
+            self, given_bundle: FlowBundle):
+        # GIVEN a session that covered its first topic, saved before its last topic was added to the spec
+        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        given_first_topic, *_, given_new_topic = given_bundle.flow.config.topic_ids
+        given_state.topic_coverage[given_first_topic].status = "COVERED"
+        del given_state.topic_coverage[given_new_topic]
+
+        # WHEN the coverage is aligned with the spec
+        given_state.align_topic_coverage(given_bundle.flow.config)
+
+        # THEN expect one entry per topic of the spec, in flow order
+        assert list(given_state.topic_coverage) == list(given_bundle.flow.config.topic_ids)
+        # AND expect the new topic to start not covered
+        assert given_state.topic_coverage[given_new_topic].status == "NOT_COVERED"
+        # AND expect the coverage already recorded to be kept
+        assert given_state.topic_coverage[given_first_topic].status == "COVERED"
+
+    def test_a_topic_removed_from_the_spec_is_dropped(self, given_bundle: FlowBundle):
+        # GIVEN a session that still has coverage for a topic the spec no longer has
+        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        given_state.topic_coverage["a_removed_topic"] = given_state.topic_coverage[
+            given_bundle.flow.config.topic_ids[0]].model_copy()
+
+        # WHEN the coverage is aligned with the spec
+        given_state.align_topic_coverage(given_bundle.flow.config)
+
+        # THEN expect the removed topic to be gone
+        assert "a_removed_topic" not in given_state.topic_coverage
+        assert list(given_state.topic_coverage) == list(given_bundle.flow.config.topic_ids)
+
+
 class TestHarnessSessionStateSerialization:
     """Tests that the session state survives being stored and read back."""
 

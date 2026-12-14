@@ -1,0 +1,353 @@
+# pylint: disable=missing-function-docstring  # test names describe each test
+"""
+Tests for the orchestrator: the seven stages of a turn, wired together.
+
+The planner, the recorder, the real Interviewer and the real guardrails all run; only the two LLM calls
+and the skill linker are doubles, so nothing leaves the process and every run is deterministic.
+"""
+import pytest
+
+from app.agent.agent_types import AgentInput, AgentOutput
+from app.conversation_flows._test_harness_doubles import (
+    FakeSkillLinker,
+    InterviewerLLMFactory,
+    ScriptedExtractor,
+    a_conversation_context,
+)
+from app.conversation_flows.config.loader import FlowBundle
+from app.conversation_flows.llm.structured_call import MAX_PARSE_ATTEMPTS
+from app.conversation_flows.orchestrator import MAX_CONSECUTIVE_LLM_FAILURES, HarnessOrchestrator
+from app.conversation_flows.stages._test_fixtures import (
+    SELF,
+    WAGED,
+    added,
+    fake_extraction,
+    make_bundle,
+)
+from app.conversation_flows.stages.interviewer import LLMInterviewer
+from app.conversation_flows.stages.planner import YamlFlowPlanner
+from app.conversation_flows.state import (
+    AddResponsibilitiesCall,
+    ExtractionResult,
+    HarnessSessionState,
+    HarnessTurnTrace,
+    InterviewerOutput,
+)
+from app.conversation_memory.conversation_memory_types import ConversationTurn
+from app.countries import Country
+
+SESSION_ID = 1
+MAX_TURNS = 60
+"""A safety net for the scripted conversations below: the lite flow's budget is half of this."""
+
+WASHING_CARS = "Washing cars at a garage"
+SELLING_TOMATOES = "Selling tomatoes at the market"
+
+
+class _Interview:  # pylint: disable=too-many-instance-attributes  # a driver: it holds a whole interview
+    """
+    Drives a whole interview through the orchestrator, keeping the conversation history as the
+    director keeps it, so Stage 1 reads a realistic transcript.
+    """
+
+    def __init__(self, bundle: FlowBundle, *,
+                 linker: FakeSkillLinker | None = None,
+                 llm_factory: InterviewerLLMFactory | None = None) -> None:
+        self.bundle = bundle
+        self.state = HarnessSessionState.new(SESSION_ID, bundle)
+        self.linker = linker or FakeSkillLinker()
+        self.extractor = ScriptedExtractor()
+        self.llm_factory = llm_factory or InterviewerLLMFactory()
+        self.turns: list[ConversationTurn] = []
+        self.traces: list[HarnessTurnTrace] = []
+        self.orchestrator = HarnessOrchestrator(
+            bundle=bundle,
+            extractor=self.extractor,
+            interviewer=LLMInterviewer(bundle, llm_factory=self.llm_factory),
+            planner=YamlFlowPlanner(bundle),
+            skill_linker=self.linker,
+            country_of_user=Country.KENYA,
+        )
+
+    async def open(self) -> str:
+        """Turn 0: the director wakes the agent up with no message from the person."""
+        return await self._run(AgentInput(message="", is_artificial=True))
+
+    async def say(self, message: str, extraction: ExtractionResult) -> str:
+        """One turn: the person answers and the Extractor reads their answer as ``extraction``."""
+        self.extractor.next_result = extraction
+        return await self._run(AgentInput(message=message))
+
+    async def run_to_the_end(self) -> None:
+        """Answer every question until the interview closes: depth questions get a task, the rest get nothing."""
+        for turn in range(MAX_TURNS):
+            if self.state.finished:
+                return
+            directive = self.traces[-1].directive
+            if directive.action == "ASK_DEPTH":
+                await self.say(f"I did one more thing, number {turn}",
+                               fake_extraction(AddResponsibilitiesCall(
+                                   experience_id=directive.target_experience_id,
+                                   responsibilities=[f"I did one more thing, number {turn}"])))
+            else:
+                await self.say("No, that is all", fake_extraction(intent="NO_MORE_INFO"))
+        raise AssertionError(f"the interview did not close within {MAX_TURNS} turns")
+
+    async def _run(self, user_input: AgentInput) -> str:
+        message, trace = await self.orchestrator.run_turn(state=self.state,
+                                                          user_input=user_input,
+                                                          context=a_conversation_context(self.turns))
+        self.traces.append(trace)
+        self.turns.append(ConversationTurn(
+            index=len(self.turns),
+            input=user_input,
+            output=AgentOutput(message_for_user=message, finished=self.state.finished,
+                               agent_response_time_in_sec=0, llm_stats=[])))
+        return message
+
+
+@pytest.fixture(name="given_bundle", scope="module")
+def _given_bundle() -> FlowBundle:
+    return make_bundle()
+
+
+@pytest.fixture(name="given_bundle_with_a_fixed_opener", scope="module")
+def _given_bundle_with_a_fixed_opener() -> FlowBundle:
+    """The lite flow with an opener that is sent verbatim, so only the questions under test reach the model."""
+    return make_bundle(opener=make_bundle().flow.config.opener.model_copy(update={"ask_mode": "fixed"}))
+
+
+class TestAFullInterview:
+    """Tests for a whole conversation, from the opener to the closing message."""
+
+    @pytest.mark.asyncio
+    async def test_the_lite_flow_runs_to_its_end_and_links_every_experience(self, given_bundle: FlowBundle):
+        # GIVEN an interview on the bundled lite flow
+        given_interview = _Interview(given_bundle)
+
+        # WHEN it opens
+        actual_opener = await given_interview.open()
+
+        # THEN expect the first topic to have been asked, with no budget spent on it
+        assert actual_opener
+        assert given_interview.state.turn_tracking.questions_used == 0
+
+        # WHEN the person reports two kinds of work and then answers every question to the end
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+        await given_interview.say("I also sell tomatoes",
+                                  fake_extraction(added(SELLING_TOMATOES, SELF, "I buy stock in the morning")))
+        await given_interview.run_to_the_end()
+
+        # THEN expect the interview to have met its goals and closed with the flow's own words
+        assert given_interview.state.finished is True
+        assert given_interview.state.finish_reason == "all_goals_met"
+        assert given_interview.turns[-1].output.message_for_user == given_bundle.flow.config.closing.text
+
+        # AND expect both experiences to have been linked, each exactly once
+        assert sorted(call.experience_title for call in given_interview.linker.calls) == sorted(
+            [WASHING_CARS, SELLING_TOMATOES])
+        assert all(experience.skills_linked for experience in given_interview.state.experiences)
+
+        # AND expect every question asked to have been remembered, so Stage 6 can catch a repeat
+        assert len(given_interview.state.turn_tracking.previous_questions) == (
+            given_interview.state.turn_tracking.questions_used)
+
+    @pytest.mark.asyncio
+    async def test_the_transcript_grows_with_the_conversation(self, given_bundle: FlowBundle):
+        # GIVEN an interview that has opened
+        given_interview = _Interview(given_bundle)
+        await given_interview.open()
+
+        # WHEN the person answers twice
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+        await given_interview.say("That is all", fake_extraction(intent="NO_MORE_INFO"))
+
+        # THEN expect the Extractor to have seen the question each answer replies to, oldest first
+        assert given_interview.extractor.user_messages == ["I washed cars at a garage", "That is all"]
+        assert [answer for _, answer in given_interview.extractor.transcripts[-1]] == [
+            "I washed cars at a garage", "That is all"]
+        assert given_interview.extractor.transcripts[-1][0][0] == given_interview.turns[0].output.message_for_user
+
+
+class TestLinkingOnTheClosingTurn:
+    """Tests for the last chance an experience gets to have its skills linked."""
+
+    @pytest.mark.asyncio
+    async def test_an_experience_whose_linking_failed_is_tried_again_when_the_interview_closes(
+            self, given_bundle: FlowBundle):
+        # GIVEN an interview whose linker is down for the one experience the person reports
+        given_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
+        given_interview = _Interview(given_bundle, linker=given_linker)
+        await given_interview.open()
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+
+        # WHEN the interview runs to its end
+        await given_interview.run_to_the_end()
+
+        # THEN expect it to have been tried again rather than given up on, and the interview to have
+        # closed all the same
+        assert len([call for call in given_linker.calls if call.experience_title == WASHING_CARS]) > 1
+        assert given_interview.state.experiences[0].skills_linked is False
+        assert given_interview.state.finished is True
+
+
+class TestTurnZero:
+    """Tests for the opening turn, which has no answer to read."""
+
+    @pytest.mark.asyncio
+    async def test_the_opener_skips_extraction_and_recording(self, given_bundle: FlowBundle):
+        # GIVEN an interview that has not started
+        given_interview = _Interview(given_bundle)
+
+        # WHEN it opens
+        await given_interview.open()
+
+        # THEN expect no extraction to have been attempted and nothing to have been recorded
+        actual_trace = given_interview.traces[0]
+        assert actual_trace.extraction is None
+        assert actual_trace.record is None
+        assert not given_interview.extractor.user_messages
+        # AND expect the opener to have been phrased as the flow asks for
+        assert actual_trace.directive.action == "ASK_TOPIC"
+        assert actual_trace.directive.reason == "opener"
+
+
+class TestGuardrailRecovery:
+    """Tests for what the orchestrator sends when the Interviewer's first draft is not acceptable."""
+
+    @pytest.mark.asyncio
+    async def test_a_rejected_draft_is_composed_once_more(self, given_bundle_with_a_fixed_opener: FlowBundle):
+        # GIVEN an Interviewer whose first draft is empty and whose second one is a proper question
+        given_llm = InterviewerLLMFactory(
+            answer=lambda call: InterviewerOutput(
+                message="" if call == 1 else "What did you do first that day?").model_dump_json())
+        given_interview = _Interview(given_bundle_with_a_fixed_opener, llm_factory=given_llm)
+        await given_interview.open()
+
+        # WHEN the person answers and the interview reaches an adapted question
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+        actual_message = await given_interview.say("That is all", fake_extraction(intent="NO_MORE_INFO"))
+
+        # THEN expect the second draft to be what the person reads
+        assert actual_message == "What did you do first that day?"
+        assert given_llm.call_count == 2
+        assert given_interview.traces[-1].guardrail.used_fallback is False
+
+    @pytest.mark.asyncio
+    async def test_a_draft_that_is_rejected_twice_falls_back_to_the_flows_own_question(
+            self, given_bundle_with_a_fixed_opener: FlowBundle):
+        # GIVEN an Interviewer that cannot produce a message at all
+        given_llm = InterviewerLLMFactory(answer=lambda call: InterviewerOutput(message="").model_dump_json())
+        given_interview = _Interview(given_bundle_with_a_fixed_opener, llm_factory=given_llm)
+        await given_interview.open()
+
+        # WHEN the interview reaches an adapted question
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+        actual_message = await given_interview.say("That is all", fake_extraction(intent="NO_MORE_INFO"))
+
+        # THEN expect the flow's own depth fallback, with the experience named in it
+        assert actual_message == given_bundle_with_a_fixed_opener.flow.config.depth.fallbacks[0].replace(
+            "{title}", WASHING_CARS)
+        assert given_interview.traces[-1].guardrail.used_fallback is True
+        assert given_llm.call_count == 2
+
+
+    @pytest.mark.asyncio
+    async def test_an_interviewer_call_that_failed_outright_is_not_retried(
+            self, given_bundle_with_a_fixed_opener: FlowBundle):
+        # GIVEN an Interviewer whose model never answers with the schema, as during an outage
+        given_llm = InterviewerLLMFactory(answer=lambda call: "Sure, here is a question!")
+        given_interview = _Interview(given_bundle_with_a_fixed_opener, llm_factory=given_llm)
+        await given_interview.open()
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+        given_calls_before = given_llm.call_count
+
+        # WHEN the interview reaches an adapted question
+        actual_message = await given_interview.say("That is all", fake_extraction(intent="NO_MORE_INFO"))
+
+        # THEN expect the flow's own fallback, after the attempts of one call and no second call
+        assert actual_message == given_bundle_with_a_fixed_opener.flow.config.depth.fallbacks[0].replace(
+            "{title}", WASHING_CARS)
+        assert given_interview.traces[-1].guardrail.used_fallback is True
+        assert given_llm.call_count - given_calls_before == MAX_PARSE_ATTEMPTS
+        # AND expect the turn to count as failed, for the circuit breaker
+        assert given_interview.traces[-1].is_error_turn is True
+
+
+class TestTheCircuitBreaker:
+    """Tests for closing cleanly when the models keep failing (spec section 6.4)."""
+
+    @pytest.mark.asyncio
+    async def test_one_failed_turn_does_not_end_the_interview(self, given_bundle: FlowBundle):
+        # GIVEN an interview that has opened
+        given_interview = _Interview(given_bundle)
+        await given_interview.open()
+
+        # WHEN the Extractor fails on one turn
+        await given_interview.say("I washed cars at a garage", fake_extraction(is_error_turn=True))
+
+        # THEN expect the interview to carry on, with the failure counted
+        assert given_interview.state.finished is False
+        assert given_interview.state.turn_tracking.consecutive_llm_failures == 1
+
+    @pytest.mark.asyncio
+    async def test_a_successful_turn_forgets_the_failures_before_it(self, given_bundle: FlowBundle):
+        # GIVEN an interview whose last turn failed
+        given_interview = _Interview(given_bundle)
+        await given_interview.open()
+        await given_interview.say("I washed cars at a garage", fake_extraction(is_error_turn=True))
+
+        # WHEN the next turn works
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+
+        # THEN expect the count to have been reset
+        assert given_interview.state.turn_tracking.consecutive_llm_failures == 0
+        assert given_interview.state.finished is False
+
+    @pytest.mark.asyncio
+    async def test_too_many_failed_turns_in_a_row_close_the_interview(self, given_bundle: FlowBundle):
+        # GIVEN an interview that has opened
+        given_interview = _Interview(given_bundle)
+        await given_interview.open()
+
+        # WHEN the Extractor fails on every turn
+        actual_message = ""
+        for _ in range(MAX_CONSECUTIVE_LLM_FAILURES):
+            actual_message = await given_interview.say("I washed cars", fake_extraction(is_error_turn=True))
+
+        # THEN expect the interview to close on the flow's closing message, reporting the error
+        assert actual_message == given_bundle.flow.config.closing.text
+        assert given_interview.state.finished is True
+        assert given_interview.state.finish_reason == "error"
+
+
+class TestTheQuestionBudget:
+    """Tests for closing once the flow's budget of questions is spent."""
+
+    @pytest.mark.asyncio
+    async def test_the_interview_closes_when_the_budget_runs_out(self):
+        # GIVEN a flow with only three questions, whose depth phase would ask far more
+        given_bundle = make_bundle(strategy=make_bundle().flow.config.strategy.model_copy(
+            update={"max_questions": 3, "reserve_questions_after_topics": None}))
+        given_interview = _Interview(given_bundle)
+        await given_interview.open()
+
+        # WHEN the person reports work and keeps answering
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+        await given_interview.run_to_the_end()
+
+        # THEN expect the interview to have closed on its budget, within it
+        assert given_interview.state.finished is True
+        assert given_interview.state.finish_reason == "budget_reached"
+        assert given_interview.state.turn_tracking.questions_used <= 3
+
+        # AND expect the experience to have been linked anyway, so no answer is wasted
+        assert given_interview.state.experiences[0].skills_linked is True

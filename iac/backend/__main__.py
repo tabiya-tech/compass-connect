@@ -114,6 +114,10 @@ def main():
         skill_explorer_min_questions_before_finishing=getenv("BACKEND_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING",
                                                              False, False),
 
+        # Conversation flow (unset runs the legacy flow)
+        conversation_flow_id=getenv("BACKEND_CONVERSATION_FLOW_ID", False, False),
+        conversation_flow_region_context_id=getenv("BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID", False, False),
+
         # Branding
         global_product_name=getenv("GLOBAL_PRODUCT_NAME", False, False),
         enable_cv_upload=getenv("GLOBAL_ENABLE_CV_UPLOAD", False, False),

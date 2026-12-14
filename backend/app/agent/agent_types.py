@@ -21,6 +21,7 @@ class AgentType(Enum):
     QNA_AGENT = "QnaAgent"
     CAREER_READINESS_AGENT = "CareerReadinessAgent"
     CAREER_EXPLORER_AGENT = "CareerExplorerAgent"
+    FLOW_HARNESS_AGENT = "FlowHarnessAgent"
 
 
 class LLMQuickReplyOption(BaseModel):

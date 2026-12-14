@@ -77,6 +77,8 @@ class BackendServiceConfig:
     cv_max_uploads_per_user: Optional[str]
     cv_rate_limit_per_minute: Optional[str]
     skill_explorer_min_questions_before_finishing: Optional[str]
+    conversation_flow_id: Optional[str]
+    conversation_flow_region_context_id: Optional[str]
     enable_cv_upload: Optional[str]
     language_config: str
     admin_tenant_id: str
@@ -558,6 +560,12 @@ def _deploy_cloud_run_service(
                         gcp.cloudrunv2.ServiceTemplateContainerEnvArgs(
                             name="BACKEND_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING",
                             value=backend_service_cfg.skill_explorer_min_questions_before_finishing),
+                        gcp.cloudrunv2.ServiceTemplateContainerEnvArgs(
+                            name="BACKEND_CONVERSATION_FLOW_ID",
+                            value=backend_service_cfg.conversation_flow_id),
+                        gcp.cloudrunv2.ServiceTemplateContainerEnvArgs(
+                            name="BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID",
+                            value=backend_service_cfg.conversation_flow_region_context_id),
                         gcp.cloudrunv2.ServiceTemplateContainerEnvArgs(
                             name="BACKEND_LANGUAGE_CONFIG",
                             value=backend_service_cfg.language_config),

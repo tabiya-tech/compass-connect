@@ -244,6 +244,10 @@ class CompassDBProvider:
                 ("session_id", 1)
             ], unique=True)
 
+            await application_db.get_collection(Collections.HARNESS_SESSION_STATE).create_index([
+                ("session_id", 1)
+            ], unique=True)
+
             # Create the user feedback indexes
             await application_db.get_collection(Collections.USER_FEEDBACK).create_index([
                 ("user_id", 1), ("session_id", 1)

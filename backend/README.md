@@ -229,6 +229,10 @@ BACKEND_CV_RATE_LIMIT_PER_MINUTE=<INTEGER>
 
 # Minimum number of questions to ask about an experience before ending its exploration (optional, default 2)
 BACKEND_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING=<INTEGER>
+
+# Conversation flow (optional; unset runs the legacy flow, see "Conversation flows" below)
+BACKEND_CONVERSATION_FLOW_ID=<FLOW_ID>
+BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID=<REGION_CONTEXT_ID>
 ```
 
 > ATTENTION: The .env file should be kept secure and not shared with others as it contains sensitive information.
@@ -614,10 +618,39 @@ For more details, see [app/agent/preference_elicitation_agent/README.md](app/age
 - `BACKEND_CV_MAX_UPLOADS_PER_USER` - Upload limit per user
 - `BACKEND_CV_RATE_LIMIT_PER_MINUTE` - Rate limiting for CV uploads
 - `BACKEND_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING` - Minimum number of questions to ask about an experience before ending its exploration (default `2`)
+- `BACKEND_CONVERSATION_FLOW_ID` - Run a declarative conversation flow instead of the legacy flow (see [Conversation flows](#conversation-flows))
+- `BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID` - The region context that flow runs with (default `kenya_en`)
 - `BACKEND_ENABLE_TRACING` - Enable LLM tracing (`True`/`False`, default `False`)
 - `BACKEND_LANGFUSE_HOST` - Langfuse ingestion host (default `https://cloud.langfuse.com`)
 - `BACKEND_LANGFUSE_PUBLIC_KEY` / `BACKEND_LANGFUSE_SECRET_KEY` - Langfuse project keys
 - `BACKEND_TRACING_CONFIG` - JSON configuration for tracing behaviour (see [LLM tracing](#llm-tracing))
+
+## Conversation flows
+
+A deployment can run a declarative conversation flow (`app/conversation_flows/`) instead of the legacy
+experience-collection conversation. A flow is a YAML spec: it says which topics are asked about, in which
+order, how many questions may be asked and how the answers are followed up. The harness runs it with two
+LLM stages (an extractor and an interviewer) and deterministic Python for everything else.
+
+```dotenv
+# The flow to run. Unset (the default) runs the legacy flow, unchanged.
+# One of the ids in app/conversation_flows/specs/flows/, e.g. compass_lite or compass_lite_breadth_first.
+BACKEND_CONVERSATION_FLOW_ID=compass_lite
+
+# The locale, cultural framing and glossary the flow's prompts use.
+# One of the ids in app/conversation_flows/specs/region_contexts/. Defaults to kenya_en.
+BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID=kenya_en
+```
+
+Notes:
+
+- The flow is **pinned per session** when the session is created. Changing the variable moves new sessions
+  only; sessions that are already running keep the flow they started on.
+- The specs are loaded and validated at startup, so an invalid or unknown id fails the boot rather than the
+  first conversation.
+- A session on a flow is interviewed, has its skills linked and gets a Skills Report, then goes straight to
+  the farewell: **no preference elicitation, no matching and no recommendations**.
+- With the variable unset, nothing changes: every session runs the legacy flow.
 
 ## Development Workflow
 

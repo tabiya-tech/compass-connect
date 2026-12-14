@@ -16,6 +16,7 @@ from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.explore_experiences_agent_director import ConversationPhase as ExploreExperiencesConversationPhase, \
     ExperienceState, DiveInPhase
 from app.application_state import ApplicationState
+from app.conversation_flows.state import HarnessExperience
 from app.conversation_memory.conversation_memory_types import ConversationHistory, ConversationTurn
 from app.countries import Country
 from app.server_dependencies.database_collections import Collections
@@ -26,6 +27,8 @@ from common_libs.test_utilities.guard_caplog import guard_caplog
 from conftest import random_db_name
 
 logger = logging.getLogger()
+
+A_CONVERSATION_FLOW_ID = "compass_lite"
 
 
 @pytest.fixture(scope='function')
@@ -552,3 +555,69 @@ class TestDatabaseApplicationStateStore:
             failure_records = [r for r in caplog.records if r.levelname == "WARNING"
                                and r.message.startswith("Healed partial application state in memory")]
             assert len(failure_records) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_session_with_a_conversation_flow_round_trips(self,
+                                                                   database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a session that runs a conversation flow and has collected one experience
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_state.harness_session_state.experiences.append(
+            HarnessExperience(experience_id="exp_0",
+                              title="Washing cars at a garage",
+                              experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
+                              responsibilities=["I cleaned the seats"],
+                              questions_and_answers=[("What work have you done?", "I washed cars")]))
+        given_state.harness_session_state.turn_tracking.questions_used = 3
+
+        # WHEN the state is saved and read back
+        await database_application_state_store.save_state(given_state)
+        actual_state = await database_application_state_store.get_state(given_session_id)
+
+        # THEN expect the harness state to come back as it was saved
+        assert actual_state.harness_session_state == given_state.harness_session_state
+        assert actual_state.agent_director_state.conversation_flow_id == A_CONVERSATION_FLOW_ID
+
+    @pytest.mark.asyncio
+    async def test_a_legacy_session_with_no_harness_document_loads(self,
+                                                                    in_memory_db: AsyncIOMotorDatabase,
+                                                                    database_application_state_store: DatabaseApplicationStateStore,
+                                                                    caplog: pytest.LogCaptureFixture):
+        with caplog.at_level(logging.WARNING):
+            guard_caplog(database_application_state_store._logger, caplog)
+
+            # GIVEN a session that runs no conversation flow, as every session saved before the harness existed
+            given_session_id = generate_new_session_id()
+            given_state = get_test_application_state(given_session_id)
+            await database_application_state_store.save_state(given_state)
+
+            # WHEN the state is read back
+            actual_state = await database_application_state_store.get_state(given_session_id)
+
+            # THEN expect it to load with no harness state, and nothing to be reported as missing
+            assert actual_state is not None
+            assert actual_state.harness_session_state is None
+            assert await in_memory_db.get_collection(Collections.HARNESS_SESSION_STATE).find_one(
+                {"session_id": given_session_id}) is None
+            assert not [record for record in caplog.records
+                        if record.message.startswith("Missing critical application state part(s)")]
+
+    @pytest.mark.asyncio
+    async def test_deleting_a_session_deletes_its_harness_state(self,
+                                                                 in_memory_db: AsyncIOMotorDatabase,
+                                                                 database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a saved session that runs a conversation flow
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        await database_application_state_store.save_state(given_state)
+        assert await in_memory_db.get_collection(Collections.HARNESS_SESSION_STATE).find_one(
+            {"session_id": given_session_id}) is not None
+
+        # WHEN the session is deleted
+        await database_application_state_store.delete_state(given_session_id)
+
+        # THEN expect its harness document to be gone too
+        assert await in_memory_db.get_collection(Collections.HARNESS_SESSION_STATE).find_one(
+            {"session_id": given_session_id}) is None
