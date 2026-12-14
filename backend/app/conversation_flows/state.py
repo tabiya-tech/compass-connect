@@ -1,0 +1,321 @@
+"""
+The harness's shared types: the per-session state it persists, and the data each stage hands to the next.
+
+Field names follow the architecture spec (sections 4.1, 4.2, 5.1, 5.3 and 6.2). Unlike the config models,
+these are not frozen, because the harness updates them during a turn. They still reject unknown keys, so a
+typo in a stage fails loudly instead of being stored. Later PRs import these types and do not change them;
+new fields are added with a default so stored sessions keep loading.
+"""
+from typing import Annotated, Literal, Union
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.agent.agent_types import LLMStats
+from app.conversation_flows.config.loader import FlowBundle
+from app.conversation_flows.config.schemas import AskMode
+from app.vector_search.esco_entities import SkillEntity
+
+EXPERIENCE_ID_PREFIX = "exp_"
+
+Phase = Literal["opener", "discovery", "breadth", "depth", "closing"]
+TargetKind = Literal["topic", "topic_follow_up", "experience", "unknown_type", "breadth", "closing"]
+TopicStatus = Literal["NOT_COVERED", "PARTIAL", "COVERED", "EXHAUSTED"]
+ExperienceStatus = Literal["COLLECTING", "COMPLETE"]
+DepthEndedBy = Literal["task_target", "no_new_info", "questions_per_experience"]
+FinishReason = Literal["all_goals_met", "budget_reached", "user_requested_stop", "error"]
+DirectiveAction = Literal["ASK_TOPIC", "ASK_TOPIC_FOLLOW_UP", "CLARIFY_TYPE", "ASK_BREADTH", "ASK_DEPTH", "CLOSE"]
+TopicCoveredReason = Literal["none_reported", "user_confirmed_complete"]
+ExtractionIntent = Literal[
+    "PROVIDED_TARGET_INFO",
+    "PROVIDED_OTHER_TOPIC_INFO",
+    "RULED_OUT_TOPIC",
+    "NO_MORE_INFO",
+    "ASKED_CLARIFICATION",
+    "VAGUE_OR_OFF_TOPIC",
+    "USER_REQUESTED_STOP",
+]
+
+
+class _StateModel(BaseModel):
+    """Base for every state model: unknown keys are rejected, values stay mutable."""
+    model_config = ConfigDict(extra="forbid")
+
+
+# ==============================================================================
+# Session state (spec section 4.1)
+# ==============================================================================
+
+class PinnedSpecs(_StateModel):
+    """The exact specs a session started with, so a session stays reproducible after the files change."""
+    flow_id: str
+    flow_version: str
+    flow_hash: str
+    experience_types_id: str
+    experience_types_hash: str
+    region_context_id: str
+    region_context_hash: str
+
+    @classmethod
+    def from_bundle(cls, bundle: FlowBundle) -> "PinnedSpecs":
+        """The identities and hashes of every spec in ``bundle``."""
+        return cls(
+            flow_id=bundle.flow.config.id,
+            flow_version=bundle.flow.config.version,
+            flow_hash=bundle.flow.hash,
+            experience_types_id=bundle.experience_types.config.id,
+            experience_types_hash=bundle.experience_types.hash,
+            region_context_id=bundle.region_context.config.id,
+            region_context_hash=bundle.region_context.hash,
+        )
+
+
+class CurrentTarget(_StateModel):
+    """What the last assistant message was asking about."""
+    kind: TargetKind
+    id: str | None = None
+    """A topic ID or experience ID, depending on ``kind``."""
+    is_rephrase: bool = False
+
+
+class TurnTracking(_StateModel):
+    """Counters and pointers the planner uses to choose the next move."""
+    questions_used: int = 0
+    max_questions: int
+    phase: Phase = "opener"
+    active_topic_index: int = 0
+    current_target: CurrentTarget | None = None
+    attempts_on_current_target: int = 0
+    previous_questions: list[str] = Field(default_factory=list)
+    consecutive_llm_failures: int = 0
+    last_assistant_message: str | None = None
+
+    @property
+    def questions_remaining(self) -> int:
+        """Questions left in the budget. Never negative."""
+        return max(0, self.max_questions - self.questions_used)
+
+
+class TopicCoverage(_StateModel):
+    """How far one topic has been covered."""
+    status: TopicStatus = "NOT_COVERED"
+    reason: str | None = None
+    attempts: int = 0
+    follow_up_asked: bool = False
+    follow_up_count: int = 0
+    follow_up_dry: bool = False
+    note: str | None = None
+
+
+class HarnessExperience(_StateModel):
+    """One experience the person told us about."""
+    uuid: str = Field(default_factory=lambda: str(uuid4()))
+    """Stable ID used to project this experience into the legacy ``ExperienceEntity``."""
+    experience_id: str
+    """``exp_0``, ``exp_1``, … in creation order. This is the ID the LLM stages see."""
+    title: str
+    normalized_title: str | None = None
+    experience_type: str
+    """An experience type ID from the pinned ``ExperienceTypesConfig``, or ``UNKNOWN``."""
+    responsibilities: list[str] = Field(default_factory=list)
+    questions_and_answers: list[tuple[str, str]] = Field(default_factory=list)
+    """(assistant question, user answer) pairs from turns that introduced, clarified or probed this experience."""
+    company: str | None = None
+    location: str | None = None
+    timeline: str | None = None
+    reported_under_topic_id: str | None = None
+    """The active topic when the experience was reported."""
+    depth_questions_asked: int = 0
+    attempts_without_new_info: int = 0
+    unknown_type_clarified: bool = False
+    status: ExperienceStatus = "COLLECTING"
+    depth_ended_by: DepthEndedBy | None = None
+    skills_linked: bool = False
+    top_skills: list[SkillEntity] = Field(default_factory=list)
+    remaining_skills: list[SkillEntity] = Field(default_factory=list)
+
+
+class HarnessSessionState(_StateModel):
+    """Everything the harness persists for one session."""
+    session_id: int
+    pinned: PinnedSpecs
+    turn_tracking: TurnTracking
+    topic_coverage: dict[str, TopicCoverage]
+    """Topic ID -> coverage. Has one entry per topic of the pinned flow."""
+    experiences: list[HarnessExperience] = Field(default_factory=list)
+    experience_id_counter: int = 0
+    """How many experience IDs were handed out. Not reused when an experience is merged away."""
+    finished: bool = False
+    finish_reason: FinishReason | None = None
+
+    @classmethod
+    def new(cls, session_id: int, bundle: FlowBundle) -> "HarnessSessionState":
+        """A fresh state for a session that starts with ``bundle``."""
+        flow = bundle.flow.config
+        return cls(
+            session_id=session_id,
+            pinned=PinnedSpecs.from_bundle(bundle),
+            turn_tracking=TurnTracking(max_questions=flow.strategy.max_questions),
+            topic_coverage={topic_id: TopicCoverage() for topic_id in flow.topic_ids},
+        )
+
+    def snapshot(self) -> "HarnessSessionState":
+        """A deep copy, taken before Stage 3 so Stage 4 can compare before and after."""
+        return self.model_copy(deep=True)
+
+    def find_experience(self, experience_id: str) -> HarnessExperience | None:
+        """The experience with this ID, or ``None``."""
+        return next((exp for exp in self.experiences if exp.experience_id == experience_id), None)
+
+
+def next_experience_id(state: HarnessSessionState) -> str:
+    """
+    Hand out the next experience ID (``exp_0``, ``exp_1``, …) and advance the counter.
+
+    Each call returns a new ID, so call it once per experience you create. IDs are never reused,
+    even after an experience is merged into another one.
+    """
+    experience_id = f"{EXPERIENCE_ID_PREFIX}{state.experience_id_counter}"
+    state.experience_id_counter += 1
+    return experience_id
+
+
+# ==============================================================================
+# Stage 2 -> Stage 3: tool calls and extraction (spec sections 4.2, 6.2)
+# ==============================================================================
+
+class AddExperienceCall(_StateModel):
+    """Record a new experience. Stage 3 merges it into an existing one when the titles match."""
+    tool: Literal["add_experience"] = "add_experience"
+    title: str
+    experience_type: str
+    responsibilities: list[str] = Field(default_factory=list)
+
+
+class UpdateExperienceCall(_StateModel):
+    """Change an experience's title or type, or merge it into another experience."""
+    tool: Literal["update_experience"] = "update_experience"
+    experience_id: str
+    title: str | None = None
+    experience_type: str | None = None
+    merge_into_id: str | None = None
+
+
+class AddResponsibilitiesCall(_StateModel):
+    """Add responsibilities to an existing experience."""
+    tool: Literal["add_responsibilities"] = "add_responsibilities"
+    experience_id: str
+    responsibilities: list[str]
+
+
+class MarkTopicCoveredCall(_StateModel):
+    """The person said outright that a topic has nothing (more) to add."""
+    tool: Literal["mark_topic_covered"] = "mark_topic_covered"
+    topic: str
+    reason: TopicCoveredReason
+    note: str | None = None
+
+
+ToolCall = Annotated[
+    Union[AddExperienceCall, UpdateExperienceCall, AddResponsibilitiesCall, MarkTopicCoveredCall],
+    Field(discriminator="tool"),
+]
+
+
+class ExtractionResult(_StateModel):
+    """What the Extractor (Stage 2) read from the latest user message."""
+    reasoning: str
+    """Written first, so classification and dedup are settled before the tool calls."""
+    intent: ExtractionIntent
+    tool_calls: list[ToolCall] = Field(default_factory=list)
+    is_error_turn: bool = False
+    """``True`` when the Extractor failed and this is an empty fallback."""
+
+
+class ToolResult(_StateModel):
+    """The outcome of one tool call in Stage 3."""
+    ok: bool
+    tool: str
+    error: str | None = None
+    experience_id: str | None = None
+    """The experience the call created or changed, when there is one."""
+
+
+class RecordResult(_StateModel):
+    """The outcome of every tool call in Stage 3, in call order."""
+    tool_results: list[ToolResult] = Field(default_factory=list)
+
+
+# ==============================================================================
+# Stage 4: planning (spec sections 5.1, 5.3)
+# ==============================================================================
+
+class TurnDiff(_StateModel):
+    """What changed between the state before and after Stage 3."""
+    experiences_added: list[str] = Field(default_factory=list)
+    experiences_updated: list[str] = Field(default_factory=list)
+    tasks_added_by_exp: dict[str, list[str]] = Field(default_factory=dict)
+    """Experience ID -> responsibilities added this turn."""
+    topics_newly_covered: list[str] = Field(default_factory=list)
+    topics_touched_indirectly: list[str] = Field(default_factory=list)
+    addressed_current_target: bool = False
+
+
+class NextDirective(_StateModel):
+    """The single move Stage 4 chose, for Stage 5 to phrase."""
+    action: DirectiveAction
+    ask_mode: AskMode
+    target: CurrentTarget | None = None
+    base_text: str | None = None
+    """Canonical text from the YAML (opener, topic question, follow-up, closing). ``None`` when the move has none."""
+    phase: Phase
+    guidance_override: str | None = None
+    """``depth.guidance`` on ``ASK_DEPTH``, ``strategy.clarify_unknown_type.guidance`` on ``CLARIFY_TYPE``."""
+    reason: str
+    """Machine-readable trace tag, e.g. ``topic_unasked``, ``reserve_deadline``, ``depth_sticky``."""
+    target_experience_id: str | None = None
+
+
+class PlanResult(_StateModel):
+    """Stage 4's output: the next move, which experiences need skills linked, and why the interview ends (if it does)."""
+    directive: NextDirective
+    experiences_to_link: list[str] = Field(default_factory=list)
+    finish_reason: FinishReason | None = None
+
+
+# ==============================================================================
+# Stage 5 and Stage 6 (spec sections 6.3, 7)
+# ==============================================================================
+
+class InterviewerOutput(_StateModel):
+    """The Interviewer's (Stage 5) phrasing of the directive."""
+    reasoning: str = ""
+    message: str
+    target_experience_id: str | None = None
+    """Used only on ``ASK_BREADTH``."""
+    breadth_done: bool = False
+    """Used only when ``agent_done`` is in ``breadth.ends_early_when``."""
+
+
+class GuardrailResult(_StateModel):
+    """The message Stage 6 lets through, and what it had to do to get there."""
+    message: str
+    action: DirectiveAction
+    violations: list[str] = Field(default_factory=list)
+    used_fallback: bool = False
+    repaired: bool = False
+
+
+# ==============================================================================
+# Trace (written in PR 4, read by evaluations in PR 5)
+# ==============================================================================
+
+class HarnessTurnTrace(_StateModel):
+    """One record per turn, for logs, replay and offline scoring. Stage outputs are ``None`` on turns that skip them."""
+    extraction: ExtractionResult | None = None
+    record: RecordResult | None = None
+    diff: TurnDiff | None = None
+    directive: NextDirective | None = None
+    guardrail: GuardrailResult | None = None
+    llm_calls: list[LLMStats] = Field(default_factory=list)
+    is_error_turn: bool = False
