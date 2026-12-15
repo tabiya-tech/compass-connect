@@ -3,6 +3,7 @@ Tests for the metric type models.
 """
 import random
 from datetime import datetime, timezone
+from types import MappingProxyType
 
 import pytest
 import pytest_mock
@@ -11,7 +12,7 @@ from pydantic import ValidationError
 from app.agent.experience import WorkType
 from app.app_config import ApplicationConfig, set_application_config
 from app.channels.types import Channel
-from app.context_vars import channel_ctx_var
+from app.context_vars import ab_tests_ctx_var, channel_ctx_var
 from app.conversations.reactions.types import ReactionKind, DislikeReason
 from app.metrics.constants import EventType
 from app.metrics.types import (
@@ -735,3 +736,25 @@ class TestChannel:
 
         # THEN it comes from telegram
         assert actual.channel == "telegram"
+
+
+class TestABTests:
+    def test_no_ab_tests_by_default(self, setup_application_config):
+        # WHEN an event is created for a user who takes part in no A/B test
+        actual = UserAccountCreatedEvent(user_id="foo")
+
+        # THEN it has no A/B tests
+        assert not actual.ab_tests
+
+    def test_the_ab_tests_are_the_ones_of_the_context(self, setup_application_config):
+        # GIVEN the request's user takes part in an A/B test
+        given_ab_tests = {"welcome_message": "FRIENDLY_GREETING"}
+        token = ab_tests_ctx_var.set(MappingProxyType(given_ab_tests))
+        try:
+            # WHEN an event is created
+            actual = UserAccountCreatedEvent(user_id="foo")
+        finally:
+            ab_tests_ctx_var.reset(token)
+
+        # THEN it carries the user's arms
+        assert actual.ab_tests == given_ab_tests

@@ -47,6 +47,7 @@ not targeting them, or assignment failed). Leave those users out of the A/B test
 | `growthbook_service.py`    | The GrowthBook implementation, and every conversion to GrowthBook's shapes                   |
 | `sticky_bucket_service.py` | Stores assigned arms in Mongo                                                                |
 | `lifecycle.py`             | `start_ab_testing` and `stop_ab_testing`, called on backend startup and shutdown             |
+| `request_context.py`       | `bind_ab_tests`: tags the request's traces, errors and metric events with the user's arms    |
 | `routes.py`                | `GET /ab-tests/assignments`: the user's arms, for the frontend                                |
 
 ## Using it in code
@@ -64,6 +65,32 @@ if assignment.arm == "grid_s3_b_d3":
 ```
 
 `get_arm` never raises.
+
+## Splitting the data by arm
+
+The routes that open a trace (conversation turns, Career Explorer, Career Readiness, CV uploads, chat bot turns) call
+`bind_ab_tests` once, after they know the user. It binds the arms of the A/B tests the user takes part in to the request,
+so everything the request produces can be split by arm:
+
+| Data           | Gets                                                       |
+|----------------|------------------------------------------------------------|
+| Langfuse trace | an `ab_test:<key>:<arm>` tag per A/B test, and `ab_tests` metadata |
+| Sentry event   | an `ab_test.<key>` tag with the arm                        |
+| Metric event   | an `ab_tests` field: A/B test key to arm                   |
+
+A user outside an A/B test gets no tag for it. Career Explorer, Career Readiness and CV uploads have no conversation
+session, so only user-based A/B tests are tagged there. A failure to bind is logged, and the request carries on untagged.
+
+### First exposure
+
+Each time a user is assigned an arm of an A/B test they take part in, GrowthBook reports an exposure, and an
+`AB_TEST_EXPOSURE` metric event is recorded with the A/B test key, arm, bucket version, unit, anonymized user id (and
+session id, for session-based A/B tests) and time. The metrics DB keeps only the first one per user (or session) per A/B
+test and bucket version: GrowthBook skips repeats only within one backend instance, so the repository upserts with
+`$setOnInsert`, and a unique index rejects a duplicate two instances insert at once. Its `timestamp` is when the user
+first reached the A/B test, in that arm.
+
+Users outside an A/B test get no exposure. A failure to record one is logged, and does not fail the request.
 
 ## Using it in the frontend
 
@@ -117,6 +144,9 @@ Set `BACKEND_AB_TESTS` to a JSON object of A/B test key to its config. Unset or 
 | `arms`           | yes      | Arm key to its share of users, at least two. Shares add up to 1.                                              |
 | `bucket_version` | no       | Raise it to assign everyone again. Default `0`.                                                               |
 | `targeting`      | no       | `signed_up_after`: only users who signed up at or after this time take part. Needs a timezone.                |
+
+A/B test keys are letters, digits and underscores, at most 24 characters (Sentry tag keys, `ab_test.<key>`, are at
+most 32).
 
 An invalid config stops the backend from starting, with the error in the log, rather than running a wrong split.
 

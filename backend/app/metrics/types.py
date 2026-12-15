@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 from .common import hash_metric_value
 from app.app_config import get_application_config
 from app.channels.types import Channel
-from app.context_vars import channel_ctx_var
+from app.context_vars import ab_tests_ctx_var, channel_ctx_var
 from app.conversations.reactions.types import ReactionKind, DislikeReason
 from app.metrics.constants import EventType
 from common_libs.time_utilities import get_now
@@ -50,6 +50,12 @@ class AbstractCompassMetricEvent(BaseModel):
     """
     channel - where the event comes from: "web-app", or the chat bot, e.g. "telegram".
     Taken from the context the channels set (see app.channels.observability.set_channel_context), the web app otherwise.
+    """
+
+    ab_tests: dict[str, str] = Field(default_factory=lambda: dict(ab_tests_ctx_var.get()))
+    """
+    ab_tests - the arms of the A/B tests the user takes part in, A/B test key to arm, so events can be split by arm.
+    Taken from the context the request binds (see app.ab_testing.request_context.bind_ab_tests), empty otherwise.
     """
 
     class Config:
@@ -270,6 +276,45 @@ class BotInitializedEvent(AbstractCompassMetricEvent):
             channel=channel.value,
             event_type=EventType.BOT_INITIALIZED,
             registration_status=registration_status,
+        )
+
+    class Config:
+        extra = "forbid"
+
+
+class ABTestExposureEvent(AbstractUserAccountEvent):
+    """
+    A user (or session) taking part in an A/B test for the first time, in the arm they got: the start of their exposure
+    to the arm, for the A/B test's analysis.
+
+    Recorded on every assignment, but stored once per user (or session) per A/B test and bucket version: the repository
+    keeps the first one (see MetricsRepository.record_event).
+    """
+    ab_test_key: str
+    arm: str
+    bucket_version: int
+    """
+    bucket_version - raising it assigns everyone again, so each bucket version has its own exposures
+    """
+    unit: Literal["user", "session"]
+    """
+    unit - what the arm is assigned to: the user, or each of their sessions
+    """
+    anonymized_session_id: str | None = None
+    """
+    anonymized_session_id - the md5 hash of the session id, for A/B tests whose unit is the session. None otherwise
+    """
+
+    def __init__(self, *, user_id: str, ab_test_key: str, arm: str, bucket_version: int,
+                 unit: Literal["user", "session"], session_id: int | None):
+        super().__init__(
+            user_id=user_id,
+            event_type=EventType.AB_TEST_EXPOSURE,
+            ab_test_key=ab_test_key,
+            arm=arm,
+            bucket_version=bucket_version,
+            unit=unit,
+            anonymized_session_id=hash_metric_value(str(session_id)) if session_id is not None else None,
         )
 
     class Config:

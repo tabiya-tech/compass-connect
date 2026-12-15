@@ -39,6 +39,7 @@ from app.context_vars import (
     module_ctx_var,
     sub_module_ctx_var,
     treatment_group_ctx_var,
+    ab_tests_ctx_var,
 )
 from common_libs.observability.config import TracingConfig
 from common_libs.observability.masking import build_mask_function
@@ -235,6 +236,14 @@ def _clean(value: Any) -> Optional[str]:
     return text
 
 
+def ab_test_tags() -> list[str]:
+    """
+    :return: an ``ab_test:<key>:<arm>`` trace tag for each A/B test the user takes part in, as bound to
+             `ab_tests_ctx_var`.
+    """
+    return [f"ab_test:{key}:{arm}" for key, arm in sorted(ab_tests_ctx_var.get().items())]
+
+
 def current_context_metadata() -> dict:
     """
     Snapshot the observability context variables as trace metadata.
@@ -248,6 +257,7 @@ def current_context_metadata() -> dict:
             ("agent_type", _clean(agent_type_ctx_var.get())),
             ("phase", _clean(phase_ctx_var.get())),
             ("treatment_group", _clean(treatment_group_ctx_var.get())),
+            ("ab_tests", dict(ab_tests_ctx_var.get()) or None),
             ("correlation_id", _clean(correlation_id_ctx_var.get())),
             ("client_id", _clean(client_id_ctx_var.get())),
     ):
@@ -333,6 +343,9 @@ def start_trace(
 
     The user's RCT treatment group, when the route has bound one to `treatment_group_ctx_var`, is
     attached as a ``treatment_group:<group>`` tag and as metadata, so traces can be split by group.
+    Likewise, each arm of an A/B test the user takes part in, when the route has bound them to
+    `ab_tests_ctx_var` (see `app.ab_testing.request_context`), is attached as an
+    ``ab_test:<key>:<arm>`` tag, so traces can be split by arm.
 
     The session is also the sampling key, so a sampled session stays sampled for its whole life
     rather than producing half-recorded traces; work with no session at all (a CV upload) falls back
@@ -349,7 +362,7 @@ def start_trace(
         and log records report it too.
     :param input: The input payload of the unit of work.
     :param metadata: Extra trace metadata.
-    :param tags: Extra trace tags, on top of the module, sub module and treatment group tags.
+    :param tags: Extra trace tags, on top of the module, sub module, treatment group and A/B test tags.
     :param tier: The sampling tier this unit of work belongs to.
     :return: The root Langfuse observation, or None when tracing is off or the work was not sampled.
     """
@@ -381,7 +394,9 @@ def start_trace(
             **({"sub_module": sub_module} if sub_module else {}),
             **({"treatment_group": treatment_group} if treatment_group else {}),
         }
-        all_tags = [f"{dimension}:{value}" for dimension, value in grouping.items()] + list(tags or [])
+        all_tags = ([f"{dimension}:{value}" for dimension, value in grouping.items()]
+                    + ab_test_tags()
+                    + list(tags or []))
 
         try:
             manager = _client.start_as_current_observation(

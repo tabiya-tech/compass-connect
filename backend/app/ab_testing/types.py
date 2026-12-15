@@ -1,17 +1,21 @@
 """Types callers of A/B testing use, and types shared between files in this folder."""
 
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-_KEY_CONSTRAINTS = StringConstraints(strict=True, pattern=r"^[A-Za-z0-9_]+$", min_length=1, max_length=64)
+_KEY_PATTERN = r"^[A-Za-z0-9_]+$"
 
-ABTestKey = Annotated[str, _KEY_CONSTRAINTS]
-"""The key of an A/B test, e.g. "compass_experience"."""
+ABTestKey = Annotated[str, StringConstraints(strict=True, pattern=_KEY_PATTERN, min_length=1, max_length=24)]
+"""
+The key of an A/B test, e.g. "compass_experience". At most 24 characters: errors are tagged with it in Sentry as
+`ab_test.<key>`, and Sentry tag keys are at most 32 characters.
+"""
 
-ArmKey = Annotated[str, _KEY_CONSTRAINTS]
+ArmKey = Annotated[str, StringConstraints(strict=True, pattern=_KEY_PATTERN, min_length=1, max_length=64)]
 """The key of an arm of an A/B test, e.g. "CLASSIC"."""
 
 Share = Annotated[float, Field(strict=True, ge=0, le=1)]
@@ -64,3 +68,27 @@ class Assignment(BaseModel):
     def not_in_ab_test(cls, ab_test_key: ABTestKey, arm: ArmKey) -> "Assignment":
         """:return: the given arm, without the user taking part in the A/B test."""
         return cls(ab_test_key=ab_test_key, arm=arm, in_ab_test=False, sticky=False)
+
+
+class Exposure(BaseModel):
+    """A user (or session) taking part in an A/B test, in the arm they got."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ab_test_key: ABTestKey
+
+    arm: ArmKey
+
+    bucket_version: int
+    """The A/B test's bucket version: a new one assigns everyone again, so it is a new exposure."""
+
+    unit: AssignmentUnit
+
+    user_id: str
+
+    session_id: int | None
+    """The session, for A/B tests whose unit is `session`. None for those whose unit is `user`."""
+
+
+ExposureRecorder = Callable[[Exposure], Awaitable[None]]
+"""Records an exposure. Called for every assignment of a user in an A/B test, so it must ignore repeats."""

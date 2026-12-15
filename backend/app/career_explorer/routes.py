@@ -21,6 +21,7 @@ from app.conversations.constants import MAX_MESSAGE_LENGTH
 from app.i18n.translation_service import get_i18n_manager
 from app.metrics.services.get_metrics_service import get_metrics_service
 from app.metrics.services.service import IMetricsService
+from app.ab_testing.request_context import bind_ab_tests_of_user
 from app.observability.treatment_group import bind_treatment_group
 from app.server_dependencies.database_collections import Collections
 from app.server_dependencies.db_dependencies import CompassDBProvider
@@ -142,6 +143,7 @@ def add_career_explorer_routes(app: FastAPI, authentication: Authentication):
 
             # Tag the turn's trace with the user's treatment group
             await bind_treatment_group(user_info.user_id, user_preferences_repository)
+            await bind_ab_tests_of_user(user_info.user_id, None, user_preferences_repository)
 
             return await service.send_message(user_info.user_id, body.user_input)
         except ValueError as e:

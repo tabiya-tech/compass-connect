@@ -10,13 +10,15 @@ Everything that turns our config and attributes into GrowthBook's shapes is in t
 
 import logging
 from datetime import datetime, timezone
+from typing import Any
 
 from growthbook import AbstractAsyncStickyBucketService, Experiment, GrowthBookClient, Options, Result, UserContext
-from growthbook.common_types import VariationMeta
+from growthbook.common_types import AsyncTrackingCallback, VariationMeta
 
 from app.ab_testing.config import ABTestConfig, ABTestsConfig, Targeting
 from app.ab_testing.service import IABTestingService
-from app.ab_testing.types import ABTestAttributes, ABTestKey, ArmKey, Assignment, AssignmentUnit
+from app.ab_testing.types import ABTestAttributes, ABTestKey, ArmKey, Assignment, AssignmentUnit, Exposure, \
+    ExposureRecorder
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +64,31 @@ def to_growthbook_condition(targeting: Targeting) -> dict[str, dict[str, float]]
     return {SIGNED_UP_AT_ATTRIBUTE: {"$gte": to_unix_seconds(targeting.signed_up_after)}}
 
 
+def to_exposure(ab_test_key: ABTestKey, ab_test: ABTestConfig, arm: ArmKey,
+                growthbook_attributes: dict[str, Any]) -> Exposure:
+    """:return: the exposure GrowthBook reported, from the attributes it assigned the arm with."""
+    session_id = growthbook_attributes.get(hash_attribute(AssignmentUnit.SESSION))
+    return Exposure(
+        ab_test_key=ab_test_key,
+        arm=arm,
+        bucket_version=ab_test.bucket_version,
+        unit=ab_test.unit,
+        user_id=growthbook_attributes[hash_attribute(AssignmentUnit.USER)],
+        session_id=int(session_id) if ab_test.unit == AssignmentUnit.SESSION and session_id is not None else None)
+
+
+def to_exposure_callback(config: ABTestsConfig, record_exposure: ExposureRecorder) -> AsyncTrackingCallback:
+    """:return: GrowthBook's exposure callback (`on_experiment_viewed`), recording each exposure it reports."""
+
+    # GrowthBook calls it by keyword, with these parameter names
+    async def _on_experiment_viewed(*, experiment: Experiment[Any], result: Result[Any],
+                                    user_context: UserContext) -> None:
+        await record_exposure(
+            to_exposure(experiment.key, config[experiment.key], result.value, user_context.attributes))
+
+    return _on_experiment_viewed
+
+
 def build_growthbook_experiment(key: ABTestKey, config: ABTestConfig) -> Experiment[ArmKey]:
     """
     :return: the GrowthBook experiment (its name for an A/B test) for the config. The default arm comes first,
@@ -90,11 +117,17 @@ class GrowthBookABTestingService(IABTestingService):
                                         for key, ab_test in config.items()}
 
     @classmethod
-    async def create(cls, config: ABTestsConfig,
-                     sticky_bucket_service: AbstractAsyncStickyBucketService) -> "GrowthBookABTestingService":
-        """:return: a started service."""
+    async def create(cls, config: ABTestsConfig, sticky_bucket_service: AbstractAsyncStickyBucketService,
+                     record_exposure: ExposureRecorder | None = None) -> "GrowthBookABTestingService":
+        """
+        :param record_exposure: Called each time a user is assigned an arm of an A/B test they take part in, in the
+            background: it does not delay the assignment, and its errors are logged by GrowthBook.
+        :return: a started service.
+        """
         # no client_key: GrowthBook does not fetch anything, it only evaluates the A/B tests we give it
-        client = GrowthBookClient(Options(api_host=None, client_key=None, sticky_bucket_service=sticky_bucket_service))
+        client = GrowthBookClient(Options(api_host=None, client_key=None, sticky_bucket_service=sticky_bucket_service,
+                                          on_experiment_viewed=(to_exposure_callback(config, record_exposure)
+                                                                if record_exposure else None)))
         # the client needs features loaded before it evaluates; ours are all defined in code
         await client.set_features({})
         return cls(config, client)

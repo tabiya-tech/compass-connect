@@ -35,6 +35,7 @@ from app.constants.errors import HTTPErrorResponse
 from app.context_vars import user_profile_context_var, user_language_ctx_var
 from app.i18n.translation_service import get_i18n_manager
 from app.conversations.constants import MAX_MESSAGE_LENGTH
+from app.ab_testing.request_context import bind_ab_tests_of_user
 from app.observability.treatment_group import bind_treatment_group
 from app.server_dependencies.db_dependencies import CompassDBProvider
 from app.users.auth import Authentication, UserInfo
@@ -259,6 +260,7 @@ def add_career_readiness_routes(app: FastAPI, authentication: Authentication):
 
             # Tag the turn's trace with the user's treatment group
             await bind_treatment_group(user_info.user_id, user_preferences_repository)
+            await bind_ab_tests_of_user(user_info.user_id, None, user_preferences_repository)
 
             return await service.send_message(
                 user_info.user_id, module_id, conversation_id, body.user_input

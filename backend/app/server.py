@@ -414,7 +414,9 @@ async def lifespan(_app: FastAPI):
                                 embeddings_model_name=app_cfg.embeddings_model_name),
     )
 
-    await start_ab_testing(app_cfg.ab_tests, application_db)
+    metrics_service = await get_metrics_service(
+        metrics_db, app_cfg, await get_user_preferences_repository(application_db))
+    await start_ab_testing(app_cfg.ab_tests, application_db, metrics_service)
 
     # We are initializing the feature loader here
     # so that plugins will be loaded after the application is initialized.
@@ -422,10 +424,8 @@ async def lifespan(_app: FastAPI):
 
     # Start the chat bots once the databases are ready: they register their webhooks in the background.
     if channel_bots:
-        channels_metrics_service = await get_metrics_service(
-            metrics_db, app_cfg, await get_user_preferences_repository(application_db))
         for channel_bot in channel_bots:
-            await channel_bot.start(channels_metrics_service)
+            await channel_bot.start(metrics_service)
 
     logger.info("Application started successfully.")
     # noinspection PyUnresolvedReferences

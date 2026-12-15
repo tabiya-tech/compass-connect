@@ -13,7 +13,7 @@ from app.ab_testing.config import ABTestConfig, ABTestsConfig, Targeting
 from app.ab_testing.growthbook_service import SIGNED_UP_AT_ATTRIBUTE, GrowthBookABTestingService, \
     to_growthbook_condition
 from app.ab_testing.sticky_bucket_service import STICKY_BUCKETS_COLLECTION, MongoStickyBucketService
-from app.ab_testing.types import ABTestAttributes, Assignment, AssignmentUnit
+from app.ab_testing.types import ABTestAttributes, Assignment, AssignmentUnit, Exposure, ExposureRecorder
 
 GIVEN_KEY = "given_ab_test"
 GIVEN_DEFAULT = "CONTROL"
@@ -32,6 +32,15 @@ def _attributes(user_id: str, session_id: int | None = 1, signed_up_at: datetime
     return ABTestAttributes(user_id=user_id, session_id=session_id, signed_up_at=signed_up_at)
 
 
+def _recorder(exposures: list[Exposure]) -> ExposureRecorder:
+    """:return: records the exposures into the given list."""
+
+    async def _record(exposure: Exposure) -> None:
+        exposures.append(exposure)
+
+    return _record
+
+
 @pytest_asyncio.fixture
 async def application_db(in_memory_application_database: Awaitable[AsyncIOMotorDatabase]) -> AsyncIOMotorDatabase:
     return await in_memory_application_database
@@ -43,10 +52,11 @@ async def start_service(application_db: AsyncIOMotorDatabase) -> AsyncIterator[S
     started: list[GrowthBookABTestingService] = []
 
     async def _start(config: ABTestsConfig,
-                     sticky_bucket_service: AbstractAsyncStickyBucketService | None = None) \
-            -> GrowthBookABTestingService:
+                     sticky_bucket_service: AbstractAsyncStickyBucketService | None = None,
+                     exposures: list[Exposure] | None = None) -> GrowthBookABTestingService:
         service = await GrowthBookABTestingService.create(
-            config, sticky_bucket_service or MongoStickyBucketService(application_db))
+            config, sticky_bucket_service or MongoStickyBucketService(application_db),
+            _recorder(exposures) if exposures is not None else None)
         started.append(service)
         return service
 
@@ -295,3 +305,58 @@ class TestGrowthBookABTestingService:
         # THEN they get the default, outside the A/B test, and the request does not fail
         assert actual == Assignment(ab_test_key=GIVEN_KEY, arm=GIVEN_DEFAULT, in_ab_test=False,
                                     sticky=False)
+
+
+class TestExposures:
+    @pytest.mark.asyncio
+    async def test_reports_a_user_taking_part_once(self, start_service: ServiceFactory):
+        # GIVEN an A/B test every user takes part in, everyone going to ARM_A
+        exposures: list[Exposure] = []
+        service = await start_service(_config(bucket_version=3), exposures=exposures)
+
+        # WHEN a user is assigned twice
+        await _assign(service, _attributes("user-1", session_id=42))
+        await _assign(service, _attributes("user-1", session_id=42))
+        await service.close()  # waits for the exposures to be reported
+
+        # THEN their exposure is reported once, for the user only
+        assert exposures == [Exposure(ab_test_key=GIVEN_KEY, arm="ARM_A", bucket_version=3, unit=AssignmentUnit.USER,
+                                      user_id="user-1", session_id=None)]
+
+    @pytest.mark.asyncio
+    async def test_reports_the_session_of_a_session_based_ab_test(self, start_service: ServiceFactory):
+        # GIVEN a session-based A/B test
+        exposures: list[Exposure] = []
+        service = await start_service(_config(unit=AssignmentUnit.SESSION), exposures=exposures)
+
+        # WHEN a user is assigned in two sessions
+        await _assign(service, _attributes("user-1", session_id=1))
+        await _assign(service, _attributes("user-1", session_id=2))
+        await service.close()
+
+        # THEN an exposure is reported for each session
+        assert [(exposure.user_id, exposure.session_id) for exposure in exposures] == [("user-1", 1), ("user-1", 2)]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("given_config, given_attributes", [
+        pytest.param({"targeting": Targeting(signed_up_after=datetime(2027, 1, 15, tzinfo=timezone.utc))},
+                     _attributes("existing", signed_up_at=datetime(2026, 1, 1, tzinfo=timezone.utc)),
+                     id="not targeted"),
+        pytest.param({"enabled": False}, _attributes("user-1"), id="disabled"),
+        pytest.param({"unit": AssignmentUnit.SESSION}, _attributes("user-1", session_id=None),
+                     id="session-based, without a session"),
+    ])
+    async def test_reports_no_exposure_for_a_user_outside_the_ab_test(self, start_service: ServiceFactory,
+                                                                       given_config: dict[str, Any],
+                                                                       given_attributes: ABTestAttributes):
+        # GIVEN an A/B test the user does not take part in
+        exposures: list[Exposure] = []
+        service = await start_service(_config(**given_config), exposures=exposures)
+
+        # WHEN they are assigned
+        actual = await _assign(service, given_attributes)
+        await service.close()
+
+        # THEN they get the default arm, and no exposure is reported
+        assert not actual.in_ab_test
+        assert not exposures

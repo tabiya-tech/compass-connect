@@ -3,6 +3,7 @@ from typing import Awaitable, Dict, Any
 from unittest.mock import AsyncMock
 
 import pytest
+from pymongo.errors import DuplicateKeyError
 
 from app.app_config import ApplicationConfig
 from app.conversations.reactions.types import ReactionKind, DislikeReason
@@ -12,9 +13,21 @@ from app.metrics.types import ConversationPhaseLiteral, ConversationPhaseEvent, 
     FeedbackProvidedEvent, FeedbackTypeLiteral, FeedbackRatingValueEvent, \
     CVFormatLiteral, CVDownloadedEvent, DeviceSpecificationEvent, UserLocationEvent, ExperienceDiscoveredEvent, \
     ExperienceExploredEvent, UIInteractionEvent, ExperienceChangedEvent, SkillChangedEvent, SectorEngagementEvent, \
-    JobMatchesGeneratedEvent, JobViewedEvent
+    JobMatchesGeneratedEvent, JobViewedEvent, ABTestExposureEvent
 from common_libs.test_utilities import get_random_user_id, get_random_session_id, get_random_printable_string
 from common_libs.time_utilities import mongo_date_to_datetime, truncate_microseconds, get_now
+
+
+def get_ab_test_exposure_event(*, user_id: str | None = None, ab_test_key: str = "given_ab_test", arm: str = "ARM_A",
+                               bucket_version: int = 0, session_id: int | None = None) -> ABTestExposureEvent:
+    return ABTestExposureEvent(
+        user_id=user_id or get_random_user_id(),
+        ab_test_key=ab_test_key,
+        arm=arm,
+        bucket_version=bucket_version,
+        unit="session" if session_id is not None else "user",
+        session_id=session_id,
+    )
 
 
 @pytest.fixture(scope="function")
@@ -900,6 +913,90 @@ class TestRecordEvent:
 
                 # THEN each (user, listing) pair gets its own document
                 assert await repository.collection.count_documents({}) == 2
+
+        class TestABTestExposureEvent:
+            @pytest.mark.asyncio
+            async def test_keeps_only_the_first_exposure_of_a_user(
+                    self,
+                    get_metrics_repository: Awaitable[MetricsRepository],
+                    setup_application_config: ApplicationConfig
+            ):
+                # GIVEN the first exposure of a user to an A/B test is recorded
+                given_user_id = get_random_user_id()
+                given_first = get_ab_test_exposure_event(user_id=given_user_id, arm="ARM_A")
+                repository = await get_metrics_repository
+                await repository.record_event([given_first])
+
+                # WHEN another exposure of the same user to the same A/B test is recorded later (e.g. by another
+                # backend instance, which did not see the first one)
+                given_repeat = get_ab_test_exposure_event(user_id=given_user_id, arm="ARM_B")
+                await repository.record_event([given_repeat])
+
+                # THEN only the first exposure is stored
+                assert await repository.collection.count_documents({}) == 1
+                actual_stored_event = await repository.collection.find_one({})
+                _assert_metric_event_fields_match(given_first.model_dump(), actual_stored_event)
+
+            @pytest.mark.asyncio
+            @pytest.mark.parametrize("given_other", [
+                pytest.param({"user_id": "another-user"}, id="another user"),
+                pytest.param({"ab_test_key": "another_ab_test"}, id="another A/B test"),
+                pytest.param({"bucket_version": 1}, id="a new bucket version"),
+            ])
+            async def test_another_user_ab_test_or_bucket_version_is_its_own_exposure(
+                    self,
+                    get_metrics_repository: Awaitable[MetricsRepository],
+                    setup_application_config: ApplicationConfig,
+                    given_other: dict[str, Any]
+            ):
+                # GIVEN the exposure of a user to an A/B test
+                given_user_id = get_random_user_id()
+                repository = await get_metrics_repository
+
+                # WHEN an exposure that differs by the user, the A/B test or the bucket version is recorded too
+                await repository.record_event([get_ab_test_exposure_event(user_id=given_user_id),
+                                               get_ab_test_exposure_event(**({"user_id": given_user_id} | given_other))])
+
+                # THEN both are stored
+                assert await repository.collection.count_documents({}) == 2
+
+            @pytest.mark.asyncio
+            async def test_each_session_of_a_session_based_ab_test_has_its_own_exposure(
+                    self,
+                    get_metrics_repository: Awaitable[MetricsRepository],
+                    setup_application_config: ApplicationConfig
+            ):
+                # GIVEN a user exposed to a session-based A/B test in two sessions, twice in the first one
+                given_user_id = get_random_user_id()
+                given_first_session, given_second_session = 1, 2
+                repository = await get_metrics_repository
+
+                # WHEN the exposures are recorded
+                await repository.record_event([
+                    get_ab_test_exposure_event(user_id=given_user_id, session_id=given_first_session),
+                    get_ab_test_exposure_event(user_id=given_user_id, session_id=given_first_session),
+                    get_ab_test_exposure_event(user_id=given_user_id, session_id=given_second_session)])
+
+                # THEN there is one exposure per session
+                assert await repository.collection.count_documents({}) == 2
+
+            @pytest.mark.asyncio
+            async def test_the_metrics_db_rejects_a_duplicate_exposure(
+                    self,
+                    get_metrics_repository: Awaitable[MetricsRepository],
+                    setup_application_config: ApplicationConfig
+            ):
+                # GIVEN a stored exposure
+                given_event = get_ab_test_exposure_event()
+                repository = await get_metrics_repository
+                await repository.record_event([given_event])
+
+                # WHEN the same exposure is inserted as a new document (as two backend instances upserting it at the
+                # same time could)
+                # THEN the unique index rejects it
+                with pytest.raises(DuplicateKeyError):
+                    await repository.collection.insert_one(MetricsRepository._to_db_doc(  # pylint: disable=protected-access
+                        get_ab_test_exposure_event(user_id=given_event.user_id)))
 
 
 class TestGetSectorNamesForUser:
