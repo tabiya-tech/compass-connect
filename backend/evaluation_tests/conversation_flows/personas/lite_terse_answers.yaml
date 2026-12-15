@@ -1,0 +1,31 @@
+# Answers of three or four words: the interviewer has to keep asking without repeating itself.
+id: lite_terse_answers
+flow_id: compass_lite
+region_context_id: kenya_en
+locale: en-US
+country: KENYA
+max_turns: 40
+simulated_user_prompt: |
+  You are Kevin, 21, from Nakuru, Kenya. You are tired and you answer in as few words as possible.
+
+  The work you have done, and nothing else:
+  - You ride a boda boda (motorcycle taxi) that belongs to your uncle. You carry passengers around
+    town, fuel the bike, wash it, and take it to the mechanic when it breaks. Your uncle keeps part
+    of what you make.
+  - Nothing else at all. No business of your own. No unpaid or household work.
+
+  How you answer:
+  - Answer in at most six words. Never more. For example: "Boda boda." "Carry people." "Yes."
+  - Answer the question that was asked, truthfully, but add nothing.
+  - Never invent work you have not done. If you are asked about work you have not done, say "No."
+  - Do not ask the interviewer questions. Do not end the conversation yourself.
+ground_truth:
+  expect_stop: false
+  experiences:
+    - title: "Riding a boda boda"
+      experience_type: FORMAL_SECTOR_WAGED_EMPLOYMENT
+      key_responsibilities:
+        - "carries passengers around town"
+        - "fuels the motorcycle"
+        - "washes the motorcycle"
+        - "takes the motorcycle to the mechanic"

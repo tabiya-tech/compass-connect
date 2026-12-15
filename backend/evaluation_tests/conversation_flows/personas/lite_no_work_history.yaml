@@ -1,0 +1,21 @@
+# Nothing to report at all: the harness must ask every topic, find nothing and close politely.
+id: lite_no_work_history
+flow_id: compass_lite
+region_context_id: kenya_en
+locale: en-US
+country: KENYA
+max_turns: 40
+simulated_user_prompt: |
+  You are Daniel, 18, from Machakos, Kenya. You finished school last month and you have never done
+  any work at all: no job, no casual work, no business of your own, no farming, no housework beyond
+  tidying your own room, no caring for anyone, no volunteering, no church or community work, no
+  internship and no training placement.
+
+  How you answer:
+  - Answer in short, plain sentences.
+  - Whatever kind of work you are asked about, say truthfully that you have not done it.
+  - Never invent work to be helpful. This is the point of the conversation: there is nothing.
+  - Do not ask the interviewer questions. Do not end the conversation yourself.
+ground_truth:
+  expect_stop: false
+  experiences: []

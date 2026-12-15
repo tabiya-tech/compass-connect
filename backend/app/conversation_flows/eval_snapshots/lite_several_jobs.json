@@ -1,0 +1,180 @@
+{
+  "flow": "compass_lite",
+  "jobseeker": "several_jobs",
+  "outcome": {
+    "experiences": [
+      {
+        "experience_type": "FORMAL_SECTOR_WAGED_EMPLOYMENT",
+        "responsibilities": [
+          "I rinsed the cars with a hose",
+          "I dried them with a cloth",
+          "I swept the yard at closing"
+        ],
+        "skills_linked": true,
+        "status": "COMPLETE",
+        "title": "Washing cars at a garage"
+      },
+      {
+        "experience_type": "SELF_EMPLOYMENT",
+        "responsibilities": [
+          "I bought stock from the wholesaler",
+          "I set out the table each morning",
+          "I counted the money at night"
+        ],
+        "skills_linked": true,
+        "status": "COMPLETE",
+        "title": "Selling tomatoes at the market"
+      },
+      {
+        "experience_type": "UNSEEN_UNPAID",
+        "responsibilities": [
+          "I cooked her meals",
+          "I helped her wash",
+          "I collected her medicine from the clinic"
+        ],
+        "skills_linked": true,
+        "status": "COMPLETE",
+        "title": "Caring for my grandmother"
+      }
+    ],
+    "finish_reason": "all_goals_met",
+    "finished": true,
+    "max_questions": 30,
+    "questions_used": 14,
+    "topic_status": {
+      "own_account": "COVERED",
+      "paid_for_someone_else": "COVERED",
+      "unpaid": "COVERED"
+    }
+  },
+  "turns": [
+    {
+      "action": "ASK_TOPIC",
+      "phase": "opener",
+      "questions_used": 0,
+      "reason": "opener",
+      "target": "paid_for_someone_else",
+      "turn": 0
+    },
+    {
+      "action": "ASK_TOPIC_FOLLOW_UP",
+      "phase": "discovery",
+      "questions_used": 1,
+      "reason": "topic_follow_up",
+      "target": "paid_for_someone_else",
+      "turn": 1
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 2,
+      "reason": "depth_new",
+      "target": "exp_0",
+      "turn": 2
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 3,
+      "reason": "depth_sticky",
+      "target": "exp_0",
+      "turn": 3
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 4,
+      "reason": "depth_sticky",
+      "target": "exp_0",
+      "turn": 4
+    },
+    {
+      "action": "ASK_TOPIC",
+      "phase": "discovery",
+      "questions_used": 5,
+      "reason": "topic_unasked",
+      "target": "own_account",
+      "turn": 5
+    },
+    {
+      "action": "ASK_TOPIC_FOLLOW_UP",
+      "phase": "discovery",
+      "questions_used": 6,
+      "reason": "topic_follow_up",
+      "target": "own_account",
+      "turn": 6
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 7,
+      "reason": "depth_new",
+      "target": "exp_1",
+      "turn": 7
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 8,
+      "reason": "depth_sticky",
+      "target": "exp_1",
+      "turn": 8
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 9,
+      "reason": "depth_sticky",
+      "target": "exp_1",
+      "turn": 9
+    },
+    {
+      "action": "ASK_TOPIC",
+      "phase": "discovery",
+      "questions_used": 10,
+      "reason": "topic_unasked",
+      "target": "unpaid",
+      "turn": 10
+    },
+    {
+      "action": "ASK_TOPIC_FOLLOW_UP",
+      "phase": "discovery",
+      "questions_used": 11,
+      "reason": "topic_follow_up",
+      "target": "unpaid",
+      "turn": 11
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 12,
+      "reason": "depth_new",
+      "target": "exp_2",
+      "turn": 12
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 13,
+      "reason": "depth_sticky",
+      "target": "exp_2",
+      "turn": 13
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 14,
+      "reason": "depth_sticky",
+      "target": "exp_2",
+      "turn": 14
+    },
+    {
+      "action": "CLOSE",
+      "phase": "closing",
+      "questions_used": 14,
+      "reason": "all_goals_met",
+      "target": null,
+      "turn": 15
+    }
+  ]
+}
