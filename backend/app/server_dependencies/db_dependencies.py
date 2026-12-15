@@ -7,6 +7,7 @@ from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from common_libs.environment_settings.mongo_db_settings import MongoDbSettings
 from app.app_config import get_application_config
 from app.integration.repository import create_integration_indexes
+from app.metrics.constants import EventType
 from .database_collections import Collections
 
 
@@ -359,6 +360,16 @@ class CompassDBProvider:
                 ("anonymized_session_id", 1),
                 ("message_id", 1)
             ], sparse=True)
+
+            # One exposure per user (or session) per A/B test and bucket version, even when two backend instances
+            # record the same first exposure at once (see MetricsRepository.record_event).
+            await metrics_db.get_collection(Collections.COMPASS_METRICS).create_index([
+                ("ab_test_key", 1),
+                ("bucket_version", 1),
+                ("anonymized_user_id", 1),
+                ("anonymized_session_id", 1),
+            ], unique=True, partialFilterExpression={"event_type": EventType.AB_TEST_EXPOSURE.value},
+                name="ab_test_exposure_unique")
 
             logger.info("Finished creating indexes for the metrics database")
         except Exception as e:

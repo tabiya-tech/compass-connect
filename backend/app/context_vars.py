@@ -1,4 +1,6 @@
 import contextvars
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -47,6 +49,11 @@ sub_module_ctx_var = contextvars.ContextVar("sub_module", default=":none:")
 # `user_preferences.experiments.treatment_group`. Set by the routes that open a trace, and used to
 # tag LLM traces so they can be split by treatment group.
 treatment_group_ctx_var = contextvars.ContextVar("treatment_group", default=":none:")
+
+# The arms of the A/B tests the current user (or session) takes part in, A/B test key to arm. Bound once per request by
+# `app.ab_testing.request_context.bind_ab_tests`, and used to tag LLM traces and metric events. Read-only: rebind it,
+# never change it in place.
+ab_tests_ctx_var = contextvars.ContextVar[Mapping[str, str]]("ab_tests", default=MappingProxyType({}))
 
 # LLM call duration in milliseconds (for current operation)
 llm_call_duration_ms_ctx_var = contextvars.ContextVar(

@@ -164,6 +164,20 @@ class MetricsRepository(IMetricsRepository):
                         },
                         upsert=True,
                     ))
+                case EventType.AB_TEST_EXPOSURE:
+                    #  Only the first exposure of a user (or session) to an A/B test is kept: GrowthBook reports one on
+                    #  every assignment, and only skips the repeats it saw itself, in the memory of one backend instance.
+                    commands.append(UpdateOne(
+                        {
+                            "event_type": {"$eq": EventType.AB_TEST_EXPOSURE.value},
+                            "ab_test_key": {"$eq": event.ab_test_key},
+                            "bucket_version": {"$eq": event.bucket_version},
+                            "anonymized_user_id": {"$eq": event.anonymized_user_id},
+                            "anonymized_session_id": {"$eq": event.anonymized_session_id},
+                        },
+                        {"$setOnInsert": self._to_db_doc(event)},
+                        upsert=True,
+                    ))
                 case _:
                     commands.append(InsertOne(self._to_db_doc(event)))
         return await self.collection.bulk_write(commands)

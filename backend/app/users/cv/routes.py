@@ -5,6 +5,7 @@ from http import HTTPStatus
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 
 from app.constants.errors import HTTPErrorResponse
+from app.ab_testing.request_context import bind_ab_tests_of_user
 from app.observability.treatment_group import bind_treatment_group
 from app.users.auth import Authentication, UserInfo
 from app.users.cv.constants import (
@@ -203,6 +204,7 @@ def add_user_cv_routes(users_router: APIRouter, auth: Authentication):
             # Tag the extraction trace with the user's treatment group. The extraction runs in a
             # background task, which inherits the request context, and so the treatment group too.
             await bind_treatment_group(user_id, user_preferences_repository)
+            await bind_ab_tests_of_user(user_id, None, user_preferences_repository)
             upload_id = await service.parse_cv(
                 user_id=user_id,
                 file_bytes=file_bytes,

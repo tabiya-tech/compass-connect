@@ -7,6 +7,7 @@ spans that would actually be exported without any network access.
 
 import asyncio
 import logging
+from types import MappingProxyType
 from typing import Iterator
 
 import pytest
@@ -17,6 +18,7 @@ from app.context_vars import (
     session_id_ctx_var,
     sub_module_ctx_var,
     treatment_group_ctx_var,
+    ab_tests_ctx_var,
     user_id_ctx_var,
 )
 from common_libs.observability.config import TracingConfig
@@ -357,6 +359,35 @@ class TestTraceAttributes:
         actual_span = recorded_spans.by_name("conversation.turn")
         assert not [tag for tag in actual_span.attributes["langfuse.trace.tags"] if tag.startswith("treatment_group:")]
         assert "langfuse.trace.metadata.treatment_group" not in actual_span.attributes
+
+    def test_tags_the_trace_with_each_ab_test_arm(self, recorded_spans):
+        """Tags the trace with the arm of each A/B test the user takes part in."""
+        # GIVEN a request whose user takes part in two A/B tests
+        given_ab_tests = {"compass_experience": "grid_s3_b_d3", "welcome_message": "FRIENDLY_GREETING"}
+        token = ab_tests_ctx_var.set(MappingProxyType(given_ab_tests))
+
+        try:
+            # WHEN a root trace is opened
+            with start_trace(name="conversation.turn", module="Build your Profile"):
+                pass
+        finally:
+            ab_tests_ctx_var.reset(token)
+
+        # THEN expect an ab_test:<key>:<arm> tag per A/B test, so traces can be filtered by arm
+        actual_tags = recorded_spans.by_name("conversation.turn").attributes["langfuse.trace.tags"]
+        for key, arm in given_ab_tests.items():
+            assert f"ab_test:{key}:{arm}" in actual_tags
+
+    def test_omits_the_ab_tests_when_the_user_takes_part_in_none(self, recorded_spans):
+        """Omits the A/B test tags when the user takes part in none."""
+        # GIVEN a request whose user takes part in no A/B test
+        # WHEN a root trace is opened
+        with start_trace(name="conversation.turn", module="Build your Profile"):
+            pass
+
+        # THEN expect no A/B test tag
+        actual_tags = recorded_spans.by_name("conversation.turn").attributes["langfuse.trace.tags"]
+        assert not [tag for tag in actual_tags if tag.startswith("ab_test:")]
 
     def test_nests_observations_under_the_trace(self, recorded_spans):
         """Nests observations under the trace."""

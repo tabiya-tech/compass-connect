@@ -84,9 +84,21 @@ class TestParseABTestsConfig:
         with pytest.raises(ValueError):
             parse_ab_tests_config(json.dumps({"given_ab_test": given_ab_test}))
 
-    def test_rejects_an_invalid_ab_test_key(self):
+    @pytest.mark.parametrize("given_key", [
+        pytest.param("has space", id="not a letter, digit or underscore"),
+        pytest.param("a" * 25, id="longer than a Sentry tag allows"),
+    ])
+    def test_rejects_an_invalid_ab_test_key(self, given_key: str):
         # GIVEN an A/B test with an invalid key
         # WHEN the config is parsed
         # THEN it is rejected
         with pytest.raises(ValueError):
-            parse_ab_tests_config(json.dumps({"has space": _ab_test()}))
+            parse_ab_tests_config(json.dumps({given_key: _ab_test()}))
+
+    def test_accepts_the_longest_ab_test_key(self):
+        # GIVEN an A/B test whose key is as long as a Sentry tag allows
+        given_key = "a" * 24
+
+        # WHEN the config is parsed
+        # THEN it is accepted
+        assert given_key in parse_ab_tests_config(json.dumps({given_key: _ab_test()}))

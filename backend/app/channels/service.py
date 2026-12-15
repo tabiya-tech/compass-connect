@@ -27,6 +27,7 @@ from app.i18n.translation_service import t
 from app.i18n.types import Locale
 from app.metrics.services.service import IMetricsService
 from app.metrics.types import BotConversationInitializedEvent, BotUserAccountCreatedEvent
+from app.ab_testing.request_context import bind_ab_tests
 from app.observability.treatment_group import set_treatment_group
 from app.users.generate_session_id import generate_new_session_id
 from app.users.plain_personal_data.service import IPlainPersonalDataService, format_plain_personal_data_for_prompt
@@ -269,6 +270,8 @@ class ChannelGatewayService(IChannelGatewayService):
         await self._user_preferences.update_user_preference(
             user_id, UserPreferencesRepositoryUpdateRequest(sessions=[new_session_id, *preferences.sessions]))
         session_id_ctx_var.set(new_session_id)
+        # the arms of session-based A/B tests are the new session's
+        await bind_ab_tests(user_id, new_session_id, preferences.accepted_tc)
         self._logger.info("Started the session %s for the user %s", new_session_id, user_id)
         return new_session_id
 
@@ -277,6 +280,7 @@ class ChannelGatewayService(IChannelGatewayService):
         Set the rest of the context the web app sets for a conversation turn (see app/conversations/routes.py).
         """
         set_treatment_group(preferences.experiments)
+        await bind_ab_tests(user_id, preferences.sessions[0], preferences.accepted_tc)
         plain_personal_data = await self._plain_personal_data_service.get(user_id)
         if plain_personal_data:
             user_profile_context_var.set(format_plain_personal_data_for_prompt(plain_personal_data))

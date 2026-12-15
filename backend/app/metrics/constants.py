@@ -18,6 +18,7 @@ class EventType(Enum):
     BOT_USER_ACCOUNT_CREATED = 100012
     BOT_CONVERSATION_INITIALIZED = 100013
     BOT_INITIALIZED = 100014
+    AB_TEST_EXPOSURE = 100015
 
     # Frontend events
     # As a convention, all events created on the frontend should start with 20000

@@ -37,6 +37,7 @@ from app.conversations.service import (
 from app.conversations.types import ConversationInput, ConversationResponse
 from app.errors.constants import NO_PERMISSION_FOR_SESSION
 from app.errors.errors import UnauthorizedSessionAccessError
+from app.ab_testing.request_context import bind_ab_tests
 from app.observability.treatment_group import set_treatment_group
 from app.job_preferences.get_job_preferences_service import get_job_preferences_service
 from app.job_preferences.service import IJobPreferencesService
@@ -183,6 +184,8 @@ def add_conversation_routes(app: FastAPI, authentication: Authentication):
             client_id_ctx_var.set(current_user_preferences.client_id)
             # and the treatment group, so the turn's trace is tagged with it
             set_treatment_group(current_user_preferences.experiments)
+            # and the A/B test arms, so the turn's trace, metric events and errors are tagged with them
+            await bind_ab_tests(user_id, session_id, current_user_preferences.accepted_tc)
 
             # Set user profile context from plain personal data
             plain_personal_data = await plain_personal_data_service.get(user_id)
