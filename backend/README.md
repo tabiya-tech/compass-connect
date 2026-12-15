@@ -181,6 +181,7 @@ The backend uses the following environment variables:
   - `eventLevel` (string): Send Python logs at or above this level to Sentry as events (`debug|info|warning|error|critical`; default `error`)
 - `TARGET_ENVIRONMENT`: (optional) The target environment where the backend is running. When set to `dev` or `local`, CORS will be set to allow all origins.
 - `BACKEND_FEATURES`: (optional) A JSON like dictionary with the features enabled status and configurations specific to each feature.
+- `BACKEND_AB_TESTS`: (optional) The A/B tests to run, as JSON: A/B test key to its arms, shares and targeting. Unset, there are none. See [app/ab_testing/README.md](app/ab_testing/README.md).
 - `BACKEND_EXPERIENCE_PIPELINE_CONFIG`: (optional) The configuration for the experience pipeline as a JSON like dictionary. See `class ExperiencePipelineConfig`.
 - `GLOBAL_DISABLE_REGISTRATION_CODE`: (optional) Set to `True` to bypass registration code validation for authenticated user registration. When enabled, authenticated users can create user preferences without providing an invitation code. Defaults to `False`.
   > **Security Note:** This should only be enabled in controlled environments (testing, demos, or deployments with external access control).  

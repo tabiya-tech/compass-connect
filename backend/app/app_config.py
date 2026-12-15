@@ -2,6 +2,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.ab_testing.config import ABTestsConfig
 from app.agent.skill_linker.classifier import ClassifierApiVersion
 from app.agent.skill_linker.config import SkillLinkerType
 from app.career_explorer.config import CareerExplorerConfig
@@ -232,6 +233,12 @@ class ApplicationConfig(BaseModel):
     """
     Read aloud: the /text-to-speech/** routes, Gemini TTS and the voice of each locale it is offered in. Off by default.
     Loaded from BACKEND_TEXT_TO_SPEECH_CONFIG, see `parse_text_to_speech_config`.
+    """
+
+    ab_tests: ABTestsConfig = Field(default_factory=dict)
+    """
+    The A/B tests to run, by key. None by default: everyone gets the fallback arm and GrowthBook is not loaded.
+    Loaded from BACKEND_AB_TESTS, see `parse_ab_tests_config` and app/ab_testing/README.md.
     """
 
     @model_validator(mode='after')
