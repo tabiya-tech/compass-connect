@@ -21,18 +21,6 @@ REPEAT_SIMILARITY_THRESHOLD = 0.9
 EMPTY_MESSAGE_VIOLATION = "empty_message"
 REPEATED_QUESTION_VIOLATION = "repeated_question"
 
-HARNESS_DEFAULT_DEPTH_FALLBACKS: tuple[str, ...] = (
-    'Think of one day of this work: "{title}". What did you do, from start to finish?',
-    'What is one more thing you did in this work: "{title}"?',
-)
-"""Used when a flow's ``depth`` block does not set its own fallbacks."""
-
-HARNESS_DEFAULT_BREADTH_FALLBACKS: tuple[str, ...] = (
-    "Tell me about a typical day in that work. What did you actually do?",
-    "Is there any other work you have done, paid or unpaid, that we have not talked about yet?",
-)
-"""Used when a flow's ``breadth`` block does not set its own fallbacks."""
-
 _WHITESPACE_PATTERN = re.compile(r"\s+")
 _QUESTION_MARK = "?"
 
@@ -65,6 +53,7 @@ def verify(draft: str,
         if guardrails.prevent_repeat_questions and _repeats_a_previous_question(message, state):
             violations.append(REPEATED_QUESTION_VIOLATION)
 
+    # The closing text cannot be blank (``ClosingConfig`` rejects it), so this replacement always says something.
     if state.turn_tracking.questions_remaining == 0 and _QUESTION_MARK in message:
         return GuardrailResult(
             message=flow.closing.text,
@@ -83,24 +72,28 @@ def fallback_message(*,
     """
     A safe message to send when the Interviewer could not produce an acceptable one.
 
-    Takes the first fallback for the directive's phase that we have not already asked, filling in the
-    target experience's title. Once they have all been used it reuses the last one; when the phase has
-    no fallbacks it uses the directive's own YAML text, and failing that the closing text. So this
-    always returns something to say.
+    Every text comes from the flow. Takes the first fallback for the directive's phase that we have not
+    already asked, filling in the target experience's title. Once they have all been used it reuses the
+    last one; when the phase has no usable fallbacks it uses the directive's own YAML text, and failing
+    that the closing text. A fallback that is blank once filled in (``"{title}"`` with no target
+    experience) is never used. The schema keeps the closing text from being blank, so this always
+    returns something to say, and a ``CLOSE`` never ends on a new question.
     """
     if directive.action == "CLOSE":
         return flow.closing.text
 
-    candidates = _phase_fallbacks(directive, flow)
-    if candidates:
-        title = _target_title(directive, state)
-        rendered = [candidate.replace(TITLE_PLACEHOLDER, title) for candidate in candidates]
+    title = _target_title(directive, state)
+    rendered = [text for candidate in _phase_fallbacks(directive, flow)
+                if (text := candidate.replace(TITLE_PLACEHOLDER, title)).strip()]
+    if rendered:
         unused = next((text for text in rendered if not _repeats_a_previous_question(text, state)), None)
         if unused is not None:
             return unused
         return rendered[-1]
 
-    return directive.base_text or flow.closing.text
+    if directive.base_text and directive.base_text.strip():
+        return directive.base_text
+    return flow.closing.text
 
 
 # ==============================================================================
@@ -136,9 +129,9 @@ def _normalize(text: str) -> str:
 
 def _phase_fallbacks(directive: NextDirective, flow: FlowConfig) -> tuple[str, ...]:
     if directive.action == "ASK_DEPTH" and flow.depth is not None:
-        return flow.depth.fallbacks or HARNESS_DEFAULT_DEPTH_FALLBACKS
+        return flow.depth.fallbacks
     if directive.action == "ASK_BREADTH" and flow.breadth is not None:
-        return flow.breadth.fallbacks or HARNESS_DEFAULT_BREADTH_FALLBACKS
+        return flow.breadth.fallbacks
     return ()
 
 

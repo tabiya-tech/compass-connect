@@ -10,8 +10,6 @@ from app.conversation_flows.stages._test_fixtures import (
 )
 from app.conversation_flows.stages.guardrails import (
     EMPTY_MESSAGE_VIOLATION,
-    HARNESS_DEFAULT_BREADTH_FALLBACKS,
-    HARNESS_DEFAULT_DEPTH_FALLBACKS,
     REPEATED_QUESTION_VIOLATION,
     fallback_message,
     verify,
@@ -265,18 +263,6 @@ class TestFallbackMessage:
         # THEN expect the last one rather than nothing at all
         assert actual == given_bundle.flow.config.depth.fallbacks[-1].replace("{title}", "Selling tomatoes")
 
-    def test_falls_back_to_the_harness_defaults_when_the_flow_sets_none(self, given_bundle: FlowBundle):
-        # GIVEN a flow whose depth block has no fallbacks of its own
-        given_bundle_bare = make_bundle(depth={**given_bundle.flow.config.depth.model_dump(), "fallbacks": None})
-        given_state = _given_state_with_an_experience(given_bundle_bare)
-
-        # WHEN a depth fallback is needed
-        actual = fallback_message(directive=_given_directive(), state=given_state,
-                                  flow=given_bundle_bare.flow.config)
-
-        # THEN expect the harness default, with the title filled in
-        assert actual == HARNESS_DEFAULT_DEPTH_FALLBACKS[0].replace("{title}", "Selling tomatoes")
-
     def test_a_breadth_fallback_comes_from_the_breadth_block(self):
         # GIVEN a breadth-first flow partway through its breadth phase
         given_bundle = make_bundle(BREADTH_FIRST_FLOW_ID)
@@ -290,21 +276,6 @@ class TestFallbackMessage:
         # THEN expect the flow's first breadth fallback
         assert actual == given_bundle.flow.config.breadth.fallbacks[0]
 
-    def test_a_breadth_flow_without_fallbacks_uses_the_harness_defaults(self):
-        # GIVEN a breadth-first flow whose breadth block has no fallbacks of its own
-        given_loaded = make_bundle(BREADTH_FIRST_FLOW_ID)
-        given_bundle = make_bundle(BREADTH_FIRST_FLOW_ID,
-                                   breadth={**given_loaded.flow.config.breadth.model_dump(), "fallbacks": None})
-        given_state = _given_state_with_an_experience(given_bundle)
-        given_directive = NextDirective(action="ASK_BREADTH", ask_mode="adapted",
-                                        target=CurrentTarget(kind="breadth"), phase="breadth", reason="breadth")
-
-        # WHEN a fallback is needed
-        actual = fallback_message(directive=given_directive, state=given_state, flow=given_bundle.flow.config)
-
-        # THEN expect the harness default
-        assert actual == HARNESS_DEFAULT_BREADTH_FALLBACKS[0]
-
     def test_closing_always_falls_back_to_the_flows_closing_text(self, given_bundle: FlowBundle):
         # GIVEN a session being closed
         given_state = _given_state_with_an_experience(given_bundle)
@@ -315,8 +286,9 @@ class TestFallbackMessage:
         # WHEN a fallback is needed
         actual = fallback_message(directive=given_directive, state=given_state, flow=given_bundle.flow.config)
 
-        # THEN expect the flow's closing text
+        # THEN expect the flow's closing text, which does not ask the person anything more
         assert actual == given_bundle.flow.config.closing.text
+        assert "?" not in actual
 
     def test_a_topic_question_falls_back_to_its_own_yaml_text(self, given_bundle: FlowBundle):
         # GIVEN a session asking the first topic, which has no phase fallbacks
@@ -383,3 +355,21 @@ class TestFallbackMessage:
 
         # THEN expect the closing text, because the directive had nothing of its own to say
         assert actual == given_bundle_no_depth.flow.config.closing.text
+
+
+class TestFallbackMessageIsNeverBlank:
+    """Tests that every fallback route returns something a person can read."""
+
+    def test_a_depth_fallback_that_is_only_the_title_is_skipped_when_the_experience_is_gone(
+            self, given_bundle: FlowBundle):
+        # GIVEN a flow whose only depth fallback is the experience title
+        given_title_bundle = make_bundle(depth={**given_bundle.flow.config.depth.model_dump(), "fallbacks": ("{title}",)})
+        given_state = _given_state_with_an_experience(given_title_bundle)
+        # AND a depth directive pointing at an experience that was merged away
+        given_directive = _given_directive(experience_id="exp_99")
+
+        # WHEN a fallback is needed
+        actual = fallback_message(directive=given_directive, state=given_state, flow=given_title_bundle.flow.config)
+
+        # THEN expect the closing text rather than a blank message
+        assert actual == given_title_bundle.flow.config.closing.text

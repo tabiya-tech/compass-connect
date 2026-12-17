@@ -4,7 +4,7 @@ import pytest
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.stages._test_fixtures import added, fake_extraction, make_bundle, make_state
 from app.conversation_flows.stages.record import record
-from app.conversation_flows.state import AddResponsibilitiesCall, MarkTopicCoveredCall
+from app.conversation_flows.state import AddResponsibilitiesCall, CurrentTarget, MarkTopicCoveredCall
 
 SELF = "SELF_EMPLOYMENT"
 
@@ -18,8 +18,9 @@ class TestRecord:
     """Tests for Stage 3, which applies what the Extractor read to the ledger."""
 
     def test_applies_the_extractors_tool_calls_with_the_pinned_specs(self, given_bundle: FlowBundle):
-        # GIVEN an empty ledger on the first topic
-        given_state = make_state(given_bundle, active_topic_index=0)
+        # GIVEN an empty ledger while the first topic is being asked
+        given_state = make_state(given_bundle, active_topic_index=0,
+                                 current_target=CurrentTarget(kind="topic", id="paid_for_someone_else"))
         # AND an extraction that reports one experience and rules another topic out
         given_extraction = fake_extraction(
             added("Shop assistant", "FORMAL_SECTOR_WAGED_EMPLOYMENT", "I served customers"),

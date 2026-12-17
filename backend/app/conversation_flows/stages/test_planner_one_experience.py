@@ -91,9 +91,11 @@ class TestOneExperienceAtATime:
         actual = ScriptedConversation(given_bundle)
 
         # WHEN the person says so, twice, which is the flow's discovery limit
-        actual_directive = actual.answer_with_nothing("I have not done that")
+        actual_retry = actual.answer_with_nothing("I have not done that")
+        actual_directive = actual.answer_with_nothing("No, really, I have not")
 
-        # THEN expect the interview to move straight on, with no "anything else?" for an empty topic
+        # THEN expect one retry, then the interview to move on, with no "anything else?" for an empty topic
+        assert (actual_retry.action, actual_retry.target.id) == ("ASK_TOPIC", PAID_TOPIC)
         assert (actual_directive.action, actual_directive.target.id) == ("ASK_TOPIC", OWN_ACCOUNT_TOPIC)
         assert actual.state.topic_coverage[PAID_TOPIC].status == "EXHAUSTED"
         assert actual.state.topic_coverage[PAID_TOPIC].reason == "max_discovery_attempts"

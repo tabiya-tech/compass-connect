@@ -1,13 +1,12 @@
 """
-Experience-recording tools: ``add_experience``, ``add_responsibilities`` and ``update_experience``.
+Experience-recording tools: ``add_experience`` and ``update_experience``.
 
-All three change the ledger in place and return a :class:`ToolResult`. The title-merge check in
+Both change the ledger in place and return a :class:`ToolResult`. The title-merge check in
 ``add_experience`` keeps duplicate experiences out of the ledger even when the Extractor restates
 the same job across turns, and ``update_experience`` can either patch one experience or fold one
-experience into another.
+experience into another. Adding responsibilities to an experience already in the ledger is its own
+tool, in :mod:`~app.conversation_flows.tools.responsibilities`.
 """
-import re
-
 from app.conversation_flows.config.schemas import (
     ExperienceTypesConfig,
     FlowConfig,
@@ -15,41 +14,28 @@ from app.conversation_flows.config.schemas import (
 )
 from app.conversation_flows.state import (
     AddExperienceCall,
-    AddResponsibilitiesCall,
     HarnessExperience,
     HarnessSessionState,
     ToolResult,
     UpdateExperienceCall,
     next_experience_id,
 )
+from app.conversation_flows.tools.responsibilities import dedupe_responsibilities
 
-_PUNCTUATION_PATTERN = re.compile(r"[^\w\s]+", flags=re.UNICODE)
-_WHITESPACE_PATTERN = re.compile(r"\s+")
+_EDGE_PUNCTUATION = ".,;:!?\"'()[]{}"
+"""Stripped from either end of each word of a title. Punctuation inside a word (``C++``, ``C#``, ``part-time``) is kept."""
 
 
 def normalize_title(title: str) -> str:
     """
-    Lowercase, trim, collapse internal whitespace and strip punctuation.
+    Case-fold, collapse whitespace and strip the punctuation around each word.
 
     This is the string the title-merge check compares on, so two renderings of the same job
-    (``"Selling tomatoes."`` and ``" selling  TOMATOES "``) collapse to the same key.
+    (``"Selling tomatoes."`` and ``" selling  TOMATOES "``) collapse to the same key, while titles that
+    differ only in meaningful punctuation (``"C++ developer"`` and ``"C# developer"``) stay apart.
     """
-    without_punctuation = _PUNCTUATION_PATTERN.sub(" ", title)
-    collapsed = _WHITESPACE_PATTERN.sub(" ", without_punctuation).strip()
-    return collapsed.lower()
-
-
-def _dedupe_responsibilities(existing: list[str], incoming: list[str]) -> list[str]:
-    """Return the items from ``incoming`` that are not already in ``existing``, case-insensitively, keeping their order."""
-    seen = {normalize_title(entry) for entry in existing}
-    added: list[str] = []
-    for entry in incoming:
-        key = normalize_title(entry)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        added.append(_WHITESPACE_PATTERN.sub(" ", entry).strip())
-    return added
+    words = (word.strip(_EDGE_PUNCTUATION) for word in title.casefold().split())
+    return " ".join(word for word in words if word)
 
 
 def _types_compatible(a: str, b: str) -> bool:
@@ -70,27 +56,39 @@ def _find_merge_target(state: HarnessSessionState, new_title: str, new_type: str
     """
     The existing experience ``add_experience`` should merge into, or ``None`` when it should create a new one.
 
-    Two experiences merge when their normalized titles are equal (or one's words are a subset of the
-    other's) and their types are compatible.
+    Two experiences merge when their types are compatible and their normalized titles are equal or
+    one's words are a subset of the other's. An exact title match always wins over a subset match, so
+    ``"School bus driver"`` lands on itself and not on an earlier ``"Driver"``.
     """
     normalized_new = normalize_title(new_title)
     if not normalized_new:
         return None
-    for experience in state.experiences:
-        normalized_existing = experience.normalized_title or normalize_title(experience.title)
-        if normalized_existing == normalized_new and _types_compatible(experience.experience_type, new_type):
-            return experience
-        if _words_subset(normalized_existing, normalized_new) and _types_compatible(experience.experience_type, new_type):
-            return experience
-    return None
+    compatible = [(experience, experience.normalized_title or normalize_title(experience.title))
+                  for experience in state.experiences
+                  if _types_compatible(experience.experience_type, new_type)]
+    exact = next((experience for experience, normalized in compatible if normalized == normalized_new), None)
+    if exact is not None:
+        return exact
+    return next((experience for experience, normalized in compatible if _words_subset(normalized, normalized_new)), None)
 
 
-def _active_topic_id(state: HarnessSessionState, flow: FlowConfig) -> str | None:
-    """The ID of the topic the planner is currently on, or ``None`` outside the topic list."""
-    index = state.turn_tracking.active_topic_index
-    topics = flow.topics
-    if 0 <= index < len(topics):
-        return topics[index].id
+def _reported_under_topic_id(state: HarnessSessionState) -> str | None:
+    """
+    The topic the question being answered was about, or ``None`` when it named none.
+
+    A topic question or its follow-up names its topic. A depth or type-clarification question is about
+    an experience, so a new experience mentioned in its answer belongs to that experience's topic. A
+    broad opener, a breadth question or the closing names no topic, so the experience is left unassigned
+    rather than given to whichever topic happens to be first.
+    """
+    target = state.turn_tracking.current_target
+    if target is None or target.id is None:
+        return None
+    if target.kind in ("topic", "topic_follow_up"):
+        return target.id
+    if target.kind in ("experience", "unknown_type"):
+        experience = state.find_experience(target.id)
+        return experience.reported_under_topic_id if experience is not None else None
     return None
 
 
@@ -98,12 +96,13 @@ def add_experience(state: HarnessSessionState,
                    call: AddExperienceCall,
                    *,
                    types: ExperienceTypesConfig,
-                   flow: FlowConfig) -> ToolResult:
+                   flow: FlowConfig) -> ToolResult:  # noqa: ARG001 — kept for the uniform tool signature
     """
     Record a new experience, or merge it into an existing one when the titles match.
 
     Returns an ``ok=False`` result when ``experience_type`` is not in the catalog and is not ``"UNKNOWN"``.
     """
+    del flow
     if call.experience_type != UNKNOWN_EXPERIENCE_TYPE and call.experience_type not in types.type_ids:
         return ToolResult(
             ok=False,
@@ -113,7 +112,7 @@ def add_experience(state: HarnessSessionState,
 
     merge_target = _find_merge_target(state, call.title, call.experience_type)
     if merge_target is not None:
-        added = _dedupe_responsibilities(merge_target.responsibilities, call.responsibilities)
+        added = dedupe_responsibilities(merge_target.responsibilities, call.responsibilities)
         merge_target.responsibilities.extend(added)
         # If the incoming call has a known type and the target was UNKNOWN, adopt the known type.
         if merge_target.experience_type == UNKNOWN_EXPERIENCE_TYPE and call.experience_type != UNKNOWN_EXPERIENCE_TYPE:
@@ -125,26 +124,11 @@ def add_experience(state: HarnessSessionState,
         title=call.title.strip(),
         normalized_title=normalize_title(call.title),
         experience_type=call.experience_type,
-        responsibilities=_dedupe_responsibilities([], call.responsibilities),
-        reported_under_topic_id=_active_topic_id(state, flow),
+        responsibilities=dedupe_responsibilities([], call.responsibilities),
+        reported_under_topic_id=_reported_under_topic_id(state),
         status="COLLECTING",
     )
     state.experiences.append(experience)
-    return ToolResult(ok=True, tool=call.tool, experience_id=experience.experience_id)
-
-
-def add_responsibilities(state: HarnessSessionState,
-                         call: AddResponsibilitiesCall,
-                         *,
-                         types: ExperienceTypesConfig,  # noqa: ARG001 — kept for the uniform tool signature
-                         flow: FlowConfig) -> ToolResult:  # noqa: ARG001 — kept for the uniform tool signature
-    """Append new responsibilities to an existing experience, deduped case-insensitively."""
-    del types, flow
-    experience = state.find_experience(call.experience_id)
-    if experience is None:
-        return ToolResult(ok=False, tool=call.tool, error=f"unknown experience_id {call.experience_id!r}")
-    added = _dedupe_responsibilities(experience.responsibilities, call.responsibilities)
-    experience.responsibilities.extend(added)
     return ToolResult(ok=True, tool=call.tool, experience_id=experience.experience_id)
 
 
@@ -158,6 +142,8 @@ def update_experience(state: HarnessSessionState,
 
     When ``merge_into_id`` is set, the source experience's responsibilities and Q&A are moved into the
     target and the source is removed. Title and type changes also apply to the target in that case.
+    Without a type change, a target whose type is ``UNKNOWN`` takes the source's known type, so the merge
+    never loses what we knew about the work.
     """
     del flow
     experience = state.find_experience(call.experience_id)
@@ -178,7 +164,7 @@ def update_experience(state: HarnessSessionState,
         target = state.find_experience(call.merge_into_id)
         if target is None:
             return ToolResult(ok=False, tool=call.tool, error=f"unknown merge_into_id {call.merge_into_id!r}")
-        added_responsibilities = _dedupe_responsibilities(target.responsibilities, experience.responsibilities)
+        added_responsibilities = dedupe_responsibilities(target.responsibilities, experience.responsibilities)
         target.responsibilities.extend(added_responsibilities)
         target.questions_and_answers.extend(experience.questions_and_answers)
         if call.title is not None:
@@ -186,6 +172,8 @@ def update_experience(state: HarnessSessionState,
             target.normalized_title = normalize_title(call.title)
         if call.experience_type is not None:
             target.experience_type = call.experience_type
+        elif target.experience_type == UNKNOWN_EXPERIENCE_TYPE:
+            target.experience_type = experience.experience_type
         state.experiences.remove(experience)
         return ToolResult(ok=True, tool=call.tool, experience_id=target.experience_id)
 

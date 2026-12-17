@@ -17,11 +17,8 @@ from app.conversation_flows.state import (
     ToolResult,
     UpdateExperienceCall,
 )
-from app.conversation_flows.tools.experiences import (
-    add_experience,
-    add_responsibilities,
-    update_experience,
-)
+from app.conversation_flows.tools.experiences import add_experience, update_experience
+from app.conversation_flows.tools.responsibilities import add_responsibilities
 from app.conversation_flows.tools.topics import mark_topic_covered
 
 ToolHandler = Callable[..., ToolResult]

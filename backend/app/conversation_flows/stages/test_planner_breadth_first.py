@@ -18,8 +18,11 @@ from app.conversation_flows.stages._test_fixtures import (
     added,
     fake_extraction,
     make_bundle,
+    make_experience,
+    make_state,
 )
-
+from app.conversation_flows.stages.planner import YamlFlowPlanner
+from app.conversation_flows.state import AddResponsibilitiesCall, CurrentTarget
 
 
 @pytest.fixture(name="given_bundle", scope="module")
@@ -27,14 +30,29 @@ def _given_bundle() -> FlowBundle:
     return make_bundle(BREADTH_FIRST_FLOW_ID)
 
 
-def _run_a_full_interview(bundle: FlowBundle) -> ScriptedConversation:
-    """A person who names their current work up front, then one more kind per topic question."""
+def _four_tasks(prefix: str) -> list[str]:
+    """As many responsibilities as the flow's ``breadth.tasks_per_experience`` asks for."""
+    return [f"{prefix} {index}" for index in range(4)]
+
+
+def _run_the_breadth_phase(bundle: FlowBundle) -> ScriptedConversation:
+    """
+    A person who names their current work up front, then one more kind per topic question, each with
+    enough tasks for breadth. The Interviewer judges breadth done before the last answer.
+    """
     conversation = ScriptedConversation(bundle)
 
     # Breadth: the broad opener, then the topics that are still open.
-    conversation.answer("I ride a boda", fake_extraction(added("Boda boda rider", SELF, "I carry passengers")))
-    conversation.answer("I worked in a shop", fake_extraction(added("Shop assistant", WAGED, "I served customers")))
-    conversation.answer("I help at home", fake_extraction(added("Helping at home", UNPAID, "I cook for the family")))
+    conversation.answer("I ride a boda", fake_extraction(added("Boda boda rider", SELF, *_four_tasks("I carry"))))
+    conversation.answer("I worked in a shop", fake_extraction(added("Shop assistant", WAGED, *_four_tasks("I served"))))
+    conversation.interviewer_says_breadth_is_done()
+    conversation.answer("I help at home", fake_extraction(added("Helping at home", UNPAID, *_four_tasks("I cook"))))
+    return conversation
+
+
+def _run_a_full_interview(bundle: FlowBundle) -> ScriptedConversation:
+    """The breadth phase above, then depth on every experience."""
+    conversation = _run_the_breadth_phase(bundle)
 
     # Depth: three questions per experience, in the order they were found.
     for _ in range(9):
@@ -131,9 +149,9 @@ class TestTheBreadthFirstGoldenTrace:
         assert actual_directive.target.kind == "breadth"
 
     def test_breadth_never_reopens_once_depth_has_started(self, given_bundle: FlowBundle):
-        # GIVEN a breadth-first flow whose breadth phase has ended and whose depth phase has begun
-        actual = _run_a_full_interview(given_bundle)
-        assert actual.plans[3].directive.phase == "depth"
+        # GIVEN a breadth-first flow whose breadth phase has ended and whose first depth question is out
+        actual = _run_the_breadth_phase(given_bundle)
+        assert (actual.directive.action, actual.directive.phase) == ("ASK_DEPTH", "depth")
 
         # WHEN a later answer names a brand new kind of work with no tasks,
         # which would have held the breadth phase open before it ended
@@ -157,6 +175,38 @@ class TestTheBreadthFirstGoldenTrace:
         # THEN expect breadth to keep going until its budget is spent
         assert [step[0] for step in actual.trace] == ["ASK_BREADTH", "ASK_TOPIC", "ASK_TOPIC"]
 
+    def test_breadth_stays_open_until_every_experience_has_the_configured_number_of_tasks(
+            self, given_bundle: FlowBundle):
+        # GIVEN a breadth-first flow that ends breadth once every experience has enough tasks
+        given_bundle_tasks_only = make_bundle(BREADTH_FIRST_FLOW_ID, breadth={
+            **given_bundle.flow.config.breadth.model_dump(), "tasks_per_experience": 2,
+            "ends_early_when": ["all_experiences_have_tasks"]})
+        actual = ScriptedConversation(given_bundle_tasks_only)
+
+        # WHEN the opener answer names work with one task, then the next answer adds a second
+        actual_first = actual.answer("I ride a boda", fake_extraction(added("Boda boda rider", SELF, "I carry people")))
+        actual_second = actual.answer("I also carry goods", fake_extraction(
+            AddResponsibilitiesCall(experience_id="exp_0", responsibilities=["I carry goods"])))
+
+        # THEN expect breadth to continue after one task and depth to start after two
+        assert actual_first.phase == "breadth"
+        assert (actual_second.action, actual_second.phase) == ("ASK_DEPTH", "depth")
+
+    def test_agent_done_holds_breadth_open_until_the_interviewer_says_so(self, given_bundle: FlowBundle):
+        # GIVEN a breadth-first flow that ends breadth early only on the Interviewer's say-so
+        given_bundle_agent_only = make_bundle(BREADTH_FIRST_FLOW_ID, breadth={
+            **given_bundle.flow.config.breadth.model_dump(), "ends_early_when": ["agent_done"]})
+        actual = ScriptedConversation(given_bundle_agent_only)
+
+        # WHEN the opener is answered without a signal from the Interviewer, then with one
+        actual_without_signal = actual.answer("I ride a boda", fake_extraction(added("Boda boda rider", SELF)))
+        actual.interviewer_says_breadth_is_done()
+        actual_with_signal = actual.answer("Nothing else", fake_extraction(intent="NO_MORE_INFO"))
+
+        # THEN expect breadth to stay open until the signal, and depth to start once it comes
+        assert actual_without_signal.phase == "breadth"
+        assert (actual_with_signal.action, actual_with_signal.phase) == ("ASK_DEPTH", "depth")
+
     def test_breadth_stays_open_while_no_work_has_been_named_at_all(self, given_bundle: FlowBundle):
         # GIVEN the breadth-first flow
         # WHEN the person's first answer names no work
@@ -165,3 +215,44 @@ class TestTheBreadthFirstGoldenTrace:
 
         # THEN expect breadth to carry on asking the topics rather than close for lack of anything to probe
         assert (actual_directive.action, actual_directive.phase) == ("ASK_TOPIC", "breadth")
+
+
+class TestBreadthNeverReopens:
+    """Once depth has started, breadth stays over, whatever phase a later directive is in."""
+
+    def test_moving_on_to_depth_marks_breadth_as_completed(self, given_bundle: FlowBundle):
+        # GIVEN a breadth-first interview whose breadth phase has ended
+        given_state = make_state(given_bundle, phase="breadth",
+                                 experiences=[make_experience("Boda boda rider", SELF,
+                                                              responsibilities=_four_tasks("I ride"))],
+                                 current_target=CurrentTarget(kind="breadth"))
+        for topic_id in (PAID_TOPIC, OWN_ACCOUNT_TOPIC, UNPAID_TOPIC):
+            given_state.topic_coverage[topic_id].status = "COVERED"
+        given_state.experiences[0].questions_and_answers.append(("q", "a"))
+        given_state.turn_tracking.interviewer_breadth_done = True
+
+        # WHEN the next move is planned
+        actual = YamlFlowPlanner(given_bundle).plan_turn(state_before=given_state.snapshot(), state_after=given_state,
+                                                         extraction=fake_extraction(intent="NO_MORE_INFO"),
+                                                         user_message="that is all")
+
+        # THEN expect depth, with breadth on record as completed
+        assert actual.directive.action == "ASK_DEPTH"
+        assert given_state.turn_tracking.breadth_completed is True
+
+    def test_a_discovery_directive_after_depth_does_not_reopen_breadth(self, given_bundle: FlowBundle):
+        # GIVEN a breadth-first interview that has gone deep and was then sent back to discovery by a reserved topic
+        given_state = make_state(given_bundle, phase="discovery", questions_used=3,
+                                 experiences=[make_experience("Shop assistant", WAGED)],
+                                 current_target=CurrentTarget(kind="topic", id=UNPAID_TOPIC))
+        given_state.turn_tracking.breadth_completed = True
+        for topic_id in (PAID_TOPIC, OWN_ACCOUNT_TOPIC, UNPAID_TOPIC):
+            given_state.topic_coverage[topic_id].status = "COVERED"
+
+        # WHEN the next move is planned, with an experience that has no tasks yet
+        actual = YamlFlowPlanner(given_bundle).plan_turn(state_before=given_state.snapshot(), state_after=given_state,
+                                                         extraction=fake_extraction(intent="NO_MORE_INFO"),
+                                                         user_message="nothing else")
+
+        # THEN expect depth rather than another breadth question
+        assert actual.directive.action == "ASK_DEPTH"

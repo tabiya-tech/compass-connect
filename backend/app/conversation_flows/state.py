@@ -83,6 +83,13 @@ class TurnTracking(_StateModel):
     questions_used: int = 0
     max_questions: int
     phase: Phase = "opener"
+    breadth_completed: bool = False
+    """Set once the interview has moved on to depth or closing; a breadth phase never reopens after that."""
+    interviewer_breadth_done: bool = False
+    """
+    The Interviewer's latest ``breadth_done`` signal, which the orchestrator copies here. The ``agent_done``
+    breadth end condition holds only once this is ``True``.
+    """
     active_topic_index: int = 0
     current_target: CurrentTarget | None = None
     attempts_on_current_target: int = 0
@@ -256,6 +263,8 @@ class TurnDiff(_StateModel):
     experiences_updated: list[str] = Field(default_factory=list)
     tasks_added_by_exp: dict[str, list[str]] = Field(default_factory=dict)
     """Experience ID -> responsibilities added this turn."""
+    experiences_merged: dict[str, str] = Field(default_factory=dict)
+    """Experience ID merged away this turn -> the experience that now holds it."""
     topics_newly_covered: list[str] = Field(default_factory=list)
     topics_touched_indirectly: list[str] = Field(default_factory=list)
     addressed_current_target: bool = False

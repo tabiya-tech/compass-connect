@@ -163,6 +163,10 @@ class ScriptedConversation:
         return self.answer(message, fake_extraction(
             AddResponsibilitiesCall(experience_id=experience_id, responsibilities=list(tasks))))
 
+    def interviewer_says_breadth_is_done(self) -> None:
+        """What the orchestrator records when the Interviewer judges the breadth phase complete."""
+        self.state.turn_tracking.interviewer_breadth_done = True
+
     def answer_with_nothing(self, message: str = "No, that is all") -> NextDirective:
         """An answer that reports no new work."""
         return self.answer(message, fake_extraction(intent="NO_MORE_INFO"))

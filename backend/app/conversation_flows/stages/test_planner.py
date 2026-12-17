@@ -25,6 +25,7 @@ from app.conversation_flows.stages._test_fixtures import (
     make_state,
 )
 from app.conversation_flows.stages.planner import PLANNER_REASONS, YamlFlowPlanner
+from app.conversation_flows.stages.planner.diff import compute_diff
 from app.conversation_flows.stages.record import record
 from app.conversation_flows.state import (
     AddResponsibilitiesCall,
@@ -139,7 +140,7 @@ class TestComputeDiff:
         given_state.experiences[0].experience_id = "exp_0"
 
         # WHEN the turn is diffed
-        actual = YamlFlowPlanner(given_bundle)._compute_diff(given_before, given_state)  # pylint: disable=protected-access
+        actual = compute_diff(given_before, given_state, flow=given_bundle.flow.config)
 
         # THEN expect the new experience and its tasks, and the question to count as addressed
         assert actual.experiences_added == ["exp_0"]
@@ -156,7 +157,7 @@ class TestComputeDiff:
         given_state.experiences[0].experience_type = WAGED
 
         # WHEN the turn is diffed
-        actual = YamlFlowPlanner(given_bundle)._compute_diff(given_before, given_state)  # pylint: disable=protected-access
+        actual = compute_diff(given_before, given_state, flow=given_bundle.flow.config)
 
         # THEN expect it to count as updated, with no new tasks
         assert actual.experiences_updated == ["exp_0"]
@@ -171,7 +172,7 @@ class TestComputeDiff:
         given_state.experiences[0].experience_id = "exp_0"
 
         # WHEN the turn is diffed
-        actual = YamlFlowPlanner(given_bundle)._compute_diff(given_before, given_state)  # pylint: disable=protected-access
+        actual = compute_diff(given_before, given_state, flow=given_bundle.flow.config)
 
         # THEN expect the other topic to be flagged as touched in passing
         assert actual.topics_touched_indirectly == [OWN_ACCOUNT_TOPIC]
@@ -182,7 +183,7 @@ class TestComputeDiff:
         given_before = given_state.snapshot()
 
         # WHEN nothing was recorded
-        actual = YamlFlowPlanner(given_bundle)._compute_diff(given_before, given_state)  # pylint: disable=protected-access
+        actual = compute_diff(given_before, given_state, flow=given_bundle.flow.config)
 
         # THEN expect an empty diff with the question unanswered
         assert not actual.experiences_added
@@ -197,7 +198,7 @@ class TestComputeDiff:
         given_state.experiences[0].experience_id = "exp_0"
 
         # WHEN the turn is diffed
-        actual = YamlFlowPlanner(given_bundle)._compute_diff(given_before, given_state)  # pylint: disable=protected-access
+        actual = compute_diff(given_before, given_state, flow=given_bundle.flow.config)
 
         # THEN expect it to count as addressed
         assert actual.addressed_current_target is True
@@ -217,16 +218,43 @@ class TestSettleTopicCoverage:
         assert given_state.topic_coverage[PAID_TOPIC].status == "COVERED"
         assert given_state.topic_coverage[PAID_TOPIC].reason == "answered"
 
-    def test_a_topic_that_was_not_answered_counts_another_attempt(self, given_bundle: FlowBundle):
-        # GIVEN an interview that asked about paid work once already, as the opener does
+    def test_a_topic_asked_once_gets_its_retry_after_a_non_answer(self, given_bundle: FlowBundle):
+        # GIVEN an interview that has asked about paid work once, as the opener does, with a limit of two
         given_state = make_state(given_bundle, current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
         given_state.topic_coverage[PAID_TOPIC].attempts = 1
 
         # WHEN the person answers with nothing
+        actual = _plan(given_bundle, given_state, fake_extraction(intent="NO_MORE_INFO"))
+
+        # THEN expect the topic to be asked a second time, and that second asking to be counted
+        assert given_state.topic_coverage[PAID_TOPIC].status == "NOT_COVERED"
+        assert (actual.directive.action, actual.directive.target.id) == ("ASK_TOPIC", PAID_TOPIC)
+        assert given_state.topic_coverage[PAID_TOPIC].attempts == 2
+
+    def test_a_topic_asked_up_to_its_limit_is_exhausted_by_a_non_answer(self, given_bundle: FlowBundle):
+        # GIVEN an interview that has asked about paid work twice, which is this topic's limit
+        given_state = make_state(given_bundle, current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
+        given_state.topic_coverage[PAID_TOPIC].attempts = 2
+
+        # WHEN the person answers with nothing again
         _plan(given_bundle, given_state, fake_extraction(intent="NO_MORE_INFO"))
 
-        # THEN expect a second attempt on record, which is this topic's limit
+        # THEN expect the topic to be exhausted, without counting an attempt it never got
+        assert given_state.topic_coverage[PAID_TOPIC].status == "EXHAUSTED"
         assert given_state.topic_coverage[PAID_TOPIC].attempts == 2
+
+    def test_a_limit_of_one_allows_no_retry(self, given_bundle: FlowBundle):
+        # GIVEN a topic allowed a single discovery attempt, asked once
+        given_strict_bundle = make_bundle(topics=[
+            {**given_bundle.flow.config.topics[0].model_dump(), "max_discovery_attempts": 1},
+            *[topic.model_dump() for topic in given_bundle.flow.config.topics[1:]]])
+        given_state = make_state(given_strict_bundle, current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
+        given_state.topic_coverage[PAID_TOPIC].attempts = 1
+
+        # WHEN the person answers with nothing
+        _plan(given_strict_bundle, given_state, fake_extraction(intent="NO_MORE_INFO"))
+
+        # THEN expect the topic to be exhausted
         assert given_state.topic_coverage[PAID_TOPIC].status == "EXHAUSTED"
 
     def test_a_topic_runs_out_of_attempts_only_at_its_own_limit(self, given_bundle: FlowBundle):
@@ -253,6 +281,65 @@ class TestSettleTopicCoverage:
         # THEN expect the volunteered topic to be partly covered rather than fully
         assert given_state.topic_coverage[OWN_ACCOUNT_TOPIC].status == "PARTIAL"
         assert given_state.topic_coverage[OWN_ACCOUNT_TOPIC].reason == "volunteered_while_on_another_topic"
+
+    def test_other_work_does_not_settle_the_topic_that_was_asked_about(self, given_bundle: FlowBundle):
+        # GIVEN an interview asking about paid work
+        given_state = make_state(given_bundle, current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
+
+        # WHEN the person reports only own-account work
+        _plan(given_bundle, given_state, fake_extraction(added("Selling tomatoes", SELF)))
+
+        # THEN expect paid work to stay open, with the answer counted as an attempt
+        assert given_state.topic_coverage[PAID_TOPIC].status != "COVERED"
+        assert given_state.topic_coverage[PAID_TOPIC].attempts == 1
+
+    def test_work_of_a_type_not_yet_known_settles_the_topic_that_was_asked_about(self, given_bundle: FlowBundle):
+        # GIVEN an interview asking about paid work
+        given_state = make_state(given_bundle, current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
+
+        # WHEN the person reports work the Extractor could not type yet
+        _plan(given_bundle, given_state, fake_extraction(added("Helping at the market", "UNKNOWN")))
+
+        # THEN expect the topic to count as answered
+        assert given_state.topic_coverage[PAID_TOPIC].status == "COVERED"
+
+    def test_an_answer_to_the_broad_opener_touches_every_topic_it_fits(self):
+        # GIVEN a breadth-first interview that has just asked its broad opener, which names no topic
+        given_breadth_bundle = make_bundle(BREADTH_FIRST_FLOW_ID)
+        given_state = make_state(given_breadth_bundle, phase="opener", current_target=None)
+
+        # WHEN the person reports paid work
+        _plan(given_breadth_bundle, given_state, fake_extraction(added("Shop assistant", WAGED)))
+
+        # THEN expect the paid-work topic to be partly covered, so it is not asked again from scratch
+        assert given_state.topic_coverage[PAID_TOPIC].status == "PARTIAL"
+
+    def test_a_clarified_type_touches_the_topic_it_belongs_to(self, given_bundle: FlowBundle):
+        # GIVEN an experience of unknown type that the interview has just asked about
+        given_state = make_state(given_bundle,
+                                 experiences=[make_experience("Helping at the market", "UNKNOWN")],
+                                 current_target=CurrentTarget(kind="unknown_type", id="exp_0"))
+
+        # WHEN the person's answer shows it was own-account work
+        _plan(given_bundle, given_state, fake_extraction(
+            UpdateExperienceCall(experience_id="exp_0", experience_type=SELF)))
+
+        # THEN expect the own-account topic to be partly covered, as if the work had been reported that way
+        assert given_state.topic_coverage[OWN_ACCOUNT_TOPIC].status == "PARTIAL"
+
+    def test_an_experience_at_the_task_target_completes_after_a_broad_opener(self, given_bundle: FlowBundle):
+        # GIVEN a flow that completes an experience once it has two responsibilities
+        given_target_bundle = make_bundle(depth={**given_bundle.flow.config.depth.model_dump(), "task_target": 2})
+        # AND an interview that has just asked a broad opener, which names no target
+        given_state = make_state(given_target_bundle, phase="opener", current_target=None)
+
+        # WHEN the person reports work with two responsibilities
+        _plan(given_target_bundle, given_state, fake_extraction(
+            added("Selling tomatoes", SELF, "I sell tomatoes", "I count the money")))
+
+        # THEN expect the experience to be complete already
+        assert given_state.experiences[0].status == "COMPLETE"
+        assert given_state.experiences[0].depth_ended_by == "task_target"
 
     def test_the_extractors_covered_mark_settles_the_topic_it_was_asked_about(self, given_bundle: FlowBundle):
         # GIVEN an interview asking about paid work
@@ -334,6 +421,23 @@ class TestSettleQuestionsAndAnswers:
         assert given_state.experiences[0].questions_and_answers == [
             ("What did a day there look like?", "It was busy")]
 
+    def test_keeps_the_exchange_on_the_experience_that_survives_a_merge(self, given_bundle: FlowBundle):
+        # GIVEN a depth question about the second of two experiences
+        given_state = make_state(
+            given_bundle,
+            experiences=[make_experience("Shop assistant", WAGED, reported_under_topic_id=PAID_TOPIC),
+                         make_experience("Working at the shop", WAGED, reported_under_topic_id=PAID_TOPIC)],
+            current_target=CurrentTarget(kind="experience", id="exp_1"),
+            last_assistant_message="What did you do at the shop?")
+
+        # WHEN the person says it is the same job, and it is merged into the first without other changes
+        _plan(given_bundle, given_state, fake_extraction(UpdateExperienceCall(experience_id="exp_1", merge_into_id="exp_0")),
+              message="That is the same job as the shop assistant one")
+
+        # THEN expect the exchange on the surviving experience, once
+        assert given_state.experiences[0].questions_and_answers == [
+            ("What did you do at the shop?", "That is the same job as the shop assistant one")]
+
     def test_records_nothing_on_the_turn_after_the_opener_has_not_been_sent(self, given_bundle: FlowBundle):
         # GIVEN an interview that has not yet asked anything
         given_state = make_state(given_bundle, last_assistant_message=None)
@@ -365,6 +469,102 @@ class TestSettleQuestionsAndAnswers:
 
         # THEN expect the turn to carry on, with nothing recorded against the experience that is gone
         assert [exp.experience_id for exp in given_state.experiences] == ["exp_0"]
+
+
+class TestTopicAnsweredByAnExistingExperience:
+    """Tests for an answer that changes an experience already in the ledger rather than adding one."""
+
+    def test_resolving_an_unknown_experience_into_the_topic_answers_it(self, given_bundle: FlowBundle):
+        # GIVEN an UNKNOWN experience already in the ledger, and the paid-work question just asked
+        given_state = make_state(given_bundle,
+                                 experiences=[make_experience("Shop work", "UNKNOWN", unknown_type_clarified=True)],
+                                 current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
+        given_state.topic_coverage[PAID_TOPIC].attempts = 1
+
+        # WHEN the answer restates it as paid work, which merges into the existing experience
+        _plan(given_bundle, given_state, fake_extraction(added("Shop work", WAGED, "I served customers")))
+
+        # THEN expect the topic to be answered, not counted as a miss
+        assert [exp.experience_id for exp in given_state.experiences] == ["exp_0"]
+        assert given_state.topic_coverage[PAID_TOPIC].status == "COVERED"
+        assert given_state.topic_coverage[PAID_TOPIC].reason == "answered"
+
+    def test_new_tasks_on_an_experience_of_another_kind_do_not_answer_it(self, given_bundle: FlowBundle):
+        # GIVEN an own-account experience in the ledger, and the paid-work question asked for the last time
+        given_state = make_state(given_bundle,
+                                 experiences=[make_experience("Selling tomatoes", SELF)],
+                                 current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
+        given_state.topic_coverage[PAID_TOPIC].attempts = 2
+
+        # WHEN the answer only adds a task to the own-account work
+        _plan(given_bundle, given_state, fake_extraction(
+            AddResponsibilitiesCall(experience_id="exp_0", responsibilities=["I sell onions too"])))
+
+        # THEN expect the topic to be exhausted rather than answered
+        assert given_state.topic_coverage[PAID_TOPIC].status == "EXHAUSTED"
+
+
+class TestProvisionalTopicCoverage:
+    """Tests for a topic answered by an experience whose type is not known yet."""
+
+    @staticmethod
+    def _given_a_provisional_answer(bundle: FlowBundle) -> HarnessSessionState:
+        """The paid-work question answered with an UNKNOWN experience, and the clarification question out."""
+        given_state = make_state(bundle, current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
+        given_state.topic_coverage[PAID_TOPIC].attempts = 1
+        actual = _plan(bundle, given_state, fake_extraction(added("Helping at the stall", "UNKNOWN")))
+        assert actual.directive.action == "CLARIFY_TYPE"
+        assert given_state.topic_coverage[PAID_TOPIC].reason == "answered_provisionally"
+        return given_state
+
+    def test_a_clarification_into_another_kind_of_work_reopens_the_topic(self, given_bundle: FlowBundle):
+        # GIVEN the paid-work topic answered provisionally by an UNKNOWN experience
+        given_state = self._given_a_provisional_answer(given_bundle)
+
+        # WHEN the clarification shows it was the person's own business
+        actual = _plan(given_bundle, given_state,
+                       fake_extraction(UpdateExperienceCall(experience_id="exp_0", experience_type=SELF)))
+
+        # THEN expect the paid-work topic to be open again and asked a second time
+        assert given_state.topic_coverage[PAID_TOPIC].status == "NOT_COVERED"
+        assert given_state.topic_coverage[PAID_TOPIC].reason == "reopened_after_clarification"
+        assert (actual.directive.action, actual.directive.target.id) == ("ASK_TOPIC", PAID_TOPIC)
+        assert given_state.topic_coverage[PAID_TOPIC].attempts == 2
+
+    def test_a_clarification_into_the_topics_kind_of_work_confirms_it(self, given_bundle: FlowBundle):
+        # GIVEN the paid-work topic answered provisionally by an UNKNOWN experience
+        given_state = self._given_a_provisional_answer(given_bundle)
+
+        # WHEN the clarification shows it was paid work
+        _plan(given_bundle, given_state, fake_extraction(UpdateExperienceCall(experience_id="exp_0", experience_type=WAGED)))
+
+        # THEN expect the topic to stay covered, now for certain
+        assert given_state.topic_coverage[PAID_TOPIC].status == "COVERED"
+        assert given_state.topic_coverage[PAID_TOPIC].reason == "answered"
+
+    def test_a_clarification_that_settles_nothing_keeps_the_topic_covered(self, given_bundle: FlowBundle):
+        # GIVEN the paid-work topic answered provisionally by an UNKNOWN experience
+        given_state = self._given_a_provisional_answer(given_bundle)
+
+        # WHEN the clarification answer is vague
+        _plan(given_bundle, given_state, fake_extraction(intent="VAGUE_OR_OFF_TOPIC"))
+
+        # THEN expect the topic to stay covered, provisionally
+        assert given_state.topic_coverage[PAID_TOPIC].status == "COVERED"
+        assert given_state.topic_coverage[PAID_TOPIC].reason == "answered_provisionally"
+
+    def test_other_paid_work_in_the_ledger_keeps_the_topic_covered(self, given_bundle: FlowBundle):
+        # GIVEN the paid-work topic answered provisionally, and a paid job reported since
+        given_state = self._given_a_provisional_answer(given_bundle)
+        given_state.experiences.append(make_experience("Shop assistant", WAGED))
+        given_state.experiences[-1].experience_id = "exp_9"
+
+        # WHEN the clarification shows the first experience was the person's own business
+        _plan(given_bundle, given_state, fake_extraction(UpdateExperienceCall(experience_id="exp_0", experience_type=SELF)))
+
+        # THEN expect the topic to stay covered, by the paid job
+        assert given_state.topic_coverage[PAID_TOPIC].status == "COVERED"
+        assert given_state.topic_coverage[PAID_TOPIC].reason == "answered"
 
 
 class TestSettleUnknownType:
@@ -444,7 +644,7 @@ class TestSettleUnknownType:
         given_state.experiences[0].experience_type = SELF
 
         # WHEN the turn is diffed
-        actual = YamlFlowPlanner(given_bundle)._compute_diff(given_before, given_state)  # pylint: disable=protected-access
+        actual = compute_diff(given_before, given_state, flow=given_bundle.flow.config)
 
         # THEN expect the clarification to count as answered
         assert actual.addressed_current_target is True
@@ -797,6 +997,56 @@ class TestReserveDeadline:
 
         # THEN expect depth to carry on right up to the budget
         assert actual.directive.reason != "reserve_deadline"
+
+
+    def test_comes_before_a_type_clarification(self, given_bundle: FlowBundle):
+        # GIVEN four questions left, two topics unasked, a reserve of two
+        # AND an experience of unknown type waiting to be clarified
+        given_state = make_state(
+            given_bundle,
+            questions_used=given_bundle.flow.config.strategy.max_questions - 4,
+            experiences=[make_experience("Helping out", "UNKNOWN", reported_under_topic_id=PAID_TOPIC)],
+            current_target=CurrentTarget(kind="experience", id="exp_0"))
+        given_state.topic_coverage[PAID_TOPIC].status = "COVERED"
+
+        # WHEN the turn is planned
+        actual = _plan(given_bundle, given_state)
+
+        # THEN expect the pending topic, so the clarification cannot take the slot it needs
+        assert (actual.directive.action, actual.directive.reason) == ("ASK_TOPIC", "reserve_deadline")
+
+    def test_asks_a_topic_not_yet_asked_before_retrying_one_that_was(self, given_bundle: FlowBundle):
+        # GIVEN the paid-work topic was asked once with no answer, and own-account work was never asked
+        given_state = make_state(
+            given_bundle,
+            questions_used=given_bundle.flow.config.strategy.max_questions - 3,
+            current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
+        given_state.topic_coverage[PAID_TOPIC].attempts = 1
+        given_state.topic_coverage[UNPAID_TOPIC].status = "COVERED"
+
+        # WHEN the person answers with nothing and the deadline is reached
+        actual = _plan(given_bundle, given_state)
+
+        # THEN expect the topic never asked, so the retry cannot take its slot
+        assert (actual.directive.reason, actual.directive.target.id) == ("reserve_deadline", OWN_ACCOUNT_TOPIC)
+
+    def test_rephrases_the_topic_due_when_the_person_asked_what_it_meant(self, given_bundle: FlowBundle):
+        # GIVEN the only pending topic was just asked and the deadline is reached
+        given_state = make_state(
+            given_bundle,
+            questions_used=given_bundle.flow.config.strategy.max_questions - 3,
+            current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
+        given_state.topic_coverage[PAID_TOPIC].attempts = 1
+        for topic_id in (OWN_ACCOUNT_TOPIC, UNPAID_TOPIC):
+            given_state.topic_coverage[topic_id].status = "COVERED"
+
+        # WHEN the person asks what the question meant
+        actual = _plan(given_bundle, given_state, fake_extraction(intent="ASKED_CLARIFICATION"))
+
+        # THEN expect that topic, rephrased
+        assert actual.directive.reason == "reserve_deadline"
+        assert actual.directive.target.id == PAID_TOPIC
+        assert actual.directive.target.is_rephrase is True
 
 
 class TestTopicPolicy:
