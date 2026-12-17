@@ -5,6 +5,8 @@ from typing import Awaitable
 import pytest
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
+from app.analytics.ab_tests.test_utils import exposure_event
+from app.analytics.ab_tests.types import ABTestArmFilter
 from app.analytics.modules.repository import CareerExplorerModuleRepository, ModuleAnalyticsRepository
 from app.metrics.constants import EventType
 from app.server_dependencies.database_collections import Collections
@@ -255,6 +257,168 @@ class TestBuildYourProfileFunnel:
             {"id": "skills", "reached": 2},
             {"id": "completed", "reached": 1},
         ]
+
+
+_AB_TEST_DAY = datetime(2026, 1, 1, tzinfo=timezone.utc)
+_AB_TEST_KEY = "welcome_message"
+
+
+def _at(hour: int, minute: int = 0) -> datetime:
+    return _AB_TEST_DAY.replace(hour=hour, minute=minute)
+
+
+@pytest.fixture(scope="function")
+async def ab_test_repository(
+    in_memory_application_database: Awaitable[AsyncIOMotorDatabase],
+    in_memory_userdata_database: Awaitable[AsyncIOMotorDatabase],
+    in_memory_metrics_database: Awaitable[AsyncIOMotorDatabase],
+) -> ModuleAnalyticsRepository:
+    """
+    A user-based A/B test with arms ARM_A and ARM_B:
+      - user-a (Test School): exposed to ARM_A at 09:00, then completes a 30-minute session and downloads their CV
+      - user-b (Test School): exposed to ARM_B at 09:00, then starts a session
+      - user-c (Other School): starts a session at 10:00, is exposed to ARM_A at 12:00, and completes it at 13:00
+      - user-d: never exposed, completes a session
+    """
+    app_db = await in_memory_application_database
+    userdata_db = await in_memory_userdata_database
+    metrics_db = await in_memory_metrics_database
+
+    await app_db.get_collection(Collections.USER_PREFERENCES).insert_many([
+        {"user_id": user_id} for user_id in ("user-a", "user-b", "user-c", "user-d")
+    ])
+    await userdata_db.get_collection(Collections.PLAIN_PERSONAL_DATA).insert_many([
+        {"user_id": "user-a", "data": {"institution_name": "Test School"}},
+        {"user_id": "user-b", "data": {"institution_name": "Test School"}},
+        {"user_id": "user-c", "data": {"institution_name": "Other School"}},
+    ])
+    await metrics_db.get_collection(Collections.COMPASS_METRICS).insert_many([
+        exposure_event("user-a", "ARM_A", ab_test_key=_AB_TEST_KEY, at=_at(9)),
+        _phase_event("user-a", 1, "INTRO", _at(10)),
+        _phase_event("user-a", 1, "ENDED", _at(10, 30)),
+        _download_event("user-a", _at(10, 30)),
+        exposure_event("user-b", "ARM_B", ab_test_key=_AB_TEST_KEY, at=_at(9)),
+        _phase_event("user-b", 2, "INTRO", _at(10)),
+        _phase_event("user-c", 3, "INTRO", _at(10)),
+        exposure_event("user-c", "ARM_A", ab_test_key=_AB_TEST_KEY, at=_at(12)),
+        _phase_event("user-c", 3, "ENDED", _at(13)),
+        _phase_event("user-d", 4, "INTRO", _at(10)),
+        _phase_event("user-d", 4, "ENDED", _at(10, 20)),
+    ])
+
+    return ModuleAnalyticsRepository(app_db, userdata_db, metrics_db)
+
+
+async def _build_your_profile_of_arm(repository: ModuleAnalyticsRepository, arm: str,
+                                     institution_names: list[str] | None = None) -> dict:
+    return await repository.get_build_your_profile(
+        start_date=_AB_TEST_DAY, end_date=_at(23, 59), granularity="day", institution_names=institution_names,
+        ab_test=ABTestArmFilter(ab_test_key=_AB_TEST_KEY, arm=arm))
+
+
+class TestBuildYourProfileOfAnABTestArm:
+    @pytest.mark.asyncio
+    async def test_counts_only_the_users_exposed_to_the_arm_from_their_exposure(
+        self, ab_test_repository: Awaitable[ModuleAnalyticsRepository]
+    ):
+        repo = await ab_test_repository
+
+        # WHEN Build Your Profile is read for ARM_A
+        result = await _build_your_profile_of_arm(repo, "ARM_A")
+
+        # THEN user-a and user-c count, from their exposure on: user-c's ENDED came after it, their INTRO did not.
+        # (Ending counts as reaching every stage)
+        assert result["summary"]["started_users"] == 2
+        assert result["summary"]["completed_users"] == 2
+        assert result["phases"] == [
+            {"id": "intro", "reached": 2},
+            {"id": "experiences", "reached": 2},
+            {"id": "skills", "reached": 2},
+            {"id": "completed", "reached": 2},
+        ]
+        # AND the share is of the users exposed to the arm
+        assert result["summary"]["started_percentage"] == pytest.approx(100.0)
+        # AND only the session that started after the exposure enters the completion time
+        assert result["summary"]["avg_completion_minutes"] == pytest.approx(30.0)
+        # AND the series counts the arm's events only, user-a's download included
+        assert result["series"] == [{"label": "2026-01-01", "started": 2, "completed": 2,
+                                     "skills_reports_generated": 2, "skills_reports_downloaded": 1}]
+
+    @pytest.mark.asyncio
+    async def test_counts_the_other_arm_apart(self, ab_test_repository: Awaitable[ModuleAnalyticsRepository]):
+        repo = await ab_test_repository
+
+        # WHEN Build Your Profile is read for ARM_B
+        result = await _build_your_profile_of_arm(repo, "ARM_B")
+
+        # THEN only user-b counts: started, not completed
+        assert result["summary"]["started_users"] == 1
+        assert result["summary"]["completed_users"] == 0
+        assert result["summary"]["started_percentage"] == pytest.approx(100.0)
+
+    @pytest.mark.asyncio
+    async def test_combines_with_the_institution_scope(self, ab_test_repository: Awaitable[ModuleAnalyticsRepository]):
+        repo = await ab_test_repository
+
+        # WHEN Build Your Profile is read for ARM_A at Test School
+        result = await _build_your_profile_of_arm(repo, "ARM_A", institution_names=["Test School"])
+
+        # THEN only user-a counts, of the one user exposed there
+        assert result["summary"]["started_users"] == 1
+        assert result["summary"]["completed_users"] == 1
+        assert result["summary"]["started_percentage"] == pytest.approx(100.0)
+
+    @pytest.mark.asyncio
+    async def test_an_arm_no_one_was_exposed_to_is_an_empty_answer_not_everyone(
+        self, ab_test_repository: Awaitable[ModuleAnalyticsRepository]
+    ):
+        repo = await ab_test_repository
+
+        # WHEN Build Your Profile is read for an arm without exposures
+        result = await _build_your_profile_of_arm(repo, "ARM_C")
+
+        # THEN nothing is counted
+        assert result["summary"]["started_users"] == 0
+        assert result["summary"]["started_percentage"] == 0.0
+        assert all(stage["reached"] == 0 for stage in result["phases"])
+
+
+@pytest.fixture(scope="function")
+async def session_ab_test_repository(
+    in_memory_application_database: Awaitable[AsyncIOMotorDatabase],
+    in_memory_userdata_database: Awaitable[AsyncIOMotorDatabase],
+    in_memory_metrics_database: Awaitable[AsyncIOMotorDatabase],
+) -> ModuleAnalyticsRepository:
+    """A session-based A/B test: user-a completes a 10-minute session in ARM_A, and a 50-minute one in ARM_B."""
+    app_db = await in_memory_application_database
+    metrics_db = await in_memory_metrics_database
+
+    await app_db.get_collection(Collections.USER_PREFERENCES).insert_one({"user_id": "user-a"})
+    await metrics_db.get_collection(Collections.COMPASS_METRICS).insert_many([
+        exposure_event("user-a", "ARM_A", ab_test_key=_AB_TEST_KEY, session_id=1, at=_at(9)),
+        _phase_event("user-a", 1, "INTRO", _at(10)),
+        _phase_event("user-a", 1, "ENDED", _at(10, 10)),
+        exposure_event("user-a", "ARM_B", ab_test_key=_AB_TEST_KEY, session_id=2, at=_at(11)),
+        _phase_event("user-a", 2, "INTRO", _at(12)),
+        _phase_event("user-a", 2, "ENDED", _at(12, 50)),
+    ])
+
+    return ModuleAnalyticsRepository(app_db, await in_memory_userdata_database, metrics_db)
+
+
+class TestBuildYourProfileOfASessionBasedABTestArm:
+    @pytest.mark.asyncio
+    async def test_counts_only_the_sessions_in_the_arm(
+        self, session_ab_test_repository: Awaitable[ModuleAnalyticsRepository]
+    ):
+        repo = await session_ab_test_repository
+
+        # WHEN Build Your Profile is read for ARM_A
+        result = await _build_your_profile_of_arm(repo, "ARM_A")
+
+        # THEN the user counts, with the session in ARM_A only
+        assert result["summary"]["completed_users"] == 1
+        assert result["summary"]["avg_completion_minutes"] == pytest.approx(10.0)
 
 
 def _sector_event(user_id: str, sector: str, is_priority: bool, inquiries: int, ts: datetime) -> dict:

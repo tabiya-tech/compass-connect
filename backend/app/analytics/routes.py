@@ -2,6 +2,7 @@ import logging
 
 from fastapi import APIRouter, FastAPI
 
+from app.analytics.ab_tests.routes import add_ab_tests_analytics_routes
 from app.analytics.institutions.routes import add_institutions_routes
 from app.analytics.users.routes import add_users_routes
 from app.analytics.adoption_trends.routes import add_adoption_trends_routes
@@ -42,4 +43,5 @@ def add_analytics_routes(app: FastAPI, auth: Authentication):
     add_module_analytics_routes(analytics_router)  # registers both /modules/build-your-profile and /modules/job-readiness
     add_job_seekers_routes(analytics_router)
     add_demographics_routes(analytics_router)
+    add_ab_tests_analytics_routes(analytics_router)
     app.include_router(analytics_router)

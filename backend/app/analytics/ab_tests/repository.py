@@ -1,0 +1,140 @@
+"""
+Reads the A/B test exposures (`AB_TEST_EXPOSURE` metric events, the first per user, or per session) for analytics: which
+A/B tests users were exposed to, and which users, from when, to limit other analytics to one arm.
+"""
+
+from collections import defaultdict
+from typing import Any
+
+from fastapi import Depends
+from motor.motor_asyncio import AsyncIOMotorDatabase
+from pydantic import BaseModel, ConfigDict
+
+from app.analytics.ab_tests.types import ABTestArmExposures, ABTestArmFilter, ABTestExposures
+from app.metrics.common import hash_metric_value
+from app.metrics.constants import EventType
+from app.server_dependencies.database_collections import Collections
+from app.server_dependencies.db_dependencies import CompassDBProvider
+
+_EXPOSURE = EventType.AB_TEST_EXPOSURE.value
+_EXPOSURE_FIELD = "_ab_test_exposure"
+
+
+class ExposedAudience(BaseModel):
+    """The users exposed to an arm of an A/B test, and how to keep only the metric events after their exposure."""
+
+    model_config = ConfigDict(frozen=True)
+
+    anonymized_user_ids: frozenset[str]
+    """
+    anonymized_user_ids - the users exposed to the arm (within the institution scope, if any)
+    """
+    pipeline_stages: list[dict[str, Any]]
+    """
+    pipeline_stages - aggregation stages for metric_events, to add after a $match: they keep only the events from the
+    exposure of their user (or, in a session-based A/B test, their session) on. They read the event's `timestamp`,
+    `anonymized_user_id` and `anonymized_session_id`, so they also work on grouped documents that keep those fields
+    """
+
+
+class ABTestExposureRepository:
+    """Reads the A/B test exposures, and the users of institutions as the exposures identify them."""
+
+    def __init__(self, userdata_db: AsyncIOMotorDatabase[dict[str, Any]], metrics_db: AsyncIOMotorDatabase[dict[str, Any]]):
+        self._plain_data_collection = userdata_db.get_collection(Collections.PLAIN_PERSONAL_DATA)
+        self._metrics_collection = metrics_db.get_collection(Collections.COMPASS_METRICS)
+
+    async def get_anonymized_users_of_institutions(self, institution_names: list[str]) -> set[str]:
+        """:return: the anonymized ids of the users of the institutions, as metric events have them"""
+        documents = await self._plain_data_collection.find(
+            {"data.institution_name": {"$in": institution_names}}, {"user_id": 1}).to_list(length=None)
+        return {hash_metric_value(document["user_id"]) for document in documents if document.get("user_id")}
+
+    async def get_ab_tests(self, anonymized_user_ids: set[str] | None = None) -> list[ABTestExposures]:
+        """
+        :param anonymized_user_ids: the users to count, or None for everyone
+        :return: each A/B test users were exposed to, with the users exposed to each arm, in its latest bucket version
+        """
+        match: dict[str, Any] = {"event_type": _EXPOSURE}
+        if anonymized_user_ids is not None:
+            match["anonymized_user_id"] = {"$in": list(anonymized_user_ids)}
+        arm_key = {"ab_test_key": "$ab_test_key", "bucket_version": "$bucket_version", "unit": "$unit", "arm": "$arm"}
+        rows = await self._metrics_collection.aggregate([
+            {"$match": match},
+            # a user exposed in several sessions of a session-based A/B test counts once per arm
+            {"$group": {"_id": {**arm_key, "user": "$anonymized_user_id"}}},
+            {"$group": {"_id": {key: f"$_id.{key}" for key in arm_key}, "exposed_users": {"$sum": 1}}},
+        ]).to_list(length=None)
+
+        latest_version: dict[str, int] = {}
+        for row in rows:
+            key, version = row["_id"]["ab_test_key"], row["_id"]["bucket_version"]
+            latest_version[key] = max(version, latest_version.get(key, version))
+
+        arms: dict[str, list[ABTestArmExposures]] = defaultdict(list)
+        units: dict[str, str] = {}
+        for row in rows:
+            key = row["_id"]["ab_test_key"]
+            if row["_id"]["bucket_version"] == latest_version[key]:
+                arms[key].append(ABTestArmExposures(arm=row["_id"]["arm"], exposed_users=row["exposed_users"]))
+                units[key] = row["_id"]["unit"]
+
+        return [ABTestExposures(ab_test_key=key, bucket_version=latest_version[key], unit=units[key],
+                                arms=sorted(arms[key], key=lambda arm: arm.arm))
+                for key in sorted(arms)]
+
+    async def get_exposed_audience(self, arm_filter: ABTestArmFilter,
+                                   anonymized_user_ids: set[str] | None = None) -> ExposedAudience:
+        """
+        :param arm_filter: the arm of the A/B test, in its latest bucket version
+        :param anonymized_user_ids: the users in scope, or None for everyone
+        :return: the users in scope exposed to the arm. No one, if the A/B test or arm has no exposures
+        """
+        latest = await self._metrics_collection.find_one(
+            {"event_type": _EXPOSURE, "ab_test_key": arm_filter.ab_test_key},
+            {"bucket_version": 1, "unit": 1}, sort=[("bucket_version", -1)])
+        if latest is None:
+            return ExposedAudience(anonymized_user_ids=frozenset(), pipeline_stages=[])
+
+        exposure_match: dict[str, Any] = {"event_type": _EXPOSURE, "ab_test_key": arm_filter.ab_test_key,
+                                          "bucket_version": latest["bucket_version"], "arm": arm_filter.arm}
+        user_match = dict(exposure_match)
+        if anonymized_user_ids is not None:
+            user_match["anonymized_user_id"] = {"$in": list(anonymized_user_ids)}
+        users = await self._metrics_collection.aggregate([
+            {"$match": user_match},
+            {"$group": {"_id": "$anonymized_user_id"}},
+        ]).to_list(length=None)
+
+        return ExposedAudience(anonymized_user_ids=frozenset(user["_id"] for user in users),
+                               pipeline_stages=_after_exposure_stages(exposure_match, by_session=latest["unit"] == "session"))
+
+
+def _after_exposure_stages(exposure_match: dict[str, Any], *, by_session: bool) -> list[dict[str, Any]]:
+    same_unit: list[dict[str, Any]] = [{"$eq": ["$anonymized_user_id", "$$user"]}]
+    if by_session:
+        same_unit.append({"$eq": ["$anonymized_session_id", "$$session"]})
+    return [
+        {"$lookup": {
+            "from": Collections.COMPASS_METRICS,
+            "let": {"user": "$anonymized_user_id", "session": "$anonymized_session_id"},
+            "pipeline": [
+                {"$match": {**exposure_match, "$expr": {"$and": same_unit}}},
+                {"$project": {"_id": 0, "timestamp": 1}},
+                {"$limit": 1},
+            ],
+            "as": _EXPOSURE_FIELD,
+        }},
+        # without an exposure, the event's user (or session) is not in the arm
+        {"$match": {f"{_EXPOSURE_FIELD}.0": {"$exists": True}}},
+        {"$match": {"$expr": {"$gte": ["$timestamp", {"$first": f"${_EXPOSURE_FIELD}.timestamp"}]}}},
+        {"$unset": _EXPOSURE_FIELD},
+    ]
+
+
+async def get_ab_test_exposure_repository(
+        userdata_db: AsyncIOMotorDatabase[dict[str, Any]] = Depends(CompassDBProvider.get_userdata_db),
+        metrics_db: AsyncIOMotorDatabase[dict[str, Any]] = Depends(CompassDBProvider.get_metrics_db),
+) -> ABTestExposureRepository:
+    """FastAPI dependency: the A/B test exposure repository."""
+    return ABTestExposureRepository(userdata_db, metrics_db)

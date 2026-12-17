@@ -2,11 +2,13 @@ import hashlib
 import logging
 import statistics
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import Depends
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
+from app.analytics.ab_tests.repository import ABTestExposureRepository
+from app.analytics.ab_tests.types import ABTestArmFilter
 from app.analytics.modules.types import JobReadinessResponse, SubModuleProgress
 from app.analytics.stats.repository import DashboardStatsRepository
 from app.career_readiness.module_loader import get_module_registry
@@ -66,6 +68,10 @@ class ModuleAnalyticsRepository:
     """
     Build Your Profile adoption summary and time series, aggregated from metric_events:
     started/completed come from ConversationPhaseEvent, downloads from CV_DOWNLOADED.
+
+    Filtered by an A/B test arm, it counts only the users exposed to the arm, and only their events from their first
+    exposure on (in a session-based A/B test, the events of the sessions in the arm). The average completion time then
+    only counts the sessions that started after the exposure.
     """
 
     def __init__(
@@ -77,6 +83,7 @@ class ModuleAnalyticsRepository:
         self._stats = DashboardStatsRepository(application_db, userdata_db, metrics_db)
         self._plain_data_collection = userdata_db.get_collection(Collections.PLAIN_PERSONAL_DATA)
         self._metrics_collection = metrics_db.get_collection(Collections.COMPASS_METRICS)
+        self._ab_tests = ABTestExposureRepository(userdata_db, metrics_db)
 
     async def _resolve_user_ids(self, institution_names: list[str]) -> list[str]:
         ppd = await self._plain_data_collection.find(
@@ -117,17 +124,28 @@ class ModuleAnalyticsRepository:
         end_date: datetime,
         granularity: str = "day",
         institution_names: list[str] | None = None,
+        ab_test: ABTestArmFilter | None = None,
     ) -> dict:
         labels = _bucket_labels(start_date, end_date, granularity)
 
-        anon_filter = None
+        # None means everyone
+        anonymized_user_ids: set[str] | None = None
         if institution_names:
-            user_ids = await self._resolve_user_ids(institution_names)
-            if not user_ids:
-                return self._empty_response(labels)
-            anon_filter = {"$in": [_anonymize(uid) for uid in user_ids]}
+            anonymized_user_ids = {_anonymize(uid) for uid in await self._resolve_user_ids(institution_names)}
+        after_exposure: list[dict[str, Any]] = []
+        if ab_test is not None:
+            audience = await self._ab_tests.get_exposed_audience(ab_test, anonymized_user_ids)
+            anonymized_user_ids = set(audience.anonymized_user_ids)
+            after_exposure = audience.pipeline_stages
+        if anonymized_user_ids is not None and not anonymized_user_ids:
+            return self._empty_response(labels)
+        anon_filter = {"$in": list(anonymized_user_ids)} if anonymized_user_ids is not None else None
 
-        total_users = await self._count_total_users(institution_names)
+        # filtered by an A/B test arm, the share is of the users exposed to it
+        if ab_test is not None and anonymized_user_ids is not None:
+            total_users = len(anonymized_user_ids)
+        else:
+            total_users = await self._count_total_users(institution_names)
 
         date_format = _DATE_FORMAT_BY_GRANULARITY[granularity]
         start_mongo = datetime_to_mongo_date(start_date)
@@ -148,9 +166,9 @@ class ModuleAnalyticsRepository:
         if anon_filter is not None:
             download_match["anonymized_user_id"] = anon_filter
 
-        started_by_bucket = await self._distinct_users_per_bucket(phase_match, date_format)
-        completed_by_bucket = await self._count_per_bucket(ended_match, date_format)
-        downloads_by_bucket = await self._count_per_bucket(download_match, date_format)
+        started_by_bucket = await self._distinct_users_per_bucket(phase_match, after_exposure, date_format)
+        completed_by_bucket = await self._count_per_bucket(ended_match, after_exposure, date_format)
+        downloads_by_bucket = await self._count_per_bucket(download_match, after_exposure, date_format)
 
         series = [
             {
@@ -163,11 +181,12 @@ class ModuleAnalyticsRepository:
             for label in labels
         ]
 
-        started_users = await self._count_distinct_users(phase_match)
-        completed_users = await self._count_distinct_users(ended_match)
-        reached_experiences = await self._count_distinct_users({**phase_match, "phase": {"$in": _EXPERIENCES_OR_LATER}})
-        reached_skills = await self._count_distinct_users({**phase_match, "phase": {"$in": _SKILLS_OR_LATER}})
-        avg_minutes = await self._completion_minutes(phase_match)
+        started_users = await self._count_distinct_users(phase_match, after_exposure)
+        completed_users = await self._count_distinct_users(ended_match, after_exposure)
+        reached_experiences = await self._count_distinct_users(
+            {**phase_match, "phase": {"$in": _EXPERIENCES_OR_LATER}}, after_exposure)
+        reached_skills = await self._count_distinct_users({**phase_match, "phase": {"$in": _SKILLS_OR_LATER}}, after_exposure)
+        avg_minutes = await self._completion_minutes(phase_match, after_exposure)
 
         return {
             "summary": {
@@ -185,18 +204,21 @@ class ModuleAnalyticsRepository:
             ],
         }
 
-    async def _count_per_bucket(self, match: dict, date_format: str) -> dict[str, int]:
+    async def _count_per_bucket(self, match: dict, after_exposure: list[dict[str, Any]], date_format: str) -> dict[str, int]:
         pipeline = [
             {"$match": match},
+            *after_exposure,
             {"$addFields": {"date_str": {"$dateToString": {"format": date_format, "date": "$timestamp"}}}},
             {"$group": {"_id": "$date_str", "count": {"$sum": 1}}},
         ]
         results = await self._metrics_collection.aggregate(pipeline).to_list(length=None)
         return {r["_id"]: r["count"] for r in results}
 
-    async def _distinct_users_per_bucket(self, match: dict, date_format: str) -> dict[str, int]:
+    async def _distinct_users_per_bucket(self, match: dict, after_exposure: list[dict[str, Any]],
+                                         date_format: str) -> dict[str, int]:
         pipeline = [
             {"$match": match},
+            *after_exposure,
             {"$addFields": {"date_str": {"$dateToString": {"format": date_format, "date": "$timestamp"}}}},
             {"$group": {"_id": "$date_str", "users": {"$addToSet": "$anonymized_user_id"}}},
             {"$project": {"_id": 1, "count": {"$size": "$users"}}},
@@ -204,32 +226,38 @@ class ModuleAnalyticsRepository:
         results = await self._metrics_collection.aggregate(pipeline).to_list(length=None)
         return {r["_id"]: r["count"] for r in results}
 
-    async def _count_distinct_users(self, match: dict) -> int:
+    async def _count_distinct_users(self, match: dict, after_exposure: list[dict[str, Any]]) -> int:
         pipeline = [
             {"$match": match},
+            *after_exposure,
             {"$group": {"_id": "$anonymized_user_id"}},
             {"$count": "total"},
         ]
         result = await self._metrics_collection.aggregate(pipeline).to_list(length=1)
         return result[0]["total"] if result else 0
 
-    async def _completion_minutes(self, phase_match: dict) -> float:
+    async def _completion_minutes(self, phase_match: dict, after_exposure: list[dict[str, Any]]) -> float:
         """
         Per anonymized_session_id: minutes from the first phase event to the ENDED event, for
         sessions completed within a day — see _MAX_REALISTIC_COMPLETION_MINUTES. completed_users
         counts every ENDED session regardless; only this average excludes the longer outliers.
+        Filtered by an A/B test arm, only sessions that started after the exposure count.
         """
         pipeline = [
             {"$match": phase_match},
             {
                 "$group": {
                     "_id": "$anonymized_session_id",
-                    "first_ts": {"$min": "$timestamp"},
+                    # named as on an event, so the A/B test stages check the session's start against the exposure
+                    "timestamp": {"$min": "$timestamp"},
+                    "anonymized_user_id": {"$first": "$anonymized_user_id"},
+                    "anonymized_session_id": {"$first": "$anonymized_session_id"},
                     "ended_ts": {"$max": {"$cond": [{"$eq": ["$phase", "ENDED"]}, "$timestamp", None]}},
                 }
             },
+            *after_exposure,
             {"$match": {"ended_ts": {"$ne": None}}},
-            {"$project": {"duration_minutes": {"$divide": [{"$subtract": ["$ended_ts", "$first_ts"]}, 60000]}}},
+            {"$project": {"duration_minutes": {"$divide": [{"$subtract": ["$ended_ts", "$timestamp"]}, 60000]}}},
             {"$match": {"duration_minutes": {"$lte": _MAX_REALISTIC_COMPLETION_MINUTES}}},
         ]
         results = await self._metrics_collection.aggregate(pipeline).to_list(length=None)
