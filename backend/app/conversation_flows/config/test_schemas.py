@@ -204,6 +204,30 @@ class TestTopLevelSpecs:
         # AND expect lists from the YAML to be immutable tuples
         assert isinstance(given_flow.topics, tuple)
 
+    def test_the_region_glossary_cannot_be_changed(self):
+        # GIVEN a validated region context
+        given_region = RegionContextConfig.model_validate(_valid_region_context())
+
+        # WHEN a glossary item is changed
+        # THEN expect a TypeError, so a cached spec cannot drift from its hash
+        with pytest.raises(TypeError):
+            given_region.glossary["Term"] = "Changed."  # type: ignore[index]
+        assert given_region.glossary["Term"] == "Meaning."
+
+    def test_the_region_glossary_round_trips_as_a_plain_dict(self):
+        # GIVEN a validated region context
+        given_region = RegionContextConfig.model_validate(_valid_region_context())
+
+        # WHEN it is dumped, to Python and to JSON
+        actual_python = given_region.model_dump()
+        actual_json = given_region.model_dump_json()
+
+        # THEN expect the glossary as a plain dict that validates back to the same config
+        assert actual_python["glossary"] == {"Term": "Meaning."}
+        assert type(actual_python["glossary"]) is dict  # pylint: disable=unidiomatic-typecheck
+        assert RegionContextConfig.model_validate(actual_python) == given_region
+        assert RegionContextConfig.model_validate_json(actual_json) == given_region
+
 
 class TestExperienceTypesConfig:
     """Tests for the experience types catalog invariants."""

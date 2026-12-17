@@ -39,6 +39,35 @@ REGION_CONTEXTS_DIR_NAME = "region_contexts"
 T = TypeVar("T", bound=BaseModel)
 
 
+class _UniqueKeySafeLoader(yaml.SafeLoader):  # pylint: disable=too-many-ancestors  # PyYAML's own hierarchy
+    """
+    ``yaml.SafeLoader`` that rejects a mapping with the same key twice, at any depth.
+
+    Plain ``safe_load`` silently keeps the last value, so ``max_questions: 30`` followed by
+    ``max_questions: 1`` would load as ``1`` with nothing to show the spec was ambiguous.
+    """
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
+        seen: set = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if key in seen:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    f"found duplicate key {key!r}", key_node.start_mark)
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def _safe_load_unique_keys(raw: bytes) -> object:
+    """``yaml.safe_load``, except that a duplicate mapping key is an error."""
+    loader = _UniqueKeySafeLoader(raw)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
+
+
 @dataclass(frozen=True)
 class LoadedSpec(Generic[T]):
     """A validated spec and the SHA-256 hex digest of the file it was read from."""
@@ -67,7 +96,7 @@ def load_spec(path: Path, model: type[T]) -> LoadedSpec[T]:
         raise FlowSpecError(f"cannot read spec file {path}: {e}") from e
 
     try:
-        data = yaml.safe_load(raw)
+        data = _safe_load_unique_keys(raw)
     except yaml.YAMLError as e:
         raise FlowSpecError(f"spec file {path} is not valid YAML: {e}") from e
     if not isinstance(data, dict):

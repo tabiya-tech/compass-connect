@@ -10,9 +10,11 @@ loaded spec cannot be changed while sessions share it. The invariants from the a
 spec (section 2.4) live in ``model_validator(mode="after")`` on the model that owns them.
 Checks that need two specs at once are in ``validation.py``.
 """
-from typing import Literal, Self
+from collections.abc import Mapping
+from types import MappingProxyType
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
 
 class FlowSpecError(Exception):
@@ -33,6 +35,14 @@ DEFAULT_EXPERIENCE_TYPES_ID = "compass_work_types"
 
 TITLE_PLACEHOLDER = "{title}"
 """Placeholder for the experience title in depth fallbacks."""
+
+Glossary = Annotated[
+    Mapping[str, str],
+    AfterValidator(MappingProxyType),
+    PlainSerializer(dict, return_type=dict[str, str]),
+]
+"""A read-only term -> meaning mapping. ``frozen=True`` only stops reassignment, so the glossary of a
+cached spec is wrapped as well, to keep its items from being changed. It serializes as a plain dict."""
 
 AskMode = Literal["fixed", "adapted"]
 """``fixed`` sends the YAML text verbatim and skips the Interviewer LLM. ``adapted`` lets the Interviewer phrase it."""
@@ -101,7 +111,7 @@ class RegionContextConfig(_StrictConfig):
     region: str = Field(min_length=1)
     """Human-readable country or region name."""
     cultural_framing: str | None = None
-    glossary: dict[str, str] = Field(default_factory=dict)
+    glossary: Glossary = Field(default_factory=lambda: MappingProxyType({}))
     """Local term -> meaning."""
 
 

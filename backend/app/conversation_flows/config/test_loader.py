@@ -245,6 +245,20 @@ class TestLoadSpec:
         with pytest.raises(FlowSpecError, match=expected_message):
             load_spec(given_path, FlowConfig)
 
+    @pytest.mark.parametrize("given_content", [
+        "kind: flow\nkind: region_context\n",
+        "strategy:\n  max_questions: 30\n  max_questions: 1\n",
+    ], ids=["top_level", "nested"])
+    def test_duplicate_mapping_keys_are_rejected(self, tmp_path: Path, given_content: str):
+        # GIVEN a spec file that sets the same key twice
+        given_path = tmp_path / "duplicate.yaml"
+        given_path.write_text(given_content, encoding="utf-8")
+
+        # WHEN it is loaded
+        # THEN expect a FlowSpecError naming the duplicate, rather than the last value silently winning
+        with pytest.raises(FlowSpecError, match="duplicate key"):
+            load_spec(given_path, FlowConfig)
+
     def test_python_specific_yaml_tags_are_not_executed(self, tmp_path: Path):
         # GIVEN a spec file that tries to build a Python object
         given_path = tmp_path / "unsafe.yaml"
