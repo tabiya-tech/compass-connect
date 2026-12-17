@@ -28,7 +28,9 @@ logger = logging.getLogger(__name__)
 HARNESS_TURN_LOG_FIELD = "harness_turn"
 """The ``extra`` field the orchestrator logs each turn's trace under."""
 
-SESSION_ID_LOG_FIELD = "session_id"
+SESSION_ID_LOG_FIELD = "harness_session_id"
+"""The ``extra`` field the orchestrator logs the trace's session under. Not ``session_id``: the app's
+``SessionIdLogFilter`` overwrites that one with the request's context variable on any record it sees."""
 
 
 class HarnessTraceCollector(logging.Handler):

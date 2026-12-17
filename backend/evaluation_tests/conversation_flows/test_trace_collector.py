@@ -10,10 +10,12 @@ all. These tests are what notices.
 
 The interview below is the deterministic one, so no model is called and this runs in CI.
 """
+import io
 import logging
 
 import pytest
 
+from app.logger import SessionIdLogFilter
 from app.conversation_flows._test_eval_support import (
     ReportedExperience,
     ScriptedInterview,
@@ -75,6 +77,26 @@ class TestReadingTheTracesOutOfTheLogs:
         assert actual_intents, "no turn reported an extraction, so the trace contract has changed"
 
     @pytest.mark.asyncio
+    async def test_the_traces_are_collected_when_the_app_logging_config_is_loaded(self):
+        # GIVEN the app's console handler on the root logger ahead of the collector, as it is once
+        # anything imports app.server, with the filter that rewrites session_id on every record
+        given_app_handler = logging.StreamHandler(io.StringIO())
+        given_app_handler.addFilter(SessionIdLogFilter())
+        logging.getLogger().addHandler(given_app_handler)
+        # AND a collector listening for the traces of one session
+        given_interview = ScriptedInterview(make_bundle(), a_jobseeker())
+
+        try:
+            # WHEN a whole interview is run while it listens
+            with HarnessTraceCollector(given_interview.state.session_id) as actual_collector:
+                await given_interview.run()
+        finally:
+            logging.getLogger().removeHandler(given_app_handler)
+
+        # THEN expect every turn to have been collected all the same
+        assert len(actual_collector.traces) == len(given_interview.traces)
+
+    @pytest.mark.asyncio
     async def test_the_traces_of_another_session_are_left_alone(self):
         # GIVEN a collector listening for a session that is not the one being run
         given_interview = ScriptedInterview(make_bundle(), a_jobseeker())
@@ -111,7 +133,7 @@ class TestReadingTheTracesOutOfTheLogs:
         caplog.set_level(logging.INFO)
         with given_collector:
             logging.getLogger(__name__).info("a turn", extra={"harness_turn": {"not": "a turn"},
-                                                              "session_id": 1})
+                                                              "harness_session_id": 1})
 
         # THEN expect it to be left out of the scoring and said so, rather than to end the run
         assert not given_collector.traces

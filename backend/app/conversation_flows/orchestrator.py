@@ -282,6 +282,9 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
             state.finished,
             extra={
                 "session_id": state.session_id,
+                # The app's SessionIdLogFilter overwrites session_id with the request's context variable,
+                # so the session the trace belongs to is also logged under a key that nothing rewrites.
+                "harness_session_id": state.session_id,
                 "flow_id": self._flow.id,
                 "flow_version": self._flow.version,
                 "harness_turn": trace.model_dump(mode="json"),
