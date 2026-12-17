@@ -7,7 +7,7 @@ from typing import Any, Optional
 from fastapi import Depends
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
-from app.analytics.ab_tests.repository import ABTestExposureRepository
+from app.analytics.ab_tests.repository import ABTestExposureRepository, ExposedAudience
 from app.analytics.ab_tests.types import ABTestArmFilter
 from app.analytics.modules.types import JobReadinessResponse, SubModuleProgress
 from app.analytics.stats.repository import DashboardStatsRepository
@@ -296,9 +296,18 @@ async def get_module_analytics_repository(
 
 
 class JobReadinessAnalyticsRepository:
-    def __init__(self, application_db: AsyncIOMotorDatabase, userdata_db: AsyncIOMotorDatabase):
+    """
+    Job Readiness (Career Readiness) progress, from career_readiness_conversations: one per user and module.
+
+    Filtered by an A/B test arm, it counts only the users exposed to the arm, and only the conversations they started
+    from their first exposure on. Career Readiness has no conversation session, so only user-based A/B tests apply.
+    """
+
+    def __init__(self, application_db: AsyncIOMotorDatabase, userdata_db: AsyncIOMotorDatabase,
+                 metrics_db: AsyncIOMotorDatabase[dict[str, Any]]):
         self._application_db = application_db
         self._userdata_db = userdata_db
+        self._ab_tests = ABTestExposureRepository(userdata_db, metrics_db)
 
     async def _resolve_user_ids(self, institution_names: Optional[list[str]]) -> Optional[set[str]]:
         if not institution_names:
@@ -352,14 +361,47 @@ class JobReadinessAnalyticsRepository:
         ).aggregate(pipeline).to_list(length=1)
         return result[0]["total"] if result else 0
 
-    async def get_job_readiness(self, institution_names: Optional[list[str]]) -> JobReadinessResponse:
+    async def _get_stats_after_exposure(self, user_ids: Optional[set[str]],
+                                        audience: ExposedAudience) -> tuple[int, list[dict[str, Any]]]:
+        """:return: the users who started a module after their exposure, and the per-module stats of those modules"""
+        match: dict[str, Any] = {} if user_ids is None else {"user_id": {"$in": list(user_ids)}}
+        conversations = await self._application_db.get_collection(
+            Collections.CAREER_READINESS_CONVERSATIONS
+        ).find(match, {"_id": 0, "user_id": 1, "module_id": 1, "quiz_passed": 1, "created_at": 1}).to_list(length=None)
+        conversations = [conversation for conversation in conversations
+                         if conversation.get("user_id")
+                         and audience.is_after_exposure(conversation["user_id"], conversation.get("created_at"))]
+
+        module_stats: dict[str, dict[str, Any]] = {}
+        for conversation in conversations:
+            module_id = conversation.get("module_id")
+            stats = module_stats.setdefault(module_id, {"_id": module_id, "started_count": 0, "completed_count": 0})
+            stats["started_count"] += 1
+            stats["completed_count"] += 1 if conversation.get("quiz_passed") is True else 0
+        users_started = len({conversation["user_id"] for conversation in conversations})
+        return users_started, list(module_stats.values())
+
+    async def get_job_readiness(self, institution_names: Optional[list[str]],
+                                ab_test: ABTestArmFilter | None = None) -> JobReadinessResponse:
+        """
+        :raises SessionBasedABTestNotSupportedError: if ab_test is a session-based A/B test
+        """
         user_ids = await self._resolve_user_ids(institution_names)
-        total_users = await self._count_registered_users(user_ids)
-        users_started = await self._count_users_who_started_any(user_ids)
+        if ab_test is None:
+            total_users = await self._count_registered_users(user_ids)
+            users_started = await self._count_users_who_started_any(user_ids)
+            module_stats = await self._get_per_module_stats(user_ids)
+        else:
+            anonymized_user_ids = {_anonymize(uid) for uid in user_ids} if user_ids is not None else None
+            audience = await self._ab_tests.get_exposed_audience(ab_test, anonymized_user_ids)
+            audience.require_user_based(ab_test.ab_test_key)
+            # the share is of the users exposed to the arm
+            total_users = len(audience.anonymized_user_ids)
+            users_started, module_stats = await self._get_stats_after_exposure(user_ids, audience)
 
         started_percentage = round(users_started / total_users * 100, 1) if total_users > 0 else 0.0
 
-        module_stats_by_id = {m["_id"]: m for m in await self._get_per_module_stats(user_ids)}
+        module_stats_by_id = {m["_id"]: m for m in module_stats}
 
         registry = get_module_registry()
         sub_modules = [
@@ -390,6 +432,7 @@ class CareerExplorerModuleRepository:
         self._plain_data = userdata_db.get_collection(Collections.PLAIN_PERSONAL_DATA)
         self._metrics = metrics_db.get_collection(Collections.COMPASS_METRICS)
         self._ce_conversations = career_explorer_db.get_collection(Collections.CAREER_EXPLORER_CONVERSATIONS)
+        self._ab_tests = ABTestExposureRepository(userdata_db, metrics_db)
 
     async def _resolve_user_ids(self, institution_names: Optional[list[str]]) -> Optional[set[str]]:
         """The user_ids in scope, or None for "every institution" — the contract the other repos here use."""
@@ -430,12 +473,20 @@ class CareerExplorerModuleRepository:
         return await self._prefs.count_documents({})
 
     async def _count_started_users(
-        self, user_ids: Optional[set[str]], start_date: datetime, end_date: datetime
+        self, user_ids: Optional[set[str]], start_date: datetime, end_date: datetime,
+        audience: ExposedAudience | None = None,
     ) -> int:
+        """:param audience: if given, only the conversations its users started from their exposure on count"""
         pipeline: list[dict] = []
         if user_ids is not None:
             pipeline.append({"$match": {"user_id": {"$in": list(user_ids)}}})
         pipeline.append({"$match": self._started_within(start_date, end_date)})
+        if audience is not None:
+            conversations = await self._ce_conversations.aggregate(
+                [*pipeline, {"$project": {"_id": 0, "user_id": 1, "created_at": 1}}]).to_list(length=None)
+            return len({conversation["user_id"] for conversation in conversations
+                        if conversation.get("user_id")
+                        and audience.is_after_exposure(conversation["user_id"], conversation.get("created_at"))})
         pipeline.extend([
             {"$group": {"_id": "$user_id"}},
             {"$match": {"_id": {"$ne": None}}},
@@ -444,9 +495,10 @@ class CareerExplorerModuleRepository:
         result = await self._ce_conversations.aggregate(pipeline).to_list(length=1)
         return result[0]["total"] if result else 0
 
-    async def _count_returned_users(self, match: dict) -> int:
+    async def _count_returned_users(self, match: dict, after_exposure: list[dict[str, Any]]) -> int:
         pipeline = [
             {"$match": match},
+            *after_exposure,
             # A SECTOR_ENGAGEMENT document always means at least one inquiry, even where a legacy
             # document predates the counter.
             {"$group": {"_id": "$anonymized_user_id", "total_inquiries": {"$sum": {"$ifNull": ["$inquiry_count", 1]}}}},
@@ -456,19 +508,22 @@ class CareerExplorerModuleRepository:
         result = await self._metrics.aggregate(pipeline).to_list(length=1)
         return result[0]["total"] if result else 0
 
-    async def _count_users_by_priority(self, match: dict, *, is_priority: bool) -> int:
+    async def _count_users_by_priority(self, match: dict, after_exposure: list[dict[str, Any]], *,
+                                       is_priority: bool) -> int:
         priority_match = {"is_priority": True} if is_priority else {"is_priority": {"$ne": True}}
         pipeline = [
             {"$match": {**match, **priority_match}},
+            *after_exposure,
             {"$group": {"_id": "$anonymized_user_id"}},
             {"$count": "total"},
         ]
         result = await self._metrics.aggregate(pipeline).to_list(length=1)
         return result[0]["total"] if result else 0
 
-    async def _sector_stats(self, match: dict) -> list[dict]:
+    async def _sector_stats(self, match: dict, after_exposure: list[dict[str, Any]]) -> list[dict]:
         pipeline = [
             {"$match": match},
+            *after_exposure,
             {"$group": {
                 "_id": "$sector_name",
                 "is_priority": {"$first": "$is_priority"},
@@ -503,22 +558,45 @@ class CareerExplorerModuleRepository:
         start_date: datetime,
         end_date: datetime,
         institution_names: Optional[list[str]] = None,
+        ab_test: ABTestArmFilter | None = None,
     ) -> dict:
+        """
+        Filtered by an A/B test arm, it counts only the users exposed to the arm: the conversations they started, and
+        their sector engagement, from their first exposure on. A sector engagement document keeps a user's latest
+        inquiry in the sector, so it counts if that inquiry was after the exposure. Career Explorer has no conversation
+        session, so only user-based A/B tests apply.
+
+        :raises SessionBasedABTestNotSupportedError: if ab_test is a session-based A/B test
+        """
         user_ids = await self._resolve_user_ids(institution_names)
         # An institution filter matching nobody is a real, empty answer — not "everyone".
         if user_ids is not None and not user_ids:
             return self._empty_response()
 
-        total_students = await self._count_registered_students(user_ids)
-        started_count = await self._count_started_users(user_ids, start_date, end_date)
-
         anon_ids = [_anonymize(uid) for uid in user_ids] if user_ids is not None else None
+        audience: ExposedAudience | None = None
+        after_exposure: list[dict[str, Any]] = []
+        if ab_test is not None:
+            audience = await self._ab_tests.get_exposed_audience(ab_test, set(anon_ids) if anon_ids is not None else None)
+            audience.require_user_based(ab_test.ab_test_key)
+            if not audience.anonymized_user_ids:
+                return self._empty_response()
+            anon_ids = list(audience.anonymized_user_ids)
+            after_exposure = audience.pipeline_stages
+
+        # filtered by an A/B test arm, the share is of the users exposed to it
+        if audience is not None:
+            total_students = len(audience.anonymized_user_ids)
+        else:
+            total_students = await self._count_registered_students(user_ids)
+        started_count = await self._count_started_users(user_ids, start_date, end_date, audience)
+
         engagement_match = self._engagement_match(start_date, end_date, anon_ids)
 
-        returned_count = await self._count_returned_users(engagement_match)
-        priority_users = await self._count_users_by_priority(engagement_match, is_priority=True)
-        non_priority_users = await self._count_users_by_priority(engagement_match, is_priority=False)
-        top_sectors = await self._sector_stats(engagement_match)
+        returned_count = await self._count_returned_users(engagement_match, after_exposure)
+        priority_users = await self._count_users_by_priority(engagement_match, after_exposure, is_priority=True)
+        non_priority_users = await self._count_users_by_priority(engagement_match, after_exposure, is_priority=False)
+        top_sectors = await self._sector_stats(engagement_match, after_exposure)
 
         return {
             "total_registered_students": total_students,
@@ -553,6 +631,10 @@ class JobsModuleAnalyticsRepository:
     jobs_sourced comes from the matching service and is handled by the route; everything here
     is about what jobseekers did: JOB_MATCHES_GENERATED (one document per matched profile) and
     JOB_VIEWED (one document per user/listing pair).
+
+    Filtered by an A/B test arm, it counts only the users exposed to the arm, and only their documents updated from
+    their first exposure on: both keep a user's latest matching, or view of the listing. The Jobs module has no
+    conversation session, so only user-based A/B tests apply.
     """
 
     def __init__(
@@ -564,6 +646,7 @@ class JobsModuleAnalyticsRepository:
         self._prefs = application_db.get_collection(Collections.USER_PREFERENCES)
         self._plain_data = userdata_db.get_collection(Collections.PLAIN_PERSONAL_DATA)
         self._metrics = metrics_db.get_collection(Collections.COMPASS_METRICS)
+        self._ab_tests = ABTestExposureRepository(userdata_db, metrics_db)
 
     async def _resolve_user_ids(self, institution_names: Optional[list[str]]) -> Optional[set[str]]:
         """The user_ids in scope, or None for "every institution" — the contract the other repos here use."""
@@ -586,19 +669,21 @@ class JobsModuleAnalyticsRepository:
             match["anonymized_user_id"] = {"$in": anon_ids}
         return match
 
-    async def _count_distinct_users(self, match: dict) -> int:
+    async def _count_distinct_users(self, match: dict, after_exposure: list[dict[str, Any]]) -> int:
         pipeline = [
             {"$match": match},
+            *after_exposure,
             {"$group": {"_id": "$anonymized_user_id"}},
             {"$count": "total"},
         ]
         result = await self._metrics.aggregate(pipeline).to_list(length=1)
         return result[0]["total"] if result else 0
 
-    async def _jobs_viewed_per_user(self, match: dict) -> float:
+    async def _jobs_viewed_per_user(self, match: dict, after_exposure: list[dict[str, Any]]) -> float:
         """Distinct listings opened, averaged over the jobseekers who opened at least one."""
         pipeline = [
             {"$match": match},
+            *after_exposure,
             {"$group": {"_id": "$anonymized_user_id", "jobs": {"$addToSet": "$job_id"}}},
             {"$group": {"_id": None, "viewers": {"$sum": 1}, "jobs_viewed": {"$sum": {"$size": "$jobs"}}}},
         ]
@@ -607,25 +692,42 @@ class JobsModuleAnalyticsRepository:
             return 0.0
         return round(result[0]["jobs_viewed"] / result[0]["viewers"], 1)
 
-    async def get_jobs_engagement(self, institution_names: Optional[list[str]] = None) -> dict:
-        """profiles_with_matches, its share of registered users, and jobs viewed per viewer."""
+    async def get_jobs_engagement(self, institution_names: Optional[list[str]] = None,
+                                  ab_test: ABTestArmFilter | None = None) -> dict:
+        """
+        profiles_with_matches, its share of registered users (of the users exposed to the arm, if filtered by an A/B
+        test arm), and jobs viewed per viewer.
+
+        :raises SessionBasedABTestNotSupportedError: if ab_test is a session-based A/B test
+        """
+        empty = {
+            "profiles_with_matches": 0,
+            "profiles_with_matches_percentage": 0.0,
+            "jobs_viewed_per_user": 0.0,
+        }
         user_ids = await self._resolve_user_ids(institution_names)
         # An institution filter matching nobody is a real, empty answer — not "everyone".
         if user_ids is not None and not user_ids:
-            return {
-                "profiles_with_matches": 0,
-                "profiles_with_matches_percentage": 0.0,
-                "jobs_viewed_per_user": 0.0,
-            }
+            return empty
 
         anon_ids = [_anonymize(uid) for uid in user_ids] if user_ids is not None else None
-        total_users = await self._count_registered_users(user_ids)
+        after_exposure: list[dict[str, Any]] = []
+        if ab_test is None:
+            total_users = await self._count_registered_users(user_ids)
+        else:
+            audience = await self._ab_tests.get_exposed_audience(ab_test, set(anon_ids) if anon_ids is not None else None)
+            audience.require_user_based(ab_test.ab_test_key)
+            if not audience.anonymized_user_ids:
+                return empty
+            anon_ids = list(audience.anonymized_user_ids)
+            after_exposure = audience.pipeline_stages
+            total_users = len(audience.anonymized_user_ids)
 
         matched_profiles = await self._count_distinct_users(
-            self._event_match(EventType.JOB_MATCHES_GENERATED, anon_ids)
+            self._event_match(EventType.JOB_MATCHES_GENERATED, anon_ids), after_exposure
         )
         jobs_viewed_per_user = await self._jobs_viewed_per_user(
-            self._event_match(EventType.JOB_VIEWED, anon_ids)
+            self._event_match(EventType.JOB_VIEWED, anon_ids), after_exposure
         )
 
         return {

@@ -4,7 +4,8 @@ from typing import Awaitable
 import pytest
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
-from app.analytics.ab_tests.repository import ABTestExposureRepository
+from app.analytics.ab_tests.repository import ABTestExposureRepository, ExposedAudience, \
+    SessionBasedABTestNotSupportedError
 from app.analytics.ab_tests.test_utils import GIVEN_AB_TEST_KEY, GIVEN_EXPOSED_AT, exposure_event
 from app.analytics.ab_tests.types import ABTestArmExposures, ABTestArmFilter, ABTestExposures
 from app.metrics.common import hash_metric_value
@@ -270,3 +271,80 @@ class TestGetExposedAudience:
 
         # THEN only the event of the session in the arm is kept
         assert [event["session"] for event in actual] == [1]
+
+    @pytest.mark.asyncio
+    async def test_gives_each_users_first_exposure_and_the_unit(self, in_memory_userdata_database,
+                                                                in_memory_metrics_database):
+        # GIVEN a user exposed to an arm of a session-based A/B test in two sessions, an hour apart
+        given_second_exposure = GIVEN_EXPOSED_AT + timedelta(hours=1)
+        repository, _ = await _repository(in_memory_userdata_database, in_memory_metrics_database, [
+            exposure_event("user-1", "CONTROL", session_id=1),
+            exposure_event("user-1", "CONTROL", session_id=2, at=given_second_exposure),
+        ])
+
+        # WHEN the audience of the arm is read
+        actual = await repository.get_exposed_audience(ABTestArmFilter(ab_test_key=GIVEN_AB_TEST_KEY, arm="CONTROL"))
+
+        # THEN the user's first exposure is given, and the A/B test is session-based
+        assert actual.exposed_at == {hash_metric_value("user-1"): GIVEN_EXPOSED_AT}
+        assert actual.unit == "session"
+
+
+def _audience_of(user_id: str, *, unit: str = "user") -> ExposedAudience:
+    """The audience of an arm that the user was exposed to at GIVEN_EXPOSED_AT."""
+    return ExposedAudience(unit=unit, anonymized_user_ids=frozenset({hash_metric_value(user_id)}),
+                           exposed_at={hash_metric_value(user_id): GIVEN_EXPOSED_AT}, pipeline_stages=[])
+
+
+class TestIsAfterExposure:
+    @pytest.mark.parametrize("given_at", [
+        GIVEN_EXPOSED_AT,
+        GIVEN_EXPOSED_AT + timedelta(minutes=1),
+        # as Mongo returns it: naive, in UTC
+        (GIVEN_EXPOSED_AT + timedelta(minutes=1)).replace(tzinfo=None),
+        # as the conversations store it
+        (GIVEN_EXPOSED_AT + timedelta(minutes=1)).isoformat(),
+    ], ids=["at the exposure", "after", "naive", "iso string"])
+    def test_is_true_from_the_users_exposure_on(self, given_at):
+        # GIVEN a user exposed to the arm
+        given_audience = _audience_of("user-1")
+
+        # WHEN asked about something the user did at, or after, their exposure
+        actual = given_audience.is_after_exposure("user-1", given_at)
+
+        # THEN it is after the exposure
+        assert actual is True
+
+    @pytest.mark.parametrize("given_user_id, given_at", [
+        ("user-1", GIVEN_EXPOSED_AT - timedelta(minutes=1)),
+        ("user-1", None),
+        ("user-2", GIVEN_EXPOSED_AT + timedelta(minutes=1)),
+    ], ids=["before the exposure", "at an unknown time", "a user not exposed"])
+    def test_is_false_otherwise(self, given_user_id, given_at):
+        # GIVEN a user exposed to the arm
+        given_audience = _audience_of("user-1")
+
+        # WHEN asked about something done before the exposure, at an unknown time, or by another user
+        actual = given_audience.is_after_exposure(given_user_id, given_at)
+
+        # THEN it is not after the exposure
+        assert actual is False
+
+
+class TestRequireUserBased:
+    def test_accepts_a_user_based_ab_test(self):
+        # GIVEN the audience of an arm of a user-based A/B test
+        given_audience = _audience_of("user-1", unit="user")
+
+        # WHEN a view without sessions requires a user-based A/B test
+        # THEN it does not raise
+        given_audience.require_user_based(GIVEN_AB_TEST_KEY)
+
+    def test_rejects_a_session_based_ab_test(self):
+        # GIVEN the audience of an arm of a session-based A/B test
+        given_audience = _audience_of("user-1", unit="session")
+
+        # WHEN a view without sessions requires a user-based A/B test
+        # THEN it raises, naming the A/B test
+        with pytest.raises(SessionBasedABTestNotSupportedError, match=GIVEN_AB_TEST_KEY):
+            given_audience.require_user_based(GIVEN_AB_TEST_KEY)

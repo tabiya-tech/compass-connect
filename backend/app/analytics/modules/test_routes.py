@@ -7,13 +7,14 @@ Institution scope is passed as a comma-separated list of base64url-encoded IDs.
 """
 import base64
 from http import HTTPStatus
-from typing import Generator
+from typing import Any, Callable, Generator, NamedTuple
 from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import APIRouter, FastAPI
 from starlette.testclient import TestClient
 
+from app.analytics.ab_tests.repository import SessionBasedABTestNotSupportedError
 from app.analytics.ab_tests.types import ABTestArmFilter
 from app.analytics.modules.repository import (
     CareerExplorerModuleRepository,
@@ -353,7 +354,7 @@ class TestGetJobReadiness:
         client.get("/analytics/modules/job-readiness", headers=_API_KEY_HEADER)
 
         # THEN the repository is called with None (all institutions)
-        mocked_repository.get_job_readiness.assert_called_once_with(None)
+        mocked_repository.get_job_readiness.assert_called_once_with(None, None)
 
     def test_should_decode_and_pass_institution_names_when_institution_ids_given(
         self, client_with_job_readiness_mocks: TestClientWithJobReadinessMocks
@@ -367,7 +368,7 @@ class TestGetJobReadiness:
         client.get(f"/analytics/modules/job-readiness?institution_ids={encoded}", headers=_API_KEY_HEADER)
 
         # THEN the repository is called with the decoded institution name
-        mocked_repository.get_job_readiness.assert_called_once_with(["Lusaka College"])
+        mocked_repository.get_job_readiness.assert_called_once_with(["Lusaka College"], None)
 
     def test_should_decode_multiple_institution_ids(self, client_with_job_readiness_mocks: TestClientWithJobReadinessMocks):
         # GIVEN two base64url-encoded institution IDs
@@ -464,7 +465,7 @@ class TestGetJobsModule:
 
         # THEN the repository is asked for exactly those institutions
         assert actual_response.status_code == HTTPStatus.OK
-        mocked_jobs_repository.get_jobs_engagement.assert_awaited_once_with(["Lusaka College", "Ndola Institute"])
+        mocked_jobs_repository.get_jobs_engagement.assert_awaited_once_with(["Lusaka College", "Ndola Institute"], None)
 
     def test_returns_403_when_no_api_key(self, client_with_job_service_mock: TestClientWithJobServiceMock):
         # GIVEN no x-api-key header
@@ -657,3 +658,98 @@ class TestGetCareerExplorer:
 
         # THEN it still answers as it did before — adding career-explorer left it untouched
         assert actual_response.status_code == HTTPStatus.FORBIDDEN
+
+
+class _UserBasedModuleRoute(NamedTuple):
+    """A module route that takes an A/B test arm filter, for user-based A/B tests only."""
+    path: str
+    client_fixture: str
+    repository_method: str
+    given_result: Any
+    passed_ab_test: Callable[[AsyncMock], Any]
+    """
+    passed_ab_test - reads the ab_test the route passed, from the repository method's mock
+    """
+
+
+_USER_BASED_MODULE_ROUTES = [
+    _UserBasedModuleRoute(
+        path="/analytics/modules/job-readiness?", client_fixture="client_with_job_readiness_mocks",
+        repository_method="get_job_readiness", given_result=_GIVEN_JOB_READINESS,
+        passed_ab_test=lambda method: method.call_args.args[1]),
+    _UserBasedModuleRoute(
+        path="/analytics/modules/jobs?", client_fixture="client_with_job_service_mock",
+        repository_method="get_jobs_engagement", given_result=_NO_JOBS_ENGAGEMENT,
+        passed_ab_test=lambda method: method.call_args.args[1]),
+    _UserBasedModuleRoute(
+        path=f"/analytics/modules/career-explorer?{_CE_PARAMS}&", client_fixture="career_explorer_client_with_mocks",
+        repository_method="get_career_explorer", given_result=_GIVEN_CAREER_EXPLORER,
+        passed_ab_test=lambda method: method.call_args.kwargs["ab_test"]),
+]
+
+
+def _client_and_repository_method(request: pytest.FixtureRequest, route: _UserBasedModuleRoute,
+                                  **method_behaviour: Any) -> tuple[TestClient, AsyncMock]:
+    client_with_mocks = request.getfixturevalue(route.client_fixture)
+    client, repository = client_with_mocks[0], client_with_mocks[-1]
+    if route.client_fixture == "client_with_job_service_mock":
+        client_with_mocks[1].get_job_stats = AsyncMock(return_value=JobStats(total=10, sectors=1, platforms=1))
+    method = AsyncMock(**method_behaviour)
+    setattr(repository, route.repository_method, method)
+    return client, method
+
+
+@pytest.mark.parametrize("given_route", _USER_BASED_MODULE_ROUTES, ids=lambda route: route.repository_method)
+class TestModuleRoutesOfAUserBasedABTestArm:
+    def test_counts_all_users_without_an_ab_test_arm(self, request: pytest.FixtureRequest,
+                                                     given_route: _UserBasedModuleRoute):
+        # GIVEN a module route
+        client, method = _client_and_repository_method(request, given_route, return_value=given_route.given_result)
+
+        # WHEN it is called without an A/B test arm
+        actual_response = client.get(given_route.path, headers=_API_KEY_HEADER)
+
+        # THEN everyone is counted
+        assert actual_response.status_code == HTTPStatus.OK
+        assert given_route.passed_ab_test(method) is None
+
+    def test_forwards_the_ab_test_arm_to_the_repository(self, request: pytest.FixtureRequest,
+                                                         given_route: _UserBasedModuleRoute):
+        # GIVEN a module route
+        client, method = _client_and_repository_method(request, given_route, return_value=given_route.given_result)
+        # AND an arm of an A/B test
+        given_filter = ABTestArmFilter(ab_test_key="welcome_message", arm="FRIENDLY")
+
+        # WHEN it is called for the arm
+        actual_response = client.get(
+            f"{given_route.path}ab_test_key={given_filter.ab_test_key}&arm={given_filter.arm}", headers=_API_KEY_HEADER)
+
+        # THEN only the users exposed to the arm are counted
+        assert actual_response.status_code == HTTPStatus.OK
+        assert given_route.passed_ab_test(method) == given_filter
+
+    def test_returns_400_for_a_session_based_ab_test(self, request: pytest.FixtureRequest,
+                                                      given_route: _UserBasedModuleRoute):
+        # GIVEN a module without conversation sessions, and a session-based A/B test
+        given_error = SessionBasedABTestNotSupportedError("welcome_message")
+        client, _ = _client_and_repository_method(request, given_route, side_effect=given_error)
+
+        # WHEN the module is requested for an arm of the A/B test
+        actual_response = client.get(f"{given_route.path}ab_test_key=welcome_message&arm=FRIENDLY",
+                                     headers=_API_KEY_HEADER)
+
+        # THEN expect a bad request, saying why
+        assert actual_response.status_code == HTTPStatus.BAD_REQUEST
+        assert actual_response.json()["detail"] == str(given_error)
+
+    def test_returns_400_when_only_one_of_ab_test_key_and_arm_is_given(self, request: pytest.FixtureRequest,
+                                                                       given_route: _UserBasedModuleRoute):
+        # GIVEN a module route
+        client, method = _client_and_repository_method(request, given_route, return_value=given_route.given_result)
+
+        # WHEN it is called with an A/B test, but no arm
+        actual_response = client.get(f"{given_route.path}ab_test_key=welcome_message", headers=_API_KEY_HEADER)
+
+        # THEN expect a bad request, and nothing read
+        assert actual_response.status_code == HTTPStatus.BAD_REQUEST
+        method.assert_not_awaited()

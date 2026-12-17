@@ -101,9 +101,16 @@ The analytics API (`app/analytics/ab_tests`, api-key auth, for compass-analytics
 - `GET /analytics/modules/build-your-profile` takes `ab_test_key` and `arm` (both, or neither). It then counts only the
   users exposed to the arm, and only their events from their first exposure on; in a session-based A/B test, the events
   of the sessions in the arm. Shares are of the users exposed to the arm.
+- `GET /analytics/modules/job-readiness`, `/modules/jobs` and `/modules/career-explorer` take the same filter, but only
+  for user-based A/B tests: these modules have no conversation session, so a session-based A/B test is a 400. They count
+  the conversations the arm's users started from their first exposure on, and their job and sector engagement updated
+  since. Those metric events keep only a user's latest matching, listing view or sector inquiry, so a user active both
+  before and after their exposure counts.
 
 Other analytics endpoints can take the same filter with `get_ab_test_arm_filter` and
-`ABTestExposureRepository.get_exposed_audience`, whose aggregation stages keep only the metric events after the exposure.
+`ABTestExposureRepository.get_exposed_audience`. Its aggregation stages keep only the metric events after the exposure;
+for data outside `metric_events`, `ExposedAudience.is_after_exposure` checks a user id and time, and
+`require_user_based` rejects a session-based A/B test.
 
 ## Using it in the frontend
 
