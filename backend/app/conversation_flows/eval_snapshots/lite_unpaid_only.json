@@ -18,7 +18,7 @@
     "finish_reason": "all_goals_met",
     "finished": true,
     "max_questions": 30,
-    "questions_used": 7,
+    "questions_used": 8,
     "topic_status": {
       "own_account": "EXHAUSTED",
       "paid_for_someone_else": "EXHAUSTED",
@@ -39,7 +39,7 @@
       "phase": "discovery",
       "questions_used": 1,
       "reason": "topic_unasked",
-      "target": "own_account",
+      "target": "paid_for_someone_else",
       "turn": 1
     },
     {
@@ -55,30 +55,30 @@
       "phase": "discovery",
       "questions_used": 3,
       "reason": "topic_unasked",
-      "target": "unpaid",
+      "target": "own_account",
       "turn": 3
     },
     {
-      "action": "ASK_TOPIC_FOLLOW_UP",
+      "action": "ASK_TOPIC",
       "phase": "discovery",
       "questions_used": 4,
-      "reason": "topic_follow_up",
+      "reason": "topic_unasked",
       "target": "unpaid",
       "turn": 4
     },
     {
-      "action": "ASK_DEPTH",
-      "phase": "depth",
+      "action": "ASK_TOPIC_FOLLOW_UP",
+      "phase": "discovery",
       "questions_used": 5,
-      "reason": "depth_new",
-      "target": "exp_0",
+      "reason": "topic_follow_up",
+      "target": "unpaid",
       "turn": 5
     },
     {
       "action": "ASK_DEPTH",
       "phase": "depth",
       "questions_used": 6,
-      "reason": "depth_sticky",
+      "reason": "depth_new",
       "target": "exp_0",
       "turn": 6
     },
@@ -91,12 +91,20 @@
       "turn": 7
     },
     {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 8,
+      "reason": "depth_sticky",
+      "target": "exp_0",
+      "turn": 8
+    },
+    {
       "action": "CLOSE",
       "phase": "closing",
-      "questions_used": 7,
+      "questions_used": 8,
       "reason": "all_goals_met",
       "target": null,
-      "turn": 8
+      "turn": 9
     }
   ]
 }
