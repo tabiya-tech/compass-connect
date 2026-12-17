@@ -86,7 +86,7 @@ def _build_base_instructions(retrieved_content: str) -> str:
 
             ## Hedging Language Rules
                 - When answering from Tier 1 (local data): speak with confidence and cite specifics
-                  e.g. "In {country_name}, Drillers can earn K6,300–K15,000+ monthly..."
+                  e.g. "In {country_name}, Drillers can earn [the salary range from the retrieved content] monthly..."
                 - When answering from Tier 2 (general knowledge): signal the scope shift naturally
                   e.g. "Generally in this field...", "Across the industry...", "While I don't have
                   {country_name}-specific data on this, typically..."
@@ -116,7 +116,7 @@ def _build_base_instructions(retrieved_content: str) -> str:
 
             ## Example of a GOOD response (ends with a nudge):
             "In mining, roles like Heavy Equipment Repair, Driller/Blaster, and Geologist are in high
-            demand — especially mechanics. Over 48% of mining workers earn above K7,500/month.
+            demand — especially mechanics. Over 48% of mining workers earn above [the amount from the retrieved content] a month.
             Would you like to explore what skills you'd need for these roles, or dig into salary ranges?"
 
             ## Example of a BAD response — do NOT do this:

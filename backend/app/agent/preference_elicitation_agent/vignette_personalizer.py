@@ -515,6 +515,11 @@ Generate a personalized vignette that:
 
     def _format_template(self, template: VignetteTemplate) -> str:
         """Format template trade-off for LLM prompt."""
+        # The templates' salary ranges are in Zambian kwacha. Other countries get them as a reference only.
+        if self._country_of_user == Country.ZAMBIA:
+            salary_unit = "ZMW/month"
+        else:
+            salary_unit = "ZMW/month (Zambian reference values; write realistic amounts in the user's local currency)"
         parts = [
             f"Category: {template.category}",
             f"Testing: {template.trade_off.get('dimension_a', 'unknown')} vs {template.trade_off.get('dimension_b', 'unknown')}",
@@ -522,12 +527,12 @@ Generate a personalized vignette that:
             "Option A should have:",
             f"- High: {', '.join(template.option_a.get('high_dimensions', []))}",
             f"- Low: {', '.join(template.option_a.get('low_dimensions', []))}",
-            f"- Salary range: {template.option_a.get('salary_range', [])} ZMW/month",
+            f"- Salary range: {template.option_a.get('salary_range', [])} {salary_unit}",
             "",
             "Option B should have:",
             f"- High: {', '.join(template.option_b.get('high_dimensions', []))}",
             f"- Low: {', '.join(template.option_b.get('low_dimensions', []))}",
-            f"- Salary range: {template.option_b.get('salary_range', [])} ZMW/month",
+            f"- Salary range: {template.option_b.get('salary_range', [])} {salary_unit}",
         ]
 
         return "\n".join(parts)
