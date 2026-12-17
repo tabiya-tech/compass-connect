@@ -1,0 +1,103 @@
+"""
+:class:`HarnessAgent`: the flow harness behind the backend's :class:`~app.agent.agent.Agent` interface.
+
+This is the only adapter between the harness and the rest of the backend. The director routes a turn to
+it exactly as it routes one to any other agent; the agent loads the session's pinned specs, runs one
+turn through :class:`~app.conversation_flows.orchestrator.HarnessOrchestrator`, and projects the result
+into the explore-experiences state so the Skills Report and the experiences API see it.
+"""
+import time
+
+from app.agent.agent import Agent
+from app.agent.agent_types import AgentInput, AgentOutput, AgentType
+from app.agent.explore_experiences_agent_director import ExploreExperiencesAgentDirectorState
+from app.agent.skill_linker.linker import ISkillLinker
+from app.conversation_flows.config.loader import FlowBundle, load_flow_bundle
+from app.conversation_flows.orchestrator import HarnessOrchestrator
+from app.conversation_flows.projection import project_to_explore_state
+from app.conversation_flows.stages.extractor import LLMExtractor
+from app.conversation_flows.stages.interviewer import LLMInterviewer
+from app.conversation_flows.stages.planner import YamlFlowPlanner
+from app.conversation_flows.state import HarnessSessionState, PinnedSpecs
+from app.conversation_memory.conversation_memory_manager import ConversationContext
+
+
+class HarnessAgent(Agent):
+    """
+    Runs a session of a declarative conversation flow.
+
+    The agent is stateless between turns: :meth:`set_state` hands it the session's state before each
+    turn, exactly as the other stateful agents of the backend are driven.
+    """
+
+    def __init__(self, *, skill_linker: ISkillLinker) -> None:
+        """
+        :param skill_linker: The linker this deployment is configured with, used by the ``link_skills`` milestone.
+        """
+        super().__init__(agent_type=AgentType.FLOW_HARNESS_AGENT)
+        self._skill_linker = skill_linker
+        self._state: HarnessSessionState | None = None
+        self._explore_state: ExploreExperiencesAgentDirectorState | None = None
+
+    def set_state(self,
+                  harness_state: HarnessSessionState,
+                  explore_state: ExploreExperiencesAgentDirectorState) -> None:
+        """
+        Set the state of the session this turn belongs to.
+
+        :param harness_state: The harness's own state, which the turn reads and writes.
+        :param explore_state: The explore-experiences state the experiences are projected into.
+        """
+        self._state = harness_state
+        self._explore_state = explore_state
+
+    async def execute(self, user_input: AgentInput, context: ConversationContext) -> AgentOutput:
+        if self._state is None or self._explore_state is None:
+            raise ValueError("HarnessAgent: execute() called before set_state()")
+
+        started_at = time.time()
+        bundle = self._load_pinned_bundle(self._state.pinned)
+        self._state.align_topic_coverage(bundle.flow.config)
+        orchestrator = HarnessOrchestrator(
+            bundle=bundle,
+            extractor=LLMExtractor(bundle, logger=self.logger),
+            interviewer=LLMInterviewer(bundle, logger=self.logger),
+            planner=YamlFlowPlanner(bundle),
+            skill_linker=self._skill_linker,
+            country_of_user=self._explore_state.country_of_user,
+            logger=self.logger,
+        )
+
+        message, trace = await orchestrator.run_turn(state=self._state, user_input=user_input, context=context)
+
+        # After every turn, not only at the end: the sidebar, GET /experiences and the metrics recorder
+        # all read the projected experiences while the conversation is still running.
+        project_to_explore_state(self._state, self._explore_state)
+
+        return AgentOutput(
+            message_for_user=message,
+            finished=self._state.finished,
+            agent_type=self.agent_type,
+            agent_response_time_in_sec=round(time.time() - started_at, 2),
+            llm_stats=trace.llm_calls,
+        )
+
+    def _load_pinned_bundle(self, pinned: PinnedSpecs) -> FlowBundle:
+        """
+        Load the specs the session was pinned to, and warn when they are no longer the ones it started with.
+
+        v1 specs ship in the repository, so a deploy can change a spec under a running session. The
+        session keeps going with the new spec rather than breaking: the state does not depend on the
+        wording of a question, and refusing to serve a session over a reworded spec would be worse than
+        the drift. The warning is what makes the drift visible when a transcript is read later.
+        """
+        bundle = load_flow_bundle(pinned.flow_id, pinned.region_context_id)
+        current = PinnedSpecs.from_bundle(bundle)
+        if current != pinned:
+            self.logger.warning(
+                "The specs of flow '%s' changed since this session started; it carries on with the new ones. "
+                "Pinned: %s. Loaded: %s.",
+                pinned.flow_id, pinned.model_dump(), current.model_dump(),
+                extra={"pinned_specs": pinned.model_dump(), "loaded_specs": current.model_dump()},
+            )
+        return bundle

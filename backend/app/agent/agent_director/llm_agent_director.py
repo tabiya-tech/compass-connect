@@ -8,7 +8,8 @@ from app.agent.agent_types import AgentInput, AgentOutput, AgentType
 from app.agent.explore_experiences_agent_director import ExploreExperiencesAgentDirector
 from app.agent.farewell_agent import FarewellAgent
 from app.agent.skill_linker.linker import ISkillLinker
-from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig
+from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig, PipelineSkillLinker
+from app.conversation_flows.harness_agent import HarnessAgent
 from app.agent.preference_elicitation_agent.agent import PreferenceElicitationAgent
 from app.agent.recommender_advisor_agent.agent import RecommenderAdvisorAgent
 from app.matching.get_service import get_matching_service
@@ -65,7 +66,12 @@ class LLMAgentDirector(AbstractAgentDirector):
                 occupation_search_service=search_services.occupation_search_service,
                 matching_service=matching_service,  # v1 or v2, selected by env config
             ),
-            AgentType.FAREWELL_AGENT: FarewellAgent()
+            AgentType.FAREWELL_AGENT: FarewellAgent(),
+            # Only sessions with a pinned conversation flow are routed here; see get_suitable_agent_type.
+            AgentType.FLOW_HARNESS_AGENT: HarnessAgent(
+                skill_linker=skill_linker or PipelineSkillLinker(config=experience_pipeline_config,
+                                                                 search_services=search_services)
+            )
         }
         self._llm_router = LLMRouter(self._logger)
 
@@ -90,6 +96,13 @@ class LLMAgentDirector(AbstractAgentDirector):
             raise ValueError("The agent is not an instance of PreferenceElicitationAgent")
         return agent
 
+    def get_harness_agent(self) -> HarnessAgent:
+        # cast the agent to the HarnessAgent
+        agent = self._agents[AgentType.FLOW_HARNESS_AGENT]
+        if not isinstance(agent, HarnessAgent):
+            raise ValueError("The agent is not an instance of HarnessAgent")
+        return agent
+
     def get_recommender_advisor_agent(self) -> RecommenderAdvisorAgent:
         # cast the agent to the RecommenderAdvisorAgent
         agent = self._agents[AgentType.RECOMMENDER_ADVISOR_AGENT]
@@ -97,6 +110,7 @@ class LLMAgentDirector(AbstractAgentDirector):
             raise ValueError("The agent is not an instance of RecommenderAdvisorAgent")
         return agent
 
+    # pylint: disable=too-many-return-statements  # a routing table: one return per case it routes
     async def get_suitable_agent_type(self, *,
                                       user_input: AgentInput,
                                       phase: ConversationPhase,
@@ -111,6 +125,11 @@ class LLMAgentDirector(AbstractAgentDirector):
         # In the consulting phase, the agent type is determined by the user's intent.
         # Matching and recommendation are detached from the conversation flow (Phase 1 simplification).
         if phase == ConversationPhase.COUNSELING:
+            # Priority 0: a session pinned to a conversation flow runs that flow, and nothing else.
+            # It never reaches preference elicitation or recommendations.
+            if self._state.conversation_flow_id:
+                return AgentType.FLOW_HARNESS_AGENT
+
             # Priority 1: Explicit phase skip overrides everything
             skip_phase = self._state.skip_to_phase
             if skip_phase == JourneyPhase.PREFERENCE_ELICITATION:
@@ -137,6 +156,7 @@ class LLMAgentDirector(AbstractAgentDirector):
         # Otherwise, send the Farewell agent
         return AgentType.FAREWELL_AGENT
 
+    # pylint: disable=too-many-return-statements  # a transition table: one return per transition it makes
     def _get_new_phase(self, agent_output: AgentOutput) -> ConversationPhase:
         """
         Get the new conversation phase based on the agent output and the current phase.
@@ -153,6 +173,15 @@ class LLMAgentDirector(AbstractAgentDirector):
                 and agent_output.agent_type == AgentType.WELCOME_AGENT
                 and agent_output.finished):
             return ConversationPhase.COUNSELING
+
+        if (current_phase == ConversationPhase.COUNSELING
+                and agent_output.finished
+                and agent_output.agent_type == AgentType.FLOW_HARNESS_AGENT):
+            # A conversation flow ends the conversation on its own: no preference elicitation, no
+            # matching, no recommendations, and no FarewellAgent, because the flow's closing message
+            # already said goodbye and a second one would repeat it.
+            self._logger.info("The conversation flow finished, ending the conversation")
+            return ConversationPhase.ENDED
 
         if (current_phase == ConversationPhase.COUNSELING
                 and agent_output.finished
@@ -243,6 +272,10 @@ class LLMAgentDirector(AbstractAgentDirector):
                     and self._state.counseling_sub_phase == CounselingSubPhase.PREFERENCE_ELICITATION
                 )
                 _transitioning = _will_transition or _will_transition_to_preference
+                if agent_output.agent_type == AgentType.FLOW_HARNESS_AGENT:
+                    # The flow's closing message is its own last word to the person, not a hand-over
+                    # line the next agent replaces. Keep it in the history.
+                    _transitioning = False
 
                 if not agent_for_task.is_responsible_for_conversation_history():
                     # Don't save the outgoing agent's final response when transitioning —

@@ -22,7 +22,7 @@ from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE
 from app.conversation_flows.llm.model_resolution import resolve_llm_config
 from app.conversation_flows.llm.structured_call import LLMFactory, call_structured
-from app.conversation_flows.stages.prompts import extractor_prompt
+from app.conversation_flows.stages.prompts import cached_by_bundle, extractor_prompt
 from app.conversation_flows.state import (
     AddExperienceCall,
     AddResponsibilitiesCall,
@@ -48,6 +48,7 @@ class _ExtractorOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+@cached_by_bundle
 def build_output_model(bundle: FlowBundle) -> type[_ExtractorOutput]:
     """
     The output schema for one pinned bundle, with its types and topics baked into it.

@@ -25,7 +25,12 @@ from app.conversations.utils import (
 from app.agent.explore_experiences_agent_director import ConversationPhase as CounselingConversationPhase
 from common_libs.test_utilities import get_random_session_id
 
+from app.conversation_flows.state import HarnessExperience
+
 logger = logging.getLogger(__name__)
+
+A_CONVERSATION_FLOW_ID = "compass_lite"
+A_WORK_TYPE = "FORMAL_SECTOR_WAGED_EMPLOYMENT"
 
 all_work_types = [
     WorkType.PAID_WORK,
@@ -183,6 +188,70 @@ def _make_turn(*, index: int, user_message: str, compass_message: str,
             metadata=metadata,
         ),
     )
+
+
+class TestConversationPhaseOfASessionWithAConversationFlow:
+    """
+    Tests for the progress of a session that runs a conversation flow.
+
+    A flow runs the whole counseling phase itself, bounded by its question budget, so its progress is
+    read off that budget and not off the legacy collect/dive-in phases.
+    """
+
+    @pytest.mark.parametrize("questions_used, expected_percentage", [
+        (0, COLLECT_EXPERIENCES_PERCENTAGE),
+        (15, 52),  # round((15/30) * (100 - 5) + 5)
+        (30, FINISHED_CONVERSATION_PERCENTAGE),
+    ])
+    def test_the_progress_follows_the_question_budget(self, questions_used: int, expected_percentage: int):
+        # GIVEN a session on the lite flow, partway through its budget of questions
+        given_state = ApplicationState.new_state(session_id=get_random_session_id(),
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_state.agent_director_state.current_phase = ConversationPhase.COUNSELING
+        given_state.harness_session_state.turn_tracking.questions_used = questions_used
+
+        # GUARD the flow's budget is the one the expected percentages were worked out from
+        assert given_state.harness_session_state.turn_tracking.max_questions == 30
+
+        # WHEN the conversation phase is calculated
+        actual_phase = get_current_conversation_phase_response(given_state, logger)
+
+        # THEN expect the percentage to follow the questions asked so far
+        assert actual_phase.percentage == expected_percentage
+
+    def test_the_counters_follow_the_experiences_the_flow_collected(self):
+        # GIVEN a session on the lite flow that has collected two experiences, one of them linked
+        given_state = ApplicationState.new_state(session_id=get_random_session_id(),
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_state.agent_director_state.current_phase = ConversationPhase.COUNSELING
+        given_state.harness_session_state.experiences = [
+            HarnessExperience(experience_id="exp_0", title="Washing cars", experience_type=A_WORK_TYPE,
+                              top_skills=[]),
+            HarnessExperience(experience_id="exp_1", title="Selling tomatoes", experience_type=A_WORK_TYPE,
+                              top_skills=[]),
+        ]
+
+        # WHEN the conversation phase is calculated
+        actual_phase = get_current_conversation_phase_response(given_state, logger)
+
+        # THEN expect the experiences to be what the person is shown progress against
+        assert actual_phase.phase == CurrentConversationPhaseResponse.DIVE_IN.value
+        assert actual_phase.total == 2
+        assert actual_phase.current == 1
+
+    def test_a_flow_that_has_collected_nothing_yet_is_still_collecting(self):
+        # GIVEN a session on the lite flow that has just started
+        given_state = ApplicationState.new_state(session_id=get_random_session_id(),
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_state.agent_director_state.current_phase = ConversationPhase.COUNSELING
+
+        # WHEN the conversation phase is calculated
+        actual_phase = get_current_conversation_phase_response(given_state, logger)
+
+        # THEN expect the collecting phase, with nothing to count yet
+        assert actual_phase.phase == CurrentConversationPhaseResponse.COLLECT_EXPERIENCES.value
+        assert actual_phase.total is None
+        assert actual_phase.current is None
 
 
 class TestFilterConversationHistoryQuickReplyOptions:

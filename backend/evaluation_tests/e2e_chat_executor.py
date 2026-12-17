@@ -9,6 +9,7 @@ from app.user_recommendations.types import UserRecommendations
 from app.agent.agent_types import AgentInput, AgentOutput
 from app.agent.experience import ExperienceEntity
 from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig
+from app.app_config import DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
 from app.application_state import ApplicationState
 from app.conversation_memory.conversation_memory_manager import ConversationMemoryManager
 from app.conversation_memory.conversation_memory_types import ConversationContext
@@ -38,9 +39,19 @@ class E2EChatExecutor:
                  default_country_of_user: Country,
                  search_services: SearchServices,
                  experience_pipeline_config: ExperiencePipelineConfig,
-                 metrics_collector: Optional[BaselineMetricsCollector] = None
+                 metrics_collector: Optional[BaselineMetricsCollector] = None,
+                 conversation_flow_id: Optional[str] = None,
+                 conversation_flow_region_context_id: str = DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
                  ):
-        self._state = ApplicationState.new_state(session_id=session_id, country_of_user=default_country_of_user)
+        """
+        :param conversation_flow_id: The conversation flow to run, or None for the legacy flow.
+        :param conversation_flow_region_context_id: The region context that flow runs with.
+        """
+        self._state = ApplicationState.new_state(
+            session_id=session_id,
+            country_of_user=default_country_of_user,
+            conversation_flow_id=conversation_flow_id,
+            conversation_flow_region_context_id=conversation_flow_region_context_id)
         self._conversation_memory_manager = ConversationMemoryManager(UNSUMMARIZED_WINDOW_SIZE, TO_BE_SUMMARIZED_WINDOW_SIZE)
         self._conversation_memory_manager.set_state(self._state.conversation_memory_manager_state)
 
@@ -57,6 +68,9 @@ class E2EChatExecutor:
             self._state.collect_experience_state)
         self._agent_director.get_explore_experiences_agent().get_exploring_skills_agent().set_state(self._state.skills_explorer_agent_state)
         self._agent_director.get_preference_elicitation_agent().set_state(self._state.preference_elicitation_agent_state)
+        if self._state.harness_session_state is not None:
+            self._agent_director.get_harness_agent().set_state(self._state.harness_session_state,
+                                                               self._state.explore_experiences_director_state)
 
         # Metrics collector (optional, for baseline testing)
         self._metrics_collector = metrics_collector

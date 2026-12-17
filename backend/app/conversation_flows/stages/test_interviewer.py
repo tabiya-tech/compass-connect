@@ -15,7 +15,7 @@ from app.conversation_flows._test_doubles import (
     state_with_one_experience,
 )
 from app.conversation_flows.protocols import Interviewer
-from app.conversation_flows.stages.interviewer import EMPTY_OUTPUT, LLMInterviewer
+from app.conversation_flows.stages.interviewer import LLMInterviewer
 
 
 def _answer(message: str, **extra) -> str:
@@ -139,7 +139,7 @@ class TestAdaptedMoves:
         assert "You repeated a question you already asked." in given_factory.user_messages[0]
 
     @pytest.mark.asyncio
-    async def test_returns_an_empty_message_when_the_model_never_answers_with_the_schema(self):
+    async def test_returns_no_output_when_the_model_never_answers_with_the_schema(self):
         # GIVEN a model that always answers with something unparseable
         given_factory = FakeLLMFactory("Sure, here is a question!")
         given_interviewer = LLMInterviewer(load_bundle(), llm_factory=given_factory)
@@ -149,8 +149,8 @@ class TestAdaptedMoves:
                                                                       directive=adapted_directive(),
                                                                       transcript=A_TRANSCRIPT)
 
-        # THEN expect an empty message, so Stage 6 falls back to the phase fallback
-        assert actual_output == EMPTY_OUTPUT
+        # THEN expect no output, so the orchestrator knows the call failed and falls back without retrying
+        assert actual_output is None
         # AND expect every attempt to be reported, so a failed turn still shows its cost
         assert len(actual_stats) == len(given_factory.user_messages) == 2
 

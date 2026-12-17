@@ -55,7 +55,9 @@ from app.users.routes import add_users_routes
 from app.users.get_user_preferences_repository import get_user_preferences_repository
 from app.conversations.poc import add_poc_routes
 from app.app_config import ApplicationConfig, LLMProvider, set_application_config, get_application_config, \
-    DEFAULT_HANDOFF_LINK_TTL_MINUTES, DEFAULT_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING
+    DEFAULT_HANDOFF_LINK_TTL_MINUTES, DEFAULT_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING, \
+    DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
+from app.conversation_flows.config.loader import load_flow_bundle
 from app.version.utils import load_version_info
 from app.agent.config import ModelTier
 from app.agent.skill_linker.classifier import ClassifierApiVersion
@@ -332,6 +334,9 @@ application_config = ApplicationConfig(
     speech_to_text_config=parse_speech_to_text_config(os.getenv(SPEECH_TO_TEXT_CONFIG_ENV_VAR)),
     text_to_speech_config=parse_text_to_speech_config(os.getenv(TEXT_TO_SPEECH_CONFIG_ENV_VAR)),
     ab_tests=parse_ab_tests_config(os.getenv(AB_TESTS_CONFIG_ENV_VAR)),
+    conversation_flow_id=os.getenv("BACKEND_CONVERSATION_FLOW_ID") or None,
+    conversation_flow_region_context_id=os.getenv("BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID")
+                                        or DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID,
 )
 
 set_application_config(application_config)
@@ -352,6 +357,19 @@ logger.info("Text-to-speech: %s, locales: %s",
             sorted(locale.value for locale in application_config.text_to_speech_config.enabled_locales))
 logger.info("LLM provider: %s, models: %s", application_config.llm_provider,
             {tier.value: resolve_model_name(tier=tier, provider=application_config.llm_provider) for tier in ModelTier})
+
+##################
+# Load the conversation flow, if this deployment runs one, so a bad spec fails the startup
+# instead of the first conversation. Unset means the legacy flow, which is the default.
+#################
+if application_config.conversation_flow_id:
+    _flow_bundle = load_flow_bundle(application_config.conversation_flow_id,
+                                    application_config.conversation_flow_region_context_id)
+    logger.info("Conversation flow: %s v%s, experience types: %s, region context: %s",
+                _flow_bundle.flow.config.id, _flow_bundle.flow.config.version,
+                _flow_bundle.experience_types.config.id, _flow_bundle.region_context.config.id)
+else:
+    logger.info("Conversation flow: none, running the legacy flow.")
 
 ##################
 # Set up LLM tracing, after setting the application config, because the release and the

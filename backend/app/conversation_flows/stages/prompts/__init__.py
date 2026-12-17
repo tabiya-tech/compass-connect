@@ -8,22 +8,24 @@ A system prompt is session-static (spec section 6.1): it is built once per bundl
 turn of every session that pinned the same specs, which is what lets a provider serve it from its
 prefix cache. :func:`cached_by_bundle` is the small cache that guarantees it.
 """
-from typing import Callable
+from typing import Callable, TypeVar
 
 from app.conversation_flows.config.loader import FlowBundle
+
+T = TypeVar("T")
 
 BundleCacheKey = tuple[str, str, str]
 """``(flow_hash, experience_types_hash, region_context_hash)``: the identity of a pinned bundle."""
 
 
 def bundle_cache_key(bundle: FlowBundle) -> BundleCacheKey:
-    """The content hashes that identify ``bundle``. Two bundles with the same key build the same prompt."""
+    """The content hashes that identify ``bundle``. Two bundles with the same key build the same prompt and schema."""
     return bundle.flow.hash, bundle.experience_types.hash, bundle.region_context.hash
 
 
-def cached_by_bundle(builder: Callable[[FlowBundle], str]) -> Callable[[FlowBundle], str]:
+def cached_by_bundle(builder: Callable[[FlowBundle], T]) -> Callable[[FlowBundle], T]:
     """
-    Memoize a system-prompt builder on the content hashes of its bundle.
+    Memoize a builder (a system prompt, an output schema) on the content hashes of its bundle.
 
     A :class:`~app.conversation_flows.config.loader.FlowBundle` cannot be an ``lru_cache`` key, because
     a region context carries a glossary dict and so is not hashable. Its hashes are the better key
@@ -32,15 +34,13 @@ def cached_by_bundle(builder: Callable[[FlowBundle], str]) -> Callable[[FlowBund
     The cache is unbounded on purpose. A deployment only ever loads the handful of bundles its spec
     files describe, and a changed spec file is only picked up after a restart.
     """
-    cache: dict[BundleCacheKey, str] = {}
+    cache: dict[BundleCacheKey, T] = {}
 
-    def cached(bundle: FlowBundle) -> str:
+    def cached(bundle: FlowBundle) -> T:
         key = bundle_cache_key(bundle)
-        prompt = cache.get(key)
-        if prompt is None:
-            prompt = builder(bundle)
-            cache[key] = prompt
-        return prompt
+        if key not in cache:
+            cache[key] = builder(bundle)
+        return cache[key]
 
     cached.cache_clear = cache.clear  # type: ignore[attr-defined]  # mirrors functools.lru_cache, for tests
     cached.__doc__ = builder.__doc__

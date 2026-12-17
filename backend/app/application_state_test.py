@@ -79,3 +79,55 @@ class TestApplicationStateManagerGetState:
         store.save_state_mock.assert_awaited_once()
         saved_arg = store.save_state_mock.await_args.args[0]
         assert saved_arg.session_id == given_session_id
+
+
+A_CONVERSATION_FLOW_ID = "compass_lite"
+
+
+class TestNewStateWithAConversationFlow:
+    """
+    Tests for creating a session that runs a conversation flow.
+
+    With no flow configured a session is exactly what it was before the harness existed, which is what
+    keeps every running deployment on the legacy flow.
+    """
+
+    def test_a_session_with_no_flow_configured_has_no_harness_state(self):
+        # GIVEN a deployment that configures no conversation flow
+        # WHEN a session is created
+        actual_state = ApplicationState.new_state(session_id=generate_new_session_id())
+
+        # THEN expect a legacy session
+        assert actual_state.harness_session_state is None
+        assert actual_state.agent_director_state.conversation_flow_id is None
+
+    def test_a_session_with_a_flow_pins_it_and_starts_the_harness_on_it(self):
+        # GIVEN a deployment that runs the lite flow
+        given_session_id = generate_new_session_id()
+
+        # WHEN a session is created
+        actual_state = ApplicationState.new_state(session_id=given_session_id,
+                                                  conversation_flow_id=A_CONVERSATION_FLOW_ID)
+
+        # THEN expect the flow to be pinned on the session, so a later config change does not move it
+        assert actual_state.agent_director_state.conversation_flow_id == A_CONVERSATION_FLOW_ID
+        assert actual_state.harness_session_state is not None
+        assert actual_state.harness_session_state.session_id == given_session_id
+        assert actual_state.harness_session_state.pinned.flow_id == A_CONVERSATION_FLOW_ID
+        assert actual_state.harness_session_state.pinned.flow_hash
+
+    @pytest.mark.asyncio
+    async def test_the_manager_creates_new_sessions_on_the_configured_flow(self):
+        # GIVEN a manager configured with the lite flow, and a session that does not exist yet
+        given_session_id = generate_new_session_id()
+        store = _StubStore(get_state_return=None)
+        manager = ApplicationStateManager(store=store,
+                                          default_country_of_user=Country.KENYA,
+                                          conversation_flow_id=A_CONVERSATION_FLOW_ID)
+
+        # WHEN the manager fetches the state
+        actual_state = await manager.get_state(given_session_id)
+
+        # THEN expect the new session to run the configured flow
+        assert actual_state.agent_director_state.conversation_flow_id == A_CONVERSATION_FLOW_ID
+        assert actual_state.harness_session_state is not None

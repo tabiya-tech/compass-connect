@@ -20,9 +20,6 @@ from app.conversation_flows.stages.prompts import interviewer_prompt
 from app.conversation_flows.state import HarnessSessionState, InterviewerOutput, NextDirective
 from common_libs.llm.factory import get_llm
 
-EMPTY_OUTPUT = InterviewerOutput(reasoning="", message="")
-"""What a failed call returns. Stage 6 rejects it as empty and the orchestrator falls back."""
-
 
 class LLMInterviewer:
     """
@@ -58,7 +55,7 @@ class LLMInterviewer:
                       state: HarnessSessionState,
                       directive: NextDirective,
                       transcript: list[tuple[str, str]],
-                      retry_feedback: str | None = None) -> tuple[InterviewerOutput, list[LLMStats]]:
+                      retry_feedback: str | None = None) -> tuple[InterviewerOutput | None, list[LLMStats]]:
         """
         Phrase ``directive`` as the message the person will read.
 
@@ -67,7 +64,7 @@ class LLMInterviewer:
         :param transcript: The conversation so far, oldest first.
         :param retry_feedback: Why Stage 6 rejected the previous attempt, when this is a retry.
         :return: The message, and the stats of each attempt. A fixed move returns no stats, because it
-            never reaches the model; a failed call returns the stats of the attempts it made.
+            never reaches the model. A failed call returns ``None`` and the stats of the attempts it made.
         """
         if directive.ask_mode == "fixed":
             return self._fixed_message(directive), []
@@ -85,8 +82,6 @@ class LLMInterviewer:
         )
         if output is None:
             self._logger.warning("The Interviewer could not phrase a %s move. Falling back.", directive.action)
-            return EMPTY_OUTPUT.model_copy(deep=True), stats
-
         return output, stats
 
     @staticmethod

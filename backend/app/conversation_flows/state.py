@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.agent_types import LLMStats
 from app.conversation_flows.config.loader import FlowBundle
-from app.conversation_flows.config.schemas import AskMode
+from app.conversation_flows.config.schemas import AskMode, FlowConfig
 from app.vector_search.esco_entities import SkillEntity
 
 EXPERIENCE_ID_PREFIX = "exp_"
@@ -166,6 +166,17 @@ class HarnessSessionState(_StateModel):
             topic_coverage={topic_id: TopicCoverage() for topic_id in flow.topic_ids},
         )
 
+    def align_topic_coverage(self, flow: FlowConfig) -> None:
+        """
+        Give ``topic_coverage`` exactly one entry per topic of ``flow``, keeping the coverage already recorded.
+
+        A deploy can change a spec under a running session. A topic added since the session started has
+        no entry yet, and the planner would fail on it; it starts as not covered. A topic the spec no
+        longer has is dropped, so the ledger stops showing it to the LLM stages.
+        """
+        self.topic_coverage = {topic_id: self.topic_coverage.get(topic_id) or TopicCoverage()
+                               for topic_id in flow.topic_ids}
+
     def snapshot(self) -> "HarnessSessionState":
         """A deep copy, taken before Stage 3 so Stage 4 can compare before and after."""
         return self.model_copy(deep=True)
@@ -303,7 +314,7 @@ class InterviewerOutput(_StateModel):
     target_experience_id: str | None = None
     """Used only on ``ASK_BREADTH``."""
     breadth_done: bool = False
-    """Used only when ``agent_done`` is in ``breadth.ends_early_when``."""
+    """Meant for ``agent_done`` in ``breadth.ends_early_when``. Not read yet: the prompt does not ask for it."""
 
 
 class GuardrailResult(_StateModel):
