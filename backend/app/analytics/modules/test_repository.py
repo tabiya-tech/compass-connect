@@ -406,6 +406,53 @@ async def session_ab_test_repository(
     return ModuleAnalyticsRepository(app_db, await in_memory_userdata_database, metrics_db)
 
 
+@pytest.fixture(scope="function")
+async def ab_test_across_days_repository(
+    in_memory_application_database: Awaitable[AsyncIOMotorDatabase],
+    in_memory_userdata_database: Awaitable[AsyncIOMotorDatabase],
+    in_memory_metrics_database: Awaitable[AsyncIOMotorDatabase],
+) -> ModuleAnalyticsRepository:
+    """
+    user-a starts a session at 23:40 on Jan 1, is exposed to ARM_A at 23:50, and completes it at 00:20 on Jan 2.
+    user-b is exposed to ARM_A at 23:00 on Jan 1, and completes a 30-minute session on Jan 2.
+    """
+    app_db = await in_memory_application_database
+    metrics_db = await in_memory_metrics_database
+
+    await app_db.get_collection(Collections.USER_PREFERENCES).insert_many([{"user_id": "user-a"}, {"user_id": "user-b"}])
+    jan2 = _AB_TEST_DAY + timedelta(days=1)
+    await metrics_db.get_collection(Collections.COMPASS_METRICS).insert_many([
+        _phase_event("user-a", 1, "INTRO", _at(23, 40)),
+        exposure_event("user-a", "ARM_A", ab_test_key=_AB_TEST_KEY, at=_at(23, 50)),
+        _phase_event("user-a", 1, "COLLECT_EXPERIENCES", jan2.replace(minute=10)),
+        _phase_event("user-a", 1, "ENDED", jan2.replace(minute=20)),
+        exposure_event("user-b", "ARM_A", ab_test_key=_AB_TEST_KEY, at=_at(23)),
+        _phase_event("user-b", 2, "INTRO", jan2.replace(hour=9)),
+        _phase_event("user-b", 2, "ENDED", jan2.replace(hour=9, minute=30)),
+    ])
+
+    return ModuleAnalyticsRepository(app_db, await in_memory_userdata_database, metrics_db)
+
+
+class TestBuildYourProfileOfAnABTestArmAcrossTheDateRange:
+    @pytest.mark.asyncio
+    async def test_completion_time_leaves_out_a_session_that_started_before_the_exposure_and_the_date_range(
+        self, ab_test_across_days_repository: Awaitable[ModuleAnalyticsRepository]
+    ):
+        repo = await ab_test_across_days_repository
+        jan2 = _AB_TEST_DAY + timedelta(days=1)
+
+        # WHEN Build Your Profile is read for ARM_A on Jan 2 only
+        result = await repo.get_build_your_profile(
+            start_date=jan2, end_date=jan2.replace(hour=23, minute=59), granularity="day",
+            ab_test=ABTestArmFilter(ab_test_key=_AB_TEST_KEY, arm="ARM_A"))
+
+        # THEN user-a's session, which started before their exposure on Jan 1, is left out of the completion time
+        assert result["summary"]["avg_completion_minutes"] == pytest.approx(30.0)
+        # AND both still count as completed, from their exposure on
+        assert result["summary"]["completed_users"] == 2
+
+
 class TestBuildYourProfileOfASessionBasedABTestArm:
     @pytest.mark.asyncio
     async def test_counts_only_the_sessions_in_the_arm(

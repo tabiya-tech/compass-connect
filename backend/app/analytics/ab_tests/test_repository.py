@@ -104,6 +104,43 @@ class TestGetABTests:
         assert actual[0].arms == [ABTestArmExposures(arm="CONTROL", exposed_users=1)]
 
     @pytest.mark.asyncio
+    async def test_takes_the_latest_bucket_version_among_everyone_not_only_the_given_users(
+            self, in_memory_userdata_database, in_memory_metrics_database):
+        # GIVEN an A/B test assigned again in a new bucket version, where only another user was exposed so far
+        given_old_round_user, given_new_round_user = "user-1", "user-2"
+        repository, _ = await _repository(in_memory_userdata_database, in_memory_metrics_database, [
+            exposure_event(given_old_round_user, "CONTROL", bucket_version=0),
+            exposure_event(given_new_round_user, "FRIENDLY", bucket_version=1),
+        ])
+
+        # WHEN the A/B tests are read for the user exposed in the old round only
+        actual_old_round = await repository.get_ab_tests({hash_metric_value(given_old_round_user)})
+        # AND for the user exposed in the new round
+        actual_new_round = await repository.get_ab_tests({hash_metric_value(given_new_round_user)})
+
+        # THEN the old round is not reported, as the arm filter would not find them in it
+        assert actual_old_round == []
+        # AND the new round is
+        assert actual_new_round == [ABTestExposures(ab_test_key=GIVEN_AB_TEST_KEY, bucket_version=1, unit="user",
+                                                    arms=[ABTestArmExposures(arm="FRIENDLY", exposed_users=1)])]
+
+    @pytest.mark.asyncio
+    async def test_reports_one_unit_and_one_entry_per_arm_when_the_unit_changed_without_a_new_bucket_version(
+            self, in_memory_userdata_database, in_memory_metrics_database):
+        # GIVEN an A/B test whose unit changed from session to user, in the same bucket version
+        repository, _ = await _repository(in_memory_userdata_database, in_memory_metrics_database, [
+            exposure_event("user-1", "CONTROL", session_id=1, at=GIVEN_EXPOSED_AT),
+            exposure_event("user-2", "CONTROL", at=GIVEN_EXPOSED_AT + timedelta(days=1)),
+        ])
+
+        # WHEN the A/B tests are read
+        actual = await repository.get_ab_tests()
+
+        # THEN the arm is reported once, with all its users, under the unit of the most recent exposure
+        assert actual == [ABTestExposures(ab_test_key=GIVEN_AB_TEST_KEY, bucket_version=0, unit="user",
+                                          arms=[ABTestArmExposures(arm="CONTROL", exposed_users=2)])]
+
+    @pytest.mark.asyncio
     async def test_lists_nothing_without_exposures(self, in_memory_userdata_database, in_memory_metrics_database):
         # GIVEN no one was exposed to an A/B test, but there are other metric events
         repository, _ = await _repository(in_memory_userdata_database, in_memory_metrics_database, [

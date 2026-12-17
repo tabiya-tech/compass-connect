@@ -68,6 +68,18 @@ class TestGetABTests:
         mocked_repository.get_anonymized_users_of_institutions.assert_awaited_once_with(["School A", "School B"])
         mocked_repository.get_ab_tests.assert_awaited_once_with(given_users)
 
+    def test_returns_400_for_an_institution_id_that_is_not_base64url(self, client_with_mocks: TestClientWithMocks):
+        # GIVEN an institution id that cannot be decoded
+        client, mocked_repository = client_with_mocks
+        given_institution_ids = "a"
+
+        # WHEN the A/B tests are requested for it
+        actual_response = client.get(f"/analytics/ab-tests?institution_ids={given_institution_ids}", headers=_API_KEY_HEADER)
+
+        # THEN expect a bad request, and nothing read
+        assert actual_response.status_code == HTTPStatus.BAD_REQUEST
+        mocked_repository.get_ab_tests.assert_not_awaited()
+
     def test_returns_403_without_an_api_key(self, client_with_mocks: TestClientWithMocks):
         # GIVEN a caller without an api key
         client, _ = client_with_mocks

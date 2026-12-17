@@ -251,11 +251,14 @@ class TestGetBuildYourProfile:
         assert actual_response.status_code == HTTPStatus.OK
         assert mocked_repository.get_build_your_profile.call_args.kwargs["ab_test"] == given_filter
 
-    @pytest.mark.parametrize("given_ab_test_params", ["ab_test_key=welcome_message", "arm=FRIENDLY"])
+    @pytest.mark.parametrize("given_ab_test_params", [
+        "ab_test_key=welcome_message", "arm=FRIENDLY", "ab_test_key=&arm=FRIENDLY", "ab_test_key=welcome_message&arm=",
+        "ab_test_key=&arm=",
+    ])
     def test_returns_400_when_only_one_of_ab_test_key_and_arm_is_given(
         self, client_with_mocks: TestClientWithMocks, given_ab_test_params: str
     ):
-        # GIVEN an A/B test key without an arm, or an arm without a key
+        # GIVEN an A/B test key without an arm, or an arm without a key, or either empty
         client, mocked_repository = client_with_mocks
         mocked_repository.get_build_your_profile = AsyncMock(return_value=_GIVEN_BYP)
 

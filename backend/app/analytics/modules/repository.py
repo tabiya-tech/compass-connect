@@ -241,28 +241,50 @@ class ModuleAnalyticsRepository:
         Per anonymized_session_id: minutes from the first phase event to the ENDED event, for
         sessions completed within a day — see _MAX_REALISTIC_COMPLETION_MINUTES. completed_users
         counts every ENDED session regardless; only this average excludes the longer outliers.
-        Filtered by an A/B test arm, only sessions that started after the exposure count.
+        Filtered by an A/B test arm, only sessions that started after the exposure count — by when they really started,
+        which may be before the date range.
         """
         pipeline = [
             {"$match": phase_match},
             {
                 "$group": {
                     "_id": "$anonymized_session_id",
-                    # named as on an event, so the A/B test stages check the session's start against the exposure
-                    "timestamp": {"$min": "$timestamp"},
+                    "first_ts": {"$min": "$timestamp"},
                     "anonymized_user_id": {"$first": "$anonymized_user_id"},
                     "anonymized_session_id": {"$first": "$anonymized_session_id"},
                     "ended_ts": {"$max": {"$cond": [{"$eq": ["$phase", "ENDED"]}, "$timestamp", None]}},
                 }
             },
-            *after_exposure,
             {"$match": {"ended_ts": {"$ne": None}}},
-            {"$project": {"duration_minutes": {"$divide": [{"$subtract": ["$ended_ts", "$timestamp"]}, 60000]}}},
+            *(self._session_start_stages() + after_exposure if after_exposure else []),
+            {"$project": {"duration_minutes": {"$divide": [{"$subtract": ["$ended_ts", "$first_ts"]}, 60000]}}},
             {"$match": {"duration_minutes": {"$lte": _MAX_REALISTIC_COMPLETION_MINUTES}}},
         ]
         results = await self._metrics_collection.aggregate(pipeline).to_list(length=None)
         durations = [r["duration_minutes"] for r in results]
         return statistics.mean(durations) if durations else 0.0
+
+
+    @staticmethod
+    def _session_start_stages() -> list[dict[str, Any]]:
+        """
+        Sets each session's `timestamp` to its first phase event, in or out of the date range, as an event's
+        `timestamp`, so the A/B test stages check when the session really started against the exposure.
+        """
+        return [
+            {"$lookup": {
+                "from": Collections.COMPASS_METRICS,
+                "let": {"session": "$anonymized_session_id"},
+                "pipeline": [
+                    {"$match": {"event_type": EventType.CONVERSATION_PHASE.value,
+                                "$expr": {"$eq": ["$anonymized_session_id", "$$session"]}}},
+                    {"$group": {"_id": None, "timestamp": {"$min": "$timestamp"}}},
+                ],
+                "as": "_session_start",
+            }},
+            {"$set": {"timestamp": {"$first": "$_session_start.timestamp"}}},
+            {"$unset": "_session_start"},
+        ]
 
 
 async def get_module_analytics_repository(

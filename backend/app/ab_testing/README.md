@@ -173,6 +173,7 @@ An invalid config stops the backend from starting, with the error in the log, ra
 | Pause it for new users                   | Give `default_arm` a share of 1. Assigned users keep their arm                            |
 | Stop it for everyone                     | Set `enabled` to `false`: everyone gets the default arm                                   |
 | Assign everyone again (e.g. a new round) | Raise `bucket_version`                                                                    |
+| Change `unit`                            | Raise `bucket_version` too, so user and session exposures are not counted together        |
 | Turn off all A/B tests                   | Unset `BACKEND_AB_TESTS`                                                                  |
 
 Hashing balances the shares over many users only: with a handful of users, the split can be far from the shares.

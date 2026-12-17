@@ -50,36 +50,52 @@ class ABTestExposureRepository:
             {"data.institution_name": {"$in": institution_names}}, {"user_id": 1}).to_list(length=None)
         return {hash_metric_value(document["user_id"]) for document in documents if document.get("user_id")}
 
+    async def _latest_bucket_versions(self, ab_test_key: str | None = None) -> dict[str, tuple[int, str]]:
+        """
+        :param ab_test_key: the A/B test, or None for every A/B test
+        :return: each A/B test's latest bucket version, among everyone's exposures, and its unit then. Should the unit
+                 have changed without a new bucket version, it is that of the most recent exposure
+        """
+        match: dict[str, Any] = {"event_type": _EXPOSURE}
+        if ab_test_key is not None:
+            match["ab_test_key"] = ab_test_key
+        rows = await self._metrics_collection.aggregate([
+            {"$match": match},
+            {"$sort": {"bucket_version": -1, "timestamp": -1}},
+            {"$group": {"_id": "$ab_test_key", "bucket_version": {"$first": "$bucket_version"}, "unit": {"$first": "$unit"}}},
+        ]).to_list(length=None)
+        return {row["_id"]: (row["bucket_version"], row["unit"]) for row in rows}
+
     async def get_ab_tests(self, anonymized_user_ids: set[str] | None = None) -> list[ABTestExposures]:
         """
         :param anonymized_user_ids: the users to count, or None for everyone
-        :return: each A/B test users were exposed to, with the users exposed to each arm, in its latest bucket version
+        :return: each A/B test the users were exposed to, with the users exposed to each arm, in its latest bucket
+                 version (the latest among everyone's exposures, so the users in scope are counted where the A/B test
+                 is now, as get_exposed_audience counts them)
         """
-        match: dict[str, Any] = {"event_type": _EXPOSURE}
+        latest = await self._latest_bucket_versions()
+        if not latest:
+            return []
+
+        match: dict[str, Any] = {
+            "event_type": _EXPOSURE,
+            "$or": [{"ab_test_key": key, "bucket_version": version} for key, (version, _) in latest.items()],
+        }
         if anonymized_user_ids is not None:
             match["anonymized_user_id"] = {"$in": list(anonymized_user_ids)}
-        arm_key = {"ab_test_key": "$ab_test_key", "bucket_version": "$bucket_version", "unit": "$unit", "arm": "$arm"}
         rows = await self._metrics_collection.aggregate([
             {"$match": match},
             # a user exposed in several sessions of a session-based A/B test counts once per arm
-            {"$group": {"_id": {**arm_key, "user": "$anonymized_user_id"}}},
-            {"$group": {"_id": {key: f"$_id.{key}" for key in arm_key}, "exposed_users": {"$sum": 1}}},
+            {"$group": {"_id": {"ab_test_key": "$ab_test_key", "arm": "$arm", "user": "$anonymized_user_id"}}},
+            {"$group": {"_id": {"ab_test_key": "$_id.ab_test_key", "arm": "$_id.arm"}, "exposed_users": {"$sum": 1}}},
         ]).to_list(length=None)
 
-        latest_version: dict[str, int] = {}
-        for row in rows:
-            key, version = row["_id"]["ab_test_key"], row["_id"]["bucket_version"]
-            latest_version[key] = max(version, latest_version.get(key, version))
-
         arms: dict[str, list[ABTestArmExposures]] = defaultdict(list)
-        units: dict[str, str] = {}
         for row in rows:
-            key = row["_id"]["ab_test_key"]
-            if row["_id"]["bucket_version"] == latest_version[key]:
-                arms[key].append(ABTestArmExposures(arm=row["_id"]["arm"], exposed_users=row["exposed_users"]))
-                units[key] = row["_id"]["unit"]
+            arms[row["_id"]["ab_test_key"]].append(
+                ABTestArmExposures(arm=row["_id"]["arm"], exposed_users=row["exposed_users"]))
 
-        return [ABTestExposures(ab_test_key=key, bucket_version=latest_version[key], unit=units[key],
+        return [ABTestExposures(ab_test_key=key, bucket_version=latest[key][0], unit=latest[key][1],
                                 arms=sorted(arms[key], key=lambda arm: arm.arm))
                 for key in sorted(arms)]
 
@@ -90,14 +106,13 @@ class ABTestExposureRepository:
         :param anonymized_user_ids: the users in scope, or None for everyone
         :return: the users in scope exposed to the arm. No one, if the A/B test or arm has no exposures
         """
-        latest = await self._metrics_collection.find_one(
-            {"event_type": _EXPOSURE, "ab_test_key": arm_filter.ab_test_key},
-            {"bucket_version": 1, "unit": 1}, sort=[("bucket_version", -1)])
+        latest = (await self._latest_bucket_versions(arm_filter.ab_test_key)).get(arm_filter.ab_test_key)
         if latest is None:
             return ExposedAudience(anonymized_user_ids=frozenset(), pipeline_stages=[])
+        bucket_version, unit = latest
 
         exposure_match: dict[str, Any] = {"event_type": _EXPOSURE, "ab_test_key": arm_filter.ab_test_key,
-                                          "bucket_version": latest["bucket_version"], "arm": arm_filter.arm}
+                                          "bucket_version": bucket_version, "arm": arm_filter.arm}
         user_match = dict(exposure_match)
         if anonymized_user_ids is not None:
             user_match["anonymized_user_id"] = {"$in": list(anonymized_user_ids)}
@@ -107,7 +122,7 @@ class ABTestExposureRepository:
         ]).to_list(length=None)
 
         return ExposedAudience(anonymized_user_ids=frozenset(user["_id"] for user in users),
-                               pipeline_stages=_after_exposure_stages(exposure_match, by_session=latest["unit"] == "session"))
+                               pipeline_stages=_after_exposure_stages(exposure_match, by_session=unit == "session"))
 
 
 def _after_exposure_stages(exposure_match: dict[str, Any], *, by_session: bool) -> list[dict[str, Any]]:
