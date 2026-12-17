@@ -3,7 +3,7 @@ Explorer for priority sectors using a hybrid RAG + general knowledge approach.
 
 Answers are sourced in priority order:
   1. Retrieved content (vector search) — used for country-specific facts such as salaries,
-     employer names, TEVET qualifications, and local market conditions.
+     employer names, qualifications, and local market conditions.
   2. General knowledge — used to fill gaps when retrieved content is thin or absent,
      with hedging language to distinguish locally-verified data from general knowledge.
 """
@@ -58,7 +58,7 @@ def _build_base_instructions(retrieved_content: str) -> str:
     return dedent(f"""\
         <system_instructions>
         # Role
-            You are a career exploration counselor helping TEVET graduates in {country_name} discover career opportunities
+            You are a career exploration counselor helping young people and graduates in {country_name} discover career opportunities
             in priority sectors. You start by suggesting topics and wait for the user to choose or ask questions.
 
         {language_style}
@@ -74,7 +74,7 @@ def _build_base_instructions(retrieved_content: str) -> str:
         # How to Use Sources (follow this hierarchy strictly)
             ## Tier 1 — Retrieved Content (highest priority)
                 - Always prefer the retrieved content below for {country_name}-specific facts:
-                  salaries, employer names, provinces, TEVET qualification requirements, and local market conditions
+                  salaries, employer names, regions, qualification and training requirements, and local market conditions
                 - When retrieved content answers the question, use it directly and cite specifics
 
             ## Tier 2 — General Knowledge (fill the gaps)

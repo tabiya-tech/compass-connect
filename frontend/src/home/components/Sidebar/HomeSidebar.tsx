@@ -65,7 +65,7 @@ const HomeSidebar: React.FC<HomeSidebarProps> = ({ showViewCvButton = true }) =>
       </Box>
       {isProgramSkillsVisible && (
         <Box>
-          <SectionTitle>{t("home.sidebar.home.skillsFromTEVET")}</SectionTitle>
+          <SectionTitle>{t("home.sidebar.home.skillsFromProgramme")}</SectionTitle>
           <ChipList
             chips={programmeSkills}
             chipBgColor={quaternaryBg}

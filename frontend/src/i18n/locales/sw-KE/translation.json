@@ -1153,7 +1153,7 @@
       "skillsDiscoveryDesc": "Zungumza na {{appName}} ili kugundua ujuzi na mapendeleo yako — kutoka masomo yako, kazi, na maisha ya kila siku.",
       "jobReadinessDesc": "Jenga ujuzi muhimu wa kazi kupitia moduli zinazoongozwa na AI — kutoka kuandika CV hadi mazoezi ya mahojiano.",
       "careerExplorerDesc": "Chunguza njia za kazi katika Nishati, Madini, Kilimo na zaidi — na data ya mishahara na njia za sifa.",
-      "knowledgeHubDesc": "Chunguza wasifu wa sekta, viwango vya mishahara, na njia za sifa za TEVET mahali pamoja.",
+      "knowledgeHubDesc": "Chunguza wasifu wa sekta, viwango vya mishahara, na njia za sifa mahali pamoja.",
       "jobMatchingDesc": "Angalia jinsi ujuzi wako unavyolingana na nafasi za kazi halisi na chunguza maarifa ya soko la ajira nchini {{country}}.",
       "continue": "Endelea",
       "completed": "Imekamilika",
@@ -1179,7 +1179,7 @@
         "title": "Ujuzi Uliotambuliwa",
         "emptyState": "Ujuzi utaonekana hapa unapomaliza mazungumzo ya \"Jenga Wasifu Wako\"",
         "fromWorkAndLife": "Kutoka kazi na maisha",
-        "fromTEVET": "Kutoka programu ya TEVET"
+        "fromProgramme": "Kutoka programu yako ya mafunzo"
       },
       "careerExplorer": {
         "title": "Sekta Zilizochunguzwa",
@@ -1191,7 +1191,7 @@
       },
       "home": {
         "skillsFromWork": "Ujuzi Kutoka Kazini",
-        "skillsFromTEVET": "Ujuzi Kutoka Programu ya TEVET",
+        "skillsFromProgramme": "Ujuzi Kutoka Programu Yako ya Mafunzo",
         "myExperience": "Uzoefu Wangu",
         "workSkillsEmpty": "Ujuzi utaonekana hapa unapomaliza mazungumzo ya \"Jenga Wasifu Wako\"",
         "programmeSkillsEmpty": "Ujuzi wa programu utaonekana unapomaliza moduli."
@@ -1207,25 +1207,25 @@
     "backToKnowledgeHub": "Rudi kwenye Njia",
     "documentNotFound": "Waraka haujapatikana",
     "heroTitlePrefix": "Njia za Kazi",
-    "heroTitleQuestion": "Ni wapi Zambia inaajiri?",
-    "introduction": "Hizi ni sekta za kipaumbele za Zambia kwa wanaomaliza TEVET. Kila wasifu unakupa muhtasari wa jinsi tasnia inavyoonekana, nafasi zilizopo, na unachoweza kutarajia kupata. Chunguza sekta zinazokuvutia ili kufanya maamuzi sahihi zaidi kuhusu njia yako ya kazi.",
+    "heroTitleQuestion": "Ni wapi {{country}} inaajiri?",
+    "introduction": "Hizi ni sekta za kipaumbele za {{country}}. Kila wasifu unakupa muhtasari wa jinsi tasnia inavyoonekana, nafasi zilizopo, na unachoweza kutarajia kupata. Chunguza sekta zinazokuvutia ili kufanya maamuzi sahihi zaidi kuhusu njia yako ya kazi.",
     "discoverSectorCta": "Chunguza sekta ya {{sector}} →",
     "sectors": {
       "energy": {
         "title": "Nishati",
-        "description": "Sekta ya nishati ya Zambia inakabiliwa na mabadiliko makubwa, ikielekea vyanzo vya nishati mbadala kama vile jua na upepo ili kukamilisha msingi wake imara wa umeme wa maji."
+        "description": "Sekta ya nishati inabadilika haraka, huku vyanzo mbadala kama jua na upepo vikikua pamoja na uzalishaji wa umeme uliopo."
       },
       "mining": {
         "title": "Uchimbaji Madini",
-        "description": "Sekta ya uchimbaji inabaki kuwa uti wa mgongo wa uchumi wa Zambia, ikihamasisha mapato ya mauzo ya nje na maendeleo ya kiteknolojia."
+        "description": "Uchimbaji madini huchochea mapato ya mauzo ya nje na maendeleo ya kiteknolojia, na unahitaji wafanyakazi wenye ujuzi wa kiufundi."
       },
       "hospitality": {
         "title": "Ukarimu na Utalii",
-        "description": "Urithi tajiri wa asili na vitovu vya biashara vinavyokua nchini Zambia hufanya sekta ya ukarimu kuwa hai na yenye nguvu."
+        "description": "Urithi wa asili, usafiri na vitovu vya biashara vinavyokua hufanya sekta ya ukarimu na utalii kuwa hai na yenye nguvu."
       },
       "agriculture": {
         "title": "Kilimo",
-        "description": "Kilimo ndicho chanzo kikuu cha ajira nchini Zambia, lakini kinabadilika kutoka kilimo cha kujikimu hadi biashara ya kilimo na uzalishaji unaozingatia teknolojia."
+        "description": "Kilimo ni chanzo kikubwa cha ajira, na kinabadilika kutoka kilimo cha kujikimu hadi biashara ya kilimo na uzalishaji unaozingatia teknolojia."
       },
       "water": {
         "title": "Maji na Usafi wa Mazingira",
@@ -1297,7 +1297,7 @@
   },
   "jobMatching": {
     "pageTitle": "Kuoanisha Kazi",
-    "pageDescription": "Gundua nafasi za kazi halisi na uone jinsi ujuzi wako unavyooanisha fursa nchini Zambia.",
+    "pageDescription": "Gundua nafasi za kazi halisi na uone jinsi ujuzi wako unavyooanisha fursa nchini {{country}}.",
     "matched": {
       "programmeBanner": "Pata uoanifu uliobinafsishwa zaidi kwa kukamilisha gumzo la Jenga Wasifu Wako.",
       "emptyNoSkills": "Kazi zinazooana bado hazipatikani. Kamilisha sehemu ya \"Jenga Wasifu Wako\" ili kufungua mapendekezo yaliyobinafsishwa.",

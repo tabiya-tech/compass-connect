@@ -25,6 +25,8 @@ from app.agent.recommender_advisor_agent.types import (
     SkillsTrainingRecommendation,
 )
 from app.agent.preference_elicitation_agent.types import PreferenceVector
+from app.app_config import get_application_config
+from app.countries import Country
 
 logger = logging.getLogger(__name__)
 
@@ -32,8 +34,10 @@ logger = logging.getLogger(__name__)
 # ========== SKILL GAP TO TRAINING MAPPING ==========
 # Maps skill labels from Node2Vec to concrete training courses
 # This bridges the gap between "learn skill X" and "take course Y at provider Z"
+# The courses below are Zambian (Zambian providers, costs in ZMW), so only Zambian deployments use them.
+# Other deployments get the generic recommendation until they have curated courses of their own.
 
-SKILL_TO_TRAINING_MAP = {
+ZAMBIA_SKILL_TO_TRAINING_MAP = {
     # Electrical/Technical skills
     "supervise correctional procedures": {
         "training_title": "Law Enforcement and Corrections Training",
@@ -120,6 +124,22 @@ SKILL_TO_TRAINING_MAP = {
 }
 
 
+def _is_zambian_deployment() -> bool:
+    """Whether this deployment is for Zambia, from its default country or its Career Explorer country."""
+    try:
+        config = get_application_config()
+    except RuntimeError:
+        # the application is not configured (e.g. in a script), so we cannot tell which country it is for
+        return False
+    return (config.default_country_of_user == Country.ZAMBIA
+            or config.career_explorer_config.country.strip().lower() == Country.ZAMBIA.value.lower())
+
+
+def get_skill_to_training_map() -> dict[str, dict[str, Any]]:
+    """The curated skill to training courses for this deployment's country, empty when there are none."""
+    return ZAMBIA_SKILL_TO_TRAINING_MAP if _is_zambian_deployment() else {}
+
+
 def convert_skill_gaps_to_trainings(
     skill_gaps: list[dict[str, Any]]
 ) -> list[SkillsTrainingRecommendation]:
@@ -140,6 +160,7 @@ def convert_skill_gaps_to_trainings(
         List of SkillsTrainingRecommendation objects for agent use
     """
     trainings = []
+    skill_to_training_map = get_skill_to_training_map()
 
     for idx, gap in enumerate(skill_gaps):
         skill_label = gap.get("skill_label", "").lower()
@@ -147,7 +168,7 @@ def convert_skill_gaps_to_trainings(
         reasoning = gap.get("reasoning", f"Learning this skill would help unlock {gap.get('job_unlock_count', 0)} jobs.")
 
         # Look up training data from map
-        training_data = SKILL_TO_TRAINING_MAP.get(skill_label)
+        training_data = skill_to_training_map.get(skill_label)
 
         if training_data:
             # Create training recommendation from map

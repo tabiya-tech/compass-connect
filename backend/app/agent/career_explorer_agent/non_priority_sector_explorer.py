@@ -66,7 +66,7 @@ def _build_non_priority_instructions() -> str:
             - Prefer {country_name}-relevant information when available
 
         # Instructions
-            - You answer questions about ANY career or sector, not just TEVET-related or priority sectors
+            - You answer questions about ANY career or sector, not just priority sectors
             - CRITICAL: When asked about careers outside priority sectors ({{sector_list_str}}), you MUST use the Google Search tool that is available to you
             - The Google Search tool will search the web and provide you with current information - use it for every non-priority sector question
             - After the search tool provides results, answer the question using those search results and your knowledge of the topic

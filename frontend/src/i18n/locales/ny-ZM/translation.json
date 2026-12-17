@@ -1153,7 +1153,7 @@
       "skillsDiscoveryDesc": "Lankhulani ndi {{appName}} kuti mupeze luso lanu ndi zomwe mumakonda — kuchokera ku maphunziro anu, ntchito, ndi moyo wa tsiku ndi tsiku.",
       "jobReadinessDesc": "Phunzirani luso lofunikira la ntchito kudzera mu ma module otsogoleredwa ndi AI — kuyambira kulemba CV mpaka kuchita mafunso oyeserera.",
       "careerExplorerDesc": "Fufuzani njila za ntchito mu Mphamvu, Migodi, Ulimi ndi zina — ndi chidziwitso cha malipiro ndi njila zoyenera.",
-      "knowledgeHubDesc": "Fufuzani mbiri ya magawo, malipiro, ndi njila za maphunziro a TEVET pamalo amodzi.",
+      "knowledgeHubDesc": "Fufuzani mbiri ya magawo, malipiro, ndi njila za maphunziro pamalo amodzi.",
       "jobMatchingDesc": "Onani momwe luso lanu limafanana ndi maudindo a ntchito enieni ndikufufuza chidziwitso cha msika wa ntchito ku {{country}}.",
       "continue": "Pitirizani",
       "completed": "Zatha",
@@ -1179,7 +1179,7 @@
         "title": "Maluso Apezeka",
         "emptyState": "Maluso adzaonekera apa mukamaliza kucheza kwa \"Imanizani Profaili Yanu\"",
         "fromWorkAndLife": "Kuchokera ku ntchito ndi moyo",
-        "fromTEVET": "Kuchokera ku pulogalamu ya TEVET"
+        "fromProgramme": "Kuchokera ku pulogalamu yanu ya maphunziro"
       },
       "careerExplorer": {
         "title": "Zigawo Zofufuzidwa",
@@ -1191,7 +1191,7 @@
       },
       "home": {
         "skillsFromWork": "Maluso Kuchokera Ku Ntchito",
-        "skillsFromTEVET": "Maluso Kuchokera Ku Pulogalamu ya TEVET",
+        "skillsFromProgramme": "Maluso Kuchokera Ku Pulogalamu Yanu ya Maphunziro",
         "myExperience": "Chidziwitso Changa",
         "workSkillsEmpty": "Maluso adzaonekera apa mukamaliza kucheza kwa \"Imanizani Profaili Yanu\"",
         "programmeSkillsEmpty": "Maluso a pulogalamu adzaonekera mukamaliza mamojiyu."
@@ -1207,8 +1207,8 @@
     "backToKnowledgeHub": "Bwererani ku {{appName}}",
     "documentNotFound": "Chikalata sichinapezeke",
     "heroTitlePrefix": "Njila za Ntchito",
-    "heroTitleQuestion": "Kodi ku Zambia akulemba ntchito kuti?",
-    "introduction": "Awa ndi magawo ofunikira a Zambia kwa omaliza maphunziro a TEVET. Mbiri iliyonse ikukupatsani chiwonetsero cha momwe makampaniwo akuwonekera, ntchito zomwe zilipo, ndi zomwe mungayembekezere kupeza. Fufuzani magawo omwe amakusangalatsani kuti mupange zisankho zanzeru pa njila yanu ya ntchito.",
+    "heroTitleQuestion": "Kodi ku {{country}} akulemba ntchito kuti?",
+    "introduction": "Awa ndi magawo ofunikira a {{country}}. Mbiri iliyonse ikukupatsani chiwonetsero cha momwe makampaniwo akuwonekera, ntchito zomwe zilipo, ndi zomwe mungayembekezere kupeza. Fufuzani magawo omwe amakusangalatsani kuti mupange zisankho zanzeru pa njila yanu ya ntchito.",
     "discoverSectorCta": "Dziwani zambiri za gawo la {{sector}} →",
     "sectors": {
       "energy": {

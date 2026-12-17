@@ -38,7 +38,7 @@ def _get_welcome_message() -> str:
     return t(
         "messages",
         "careerExplorer.welcomeMessage",
-        "Welcome to the Career Explorer! Based on {country}'s development priorities, there are {sector_count} key sectors where TEVET graduates are in high demand:\n\n{sectors_list}\n\nBesides these priority sectors, we can also discuss any careers you want to explore. Which sector interests you most?",
+        "Welcome to the Career Explorer! Based on {country}'s development priorities, there are {sector_count} key sectors where skilled workers are in high demand:\n\n{sectors_list}\n\nBesides these priority sectors, we can also discuss any careers you want to explore. Which sector interests you most?",
         country=country_name,
         sector_count=len(sectors) if sectors else 0,
         sectors_list=sectors_list,
