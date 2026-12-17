@@ -15,7 +15,7 @@ import { useSnackbar } from "src/theme/SnackbarProvider/SnackbarProvider";
 import { Box, useTheme } from "@mui/material";
 import ChatHeader from "src/chat/ChatHeader/ChatHeader";
 import UserPreferencesStateService from "src/userPreferences/UserPreferencesStateService";
-import { ConversationMessage, ConversationResponse } from "./ChatService/ChatService.types";
+import { ConversationResponse } from "./ChatService/ChatService.types";
 import { Backdrop } from "src/theme/Backdrop/Backdrop";
 import { DiveInPhase } from "src/experiences/experienceService/experiences.types";
 import InactiveBackdrop from "src/theme/Backdrop/InactiveBackdrop";
@@ -30,8 +30,6 @@ import { ChatProvider } from "src/chat/ChatContext";
 import { lazyWithPreload } from "src/utils/preloadableComponent/PreloadableComponent";
 import { ConversationPhase, CurrentPhase, defaultCurrentPhase } from "./chatProgressbar/types";
 import { AgentChatMessageProps } from "./chatMessage/agentChatMessage/AgentChatMessage";
-import { SkillsRankingService } from "src/features/skillsRanking/skillsRankingService/skillsRankingService";
-import { useSkillsRanking } from "src/features/skillsRanking/hooks/useSkillsRanking";
 import MetricsService from "src/metrics/metricsService";
 import { EventType } from "src/metrics/types";
 import { getNetworkInformation } from "src/metrics/utils/getNetworkInformation";
@@ -52,8 +50,6 @@ export { INACTIVITY_TIMEOUT, CHECK_INACTIVITY_INTERVAL } from "src/chat/hooks/us
 export { MAX_UPLOAD_POLL_MS } from "src/chat/hooks/useCvUpload";
 
 export const FEEDBACK_NOTIFICATION_DELAY = 30 * 60 * 1000; // In milliseconds
-// Always add an artificial typing message for the conclusion message
-export const TYPING_BEFORE_CONCLUSION_MESSAGE_TIMEOUT = 3000; // In milliseconds
 
 const uniqueId = "b7ea1e82-0002-432d-a768-11bdcd186e1d";
 export const DATA_TEST_ID = {
@@ -72,46 +68,6 @@ interface ChatProps {
   showInactiveSessionAlert?: boolean;
   disableInactivityCheck?: boolean;
 }
-
-const createShowConclusionMessage = (
-  lastMessage: ConversationMessage,
-  addMessageToChat: (message: IChatMessage<any>) => void,
-  setAiIsTyping: (isTyping: boolean) => void,
-  skipTyping: boolean = false
-) => {
-  return () => {
-    const conclusionMessage = generateConversationConclusionMessage(lastMessage.message_id, lastMessage.message);
-
-    // Skip typing message when skills ranking is already completed
-    if (skipTyping) {
-      addMessageToChat(conclusionMessage);
-    } else {
-      setAiIsTyping(true);
-      setTimeout(() => {
-        setAiIsTyping(false);
-        addMessageToChat(conclusionMessage);
-      }, TYPING_BEFORE_CONCLUSION_MESSAGE_TIMEOUT);
-    }
-  };
-};
-
-const handleConclusionFlow = async (
-  sessionId: number,
-  lastMessage: ConversationMessage,
-  addMessageToChat: (message: IChatMessage<any>) => void,
-  setAiIsTyping: (typing: boolean) => void,
-  showSkillsRanking: (showConclusion: () => void) => Promise<void>
-): Promise<void> => {
-  if (SkillsRankingService.getInstance().isSkillsRankingFeatureEnabled()) {
-    const skillsRankingState = await SkillsRankingService.getInstance().getSkillsRankingState(sessionId);
-    const isAlreadyCompleted = skillsRankingState?.completed_at !== undefined;
-    await showSkillsRanking(
-      createShowConclusionMessage(lastMessage, addMessageToChat, setAiIsTyping, isAlreadyCompleted)
-    );
-  } else {
-    addMessageToChat(generateConversationConclusionMessage(lastMessage.message_id, lastMessage.message));
-  }
-};
 
 export const Chat: React.FC<Readonly<ChatProps>> = ({
   showInactiveSessionAlert = false,
@@ -168,8 +124,6 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
   const removeMessageFromChat = useCallback((messageId: string) => {
     setMessages((prevMessages) => prevMessages.filter((msg) => msg.message_id !== messageId));
   }, []);
-
-  const { showSkillsRanking } = useSkillsRanking(addMessageToChat, removeMessageFromChat);
 
   // --- Hooks extracted from this component ---
 
@@ -232,7 +186,6 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
           actions: ["chat_response_time"],
           element_id: "chat-send-message",
           timestamp: new Date().toISOString(),
-          relevant_experiments: {},
           details: {
             duration_ms: durationMs,
             session_id: sessionId,
@@ -376,13 +329,8 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
         mapped.forEach(addMessageToChat);
 
         if (response.conversation_completed && response.messages.length) {
-          await handleConclusionFlow(
-            sessionId,
-            response.messages[response.messages.length - 1],
-            addMessageToChat,
-            setAiIsTyping,
-            showSkillsRanking
-          );
+          const lastMessage = response.messages[response.messages.length - 1];
+          addMessageToChat(generateConversationConclusionMessage(lastMessage.message_id, lastMessage.message));
         }
 
         setConversationCompleted(response.conversation_completed);
@@ -408,7 +356,6 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
       removeMessageFromChat,
       exploredExperiences,
       fetchExperiences,
-      showSkillsRanking,
       recordChatResponseMetrics,
       handleQuickReply,
       setConversationConductedAt,
@@ -460,13 +407,8 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
           setMessages(mappedMessages);
 
           if (isConclusionMessage) {
-            await handleConclusionFlow(
-              sessionId,
-              history.messages[history.messages.length - 1],
-              addMessageToChat,
-              setAiIsTyping,
-              showSkillsRanking
-            );
+            const lastMessage = history.messages[history.messages.length - 1];
+            addMessageToChat(generateConversationConclusionMessage(lastMessage.message_id, lastMessage.message));
           }
 
           setConversationCompleted(history.conversation_completed);
@@ -500,7 +442,6 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
     },
     [
       addMessageToChat,
-      showSkillsRanking,
       sendMessage,
       handleQuickReply,
       setConversationConductedAt,

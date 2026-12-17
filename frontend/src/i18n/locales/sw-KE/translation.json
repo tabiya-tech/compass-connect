@@ -656,66 +656,6 @@
       }
     }
   },
-  "features": {
-    "skillsRanking": {
-      "components": {
-        "skillsRankingPrompt": {
-          "mainMessage": "Karibu kumaliza! Jibu maswali machache zaidi ya utafiti na tutakutumia <0>{{compensationAmount}}</0> muda wa maongezi ukishamaliza kazi zote."
-        },
-        "skillsRankingBriefing": {
-          "introWorkBased": "Ikiwa una hamu, ninaweza kukokotoa ni sehemu gani ya fursa za <0>{{jobPlatformUrl}}</0> zinazofanana na ujuzi wako.",
-          "introTimeBased": "Ikiwa una hamu, ninaweza kukokotoa ni sehemu gani ya fursa za <0>{{jobPlatformUrl}}</0> zinazofanana na ujuzi wako. Hii inaweza kuchukua muda.",
-          "puzzleInstructions": "Utaona herufi zilizopinduka kwenye skrini chache. Pindua kila herufi kuwa sawa ukitumia vifungo vya kupindua.",
-          "failedToContinue": "Imeshindikana kuendelea. Tafadhali jaribu tena baadaye."
-        },
-        "skillsRankingProofOfValue": {
-          "waitingMessage": "Tafadhali subiri ninapofanya mahesabu, au bonyeza ghairi wakati wowote.",
-          "puzzleAutoCompleteMessage": "Inakamilisha mafumbo yaliyobaki kiotomatiki..."
-        },
-        "skillsRankingCompletionAdvice": {
-          "adviceMessage": "Ushauri: Nambari hizi ni zako. Nambari hizi zinawezaje kubadilisha jinsi unavyotafuta kazi wiki hii?"
-        },
-        "skillsRankingRetypedRank": {
-          "question_1": "Kama swali la mwisho, tukumbuke nilichokuambia hapo juu kuhusu ufanano wako na fursa:",
-          "question_2": "angalia tena nilichosema ujumbe tatu uliopita, ni asilimia ngapi ya fursa",
-          "question_3": " kwenye",
-          "question_4": " unakidhi ujuzi muhimu?",
-          "sliderAria": "Kitelezi cha asilimia ya nafasi iliyoandikwa tena"
-        },
-        "skillsRankingPerceivedRank": {
-          "questionWithDisclosure": "Sasa, fikiria watumiaji hawa 100 wa <0>{{jobPlatformUrl}}</0>. <0>Ni wangapi kati ya 100 hao</0> unaaminini wanafaa kwa <0>fursa chache zaidi</0> kwenye <0>{{jobPlatformUrl}}</0> <0>kuliko wewe</0>?",
-          "questionWithoutDisclosure": "Kabla hatujamaliza mazungumzo yetu, nina swali moja la mwisho.",
-          "sliderAria": "Kitelezi cha asilimia ya nafasi inayodhaniwa"
-        },
-        "skillsRankingDisclosure": {
-          "skillsRankingMarketDisclosure": {
-            "message_1": "Unakidhi ujuzi muhimu kwa ",
-            "message_2": " ya fursa zilizotangazwa kwenye ",
-            "message_3": ". Huo ni uwanja mzuri wa chaguo!"
-          },
-          "skillsRankingJobSeekerDisclosure": {
-            "pendingMessage": "Asante! Tunakagua fursa za hivi karibuni za {{jobPlatformUrl}} ili nambari ziwe sahihi.",
-            "comparisonPart1_prefix": "Zaidi ya hayo, ",
-            "comparisonPart1_main": "Ikilinganishwa na watumiaji wengine wa \n{{jobPlatformUrl}}\n, uko katika kundi [\n{{groupIndex}}\n] kati ya \n{{groupTotal}}\n.",
-            "comparisonPart2_prefix": "Fikiria kupanga watumiaji 100 wa \n{{jobPlatformUrl}}\n kutoka wenye kazi chache zaidi hadi wengi zaidi wanaofaa. ",
-            "comparisonPart2_group": "[\n{{groupIndex}}\n]",
-            "comparisonPart2_middle": ", ambacho ni kundi ",
-            "comparisonPart2_label": "[\n{{comparisonLabel}}\n]",
-            "comparisonPart2_suffix": ".",
-            "updateError": "Imeshindikana kusasisha hali ya upangaji wa ujuzi. Tafadhali jaribu tena baadaye."
-          }
-        },
-        "rotateToSolve": {
-          "instructions1": "Pindua kila herufi hadi iwe sawa. Chagua herufi kwa kubonyeza, kisha pindua kwa",
-          "instructions2": " au upande mwingine kwa",
-          "allCompleteMessage": "Mafumbo yote yamekamilika! Hongera!",
-          "puzzleCompleteMessage": "Fumbo limekamilika! Tafadhali tatua jingine au ghairi.",
-          "rotateLeftAria": "Pindua herufi kushoto",
-          "rotateRightAria": "Pindua herufi kulia"
-        }
-      }
-    }
-  },
   "consent": {
     "components": {
       "consentPage": {

@@ -52,8 +52,6 @@ import { TYPING_CHAT_MESSAGE_TYPE } from "src/chat/chatMessage/typingChatMessage
 import { ERROR_CHAT_MESSAGE_TYPE } from "src/chat/chatMessage/errorChatMessage/ErrorChatMessage";
 import { CONVERSATION_CONCLUSION_CHAT_MESSAGE_TYPE } from "src/chat/chatMessage/conversationConclusionChatMessage/ConversationConclusionChatMessage";
 import { mockExperiences } from "src/experiences/experienceService/_test_utilities/mockExperiencesResponses";
-import { getRandomSessionID } from "../features/skillsRanking/utils/getSkillsRankingState";
-import { SkillsRankingService } from "../features/skillsRanking/skillsRankingService/skillsRankingService";
 import CVService from "src/CV/CVService/CVService";
 import { useNextModule } from "src/home/useNextModule";
 import { DATA_TEST_ID as RETURN_BANNER_DATA_TEST_ID } from "src/chat/ReturnToPlatformBanner/ReturnToPlatformBanner";
@@ -1195,7 +1193,7 @@ describe("Chat", () => {
         AuthenticationStateService.getInstance().setUser(givenUser);
 
         // AND the user has an active session id
-        const givenActiveSessionId = getRandomSessionID();
+        const givenActiveSessionId = 4321;
         UserPreferencesStateService.getInstance().setUserPreferences(
           getMockUserPreferences(givenUser, givenActiveSessionId)
         );
@@ -1492,10 +1490,6 @@ describe("Chat", () => {
     });
 
     test("should send a message successfully and receive a concluded conversation", async () => {
-      // Mock skills ranking state to indicate ranking NOT completed (so typing should be shown)
-      const mockSkillsRankingService = SkillsRankingService.getInstance();
-      jest.spyOn(mockSkillsRankingService, "getSkillsRankingState").mockResolvedValueOnce(null);
-
       // GIVEN a user is logged in
       const givenUser: TabiyaUser = getMockUser();
       AuthenticationStateService.getInstance().setUser(givenUser);
