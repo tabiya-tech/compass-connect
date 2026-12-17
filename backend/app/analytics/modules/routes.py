@@ -1,11 +1,12 @@
 import logging
 from datetime import date, datetime, time, timezone
 from http import HTTPStatus
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
+from app.analytics.ab_tests.repository import SessionBasedABTestNotSupportedError
 from app.analytics.ab_tests.routes import get_ab_test_arm_filter
 from app.analytics.ab_tests.types import ABTestArmFilter
 from app.analytics.career_explorer.types import CareerExplorerStatsResponse
@@ -48,8 +49,17 @@ def _decode_institution_ids(institution_ids: Optional[str]) -> Optional[list[str
 async def _get_job_readiness_repository(
     application_db: AsyncIOMotorDatabase = Depends(CompassDBProvider.get_application_db),
     userdata_db: AsyncIOMotorDatabase = Depends(CompassDBProvider.get_userdata_db),
+    metrics_db: AsyncIOMotorDatabase[dict[str, Any]] = Depends(CompassDBProvider.get_metrics_db),
 ) -> JobReadinessAnalyticsRepository:
-    return JobReadinessAnalyticsRepository(application_db, userdata_db)
+    return JobReadinessAnalyticsRepository(application_db, userdata_db, metrics_db)
+
+
+def _session_based_ab_test_bad_request(error: SessionBasedABTestNotSupportedError) -> HTTPException:
+    return HTTPException(status_code=HTTPStatus.BAD_REQUEST, detail=str(error))
+
+
+_USER_BASED_AB_TEST_FILTER = ("With `ab_test_key` and `arm`, only for the users exposed to the arm, from their first "
+                              "exposure. Only user-based A/B tests apply: a session-based one is a 400.")
 
 
 def add_module_analytics_routes(router: APIRouter) -> None:
@@ -111,12 +121,14 @@ def add_module_analytics_routes(router: APIRouter) -> None:
             HTTPStatus.BAD_REQUEST: {"model": HTTPErrorResponse},
             HTTPStatus.UNAUTHORIZED: {"model": HTTPErrorResponse},
         },
+        description=f"Job Readiness progress for the given scope. {_USER_BASED_AB_TEST_FILTER}",
     )
     async def get_job_readiness(
         institution_ids: Optional[str] = Query(
             default=None,
             description="Comma-separated base64url-encoded institution IDs; omit for all",
         ),
+        ab_test: Optional[ABTestArmFilter] = Depends(get_ab_test_arm_filter),
         repository: JobReadinessAnalyticsRepository = Depends(_get_job_readiness_repository),
     ) -> JobReadinessResponse:
         institution_names: Optional[list[str]] = None
@@ -132,7 +144,9 @@ def add_module_analytics_routes(router: APIRouter) -> None:
                     logger.warning("Could not decode institution_id: %s", encoded_id)
 
         try:
-            return await repository.get_job_readiness(institution_names or None)
+            return await repository.get_job_readiness(institution_names or None, ab_test)
+        except SessionBasedABTestNotSupportedError as error:
+            raise _session_based_ab_test_bad_request(error) from error
         except Exception as exc:
             logger.exception(exc)
             raise HTTPException(
@@ -144,16 +158,21 @@ def add_module_analytics_routes(router: APIRouter) -> None:
         "/modules/jobs",
         response_model=JobsResponse,
         dependencies=[Depends(_api_key_auth)],
-        responses={HTTPStatus.INTERNAL_SERVER_ERROR: {"model": HTTPErrorResponse}},
+        responses={
+            HTTPStatus.BAD_REQUEST: {"model": HTTPErrorResponse},
+            HTTPStatus.INTERNAL_SERVER_ERROR: {"model": HTTPErrorResponse},
+        },
         description=(
             "Jobs module summary — the classifier feed size, plus how many jobseekers have been "
-            "matched to a job and how many listings a jobseeker who browses opens."
+            "matched to a job and how many listings a jobseeker who browses opens. "
+            f"{_USER_BASED_AB_TEST_FILTER} The feed size is never filtered."
         ),
     )
     async def get_jobs_module(
         institution_ids: Optional[str] = Query(
             default=None, description="Comma-separated, base64url-encoded institution ids to scope to"
         ),
+        ab_test: Optional[ABTestArmFilter] = Depends(get_ab_test_arm_filter),
         job_service: IJobService = Depends(get_job_service),
         repository: JobsModuleAnalyticsRepository = Depends(get_jobs_module_analytics_repository),
     ) -> JobsResponse:
@@ -165,7 +184,9 @@ def add_module_analytics_routes(router: APIRouter) -> None:
         # rather than showing a real jobs_sourced beside silently zeroed engagement.
         try:
             stats = await job_service.get_job_stats()
-            engagement = await repository.get_jobs_engagement(institution_names)
+            engagement = await repository.get_jobs_engagement(institution_names, ab_test)
+        except SessionBasedABTestNotSupportedError as error:
+            raise _session_based_ab_test_bad_request(error) from error
         except Exception as exc:
             logger.exception(exc)
             raise HTTPException(
@@ -183,6 +204,7 @@ def add_module_analytics_routes(router: APIRouter) -> None:
             HTTPStatus.BAD_REQUEST: {"model": HTTPErrorResponse},
             HTTPStatus.UNAUTHORIZED: {"model": HTTPErrorResponse},
         },
+        description=f"Career Explorer adoption and sector engagement for the given scope. {_USER_BASED_AB_TEST_FILTER}",
     )
     async def get_career_explorer(
         start_date: date = Query(..., description="Start of date range, inclusive (yyyy-MM-dd)", examples=["YYYY-MM-DD"]),
@@ -191,6 +213,7 @@ def add_module_analytics_routes(router: APIRouter) -> None:
         institution_ids: Optional[str] = Query(
             default=None, description="Comma-separated, base64url-encoded institution ids to scope to"
         ),
+        ab_test: Optional[ABTestArmFilter] = Depends(get_ab_test_arm_filter),
         repository: CareerExplorerModuleRepository = Depends(get_career_explorer_module_repository),
     ) -> CareerExplorerStatsResponse:
         if start_date > end_date:
@@ -215,7 +238,10 @@ def add_module_analytics_routes(router: APIRouter) -> None:
                 start_date=start_dt,
                 end_date=end_dt,
                 institution_names=institution_names,
+                ab_test=ab_test,
             )
+        except SessionBasedABTestNotSupportedError as error:
+            raise _session_based_ab_test_bad_request(error) from error
         except Exception as exc:
             logger.exception(exc)
             raise HTTPException(

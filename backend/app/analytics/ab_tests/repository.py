@@ -4,11 +4,12 @@ A/B tests users were exposed to, and which users, from when, to limit other anal
 """
 
 from collections import defaultdict
-from typing import Any
+from datetime import datetime, timezone
+from typing import Any, Literal
 
 from fastapi import Depends
 from motor.motor_asyncio import AsyncIOMotorDatabase
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.analytics.ab_tests.types import ABTestArmExposures, ABTestArmFilter, ABTestExposures
 from app.metrics.common import hash_metric_value
@@ -20,14 +21,29 @@ _EXPOSURE = EventType.AB_TEST_EXPOSURE.value
 _EXPOSURE_FIELD = "_ab_test_exposure"
 
 
+class SessionBasedABTestNotSupportedError(Exception):
+    """A session-based A/B test filters an analytics view whose data has no conversation session."""
+
+    def __init__(self, ab_test_key: str):
+        super().__init__(f"{ab_test_key} is session-based: it cannot filter a view without conversation sessions")
+
+
 class ExposedAudience(BaseModel):
     """The users exposed to an arm of an A/B test, and how to keep only the metric events after their exposure."""
 
     model_config = ConfigDict(frozen=True)
 
+    unit: Literal["user", "session"] = "user"
+    """
+    unit - what the A/B test assigns arms to, in its latest bucket version
+    """
     anonymized_user_ids: frozenset[str]
     """
     anonymized_user_ids - the users exposed to the arm (within the institution scope, if any)
+    """
+    exposed_at: dict[str, datetime] = Field(default_factory=dict)
+    """
+    exposed_at - each exposed user's (anonymized id) first exposure to the arm
     """
     pipeline_stages: list[dict[str, Any]]
     """
@@ -35,6 +51,33 @@ class ExposedAudience(BaseModel):
     exposure of their user (or, in a session-based A/B test, their session) on. They read the event's `timestamp`,
     `anonymized_user_id` and `anonymized_session_id`, so they also work on grouped documents that keep those fields
     """
+
+    def require_user_based(self, ab_test_key: str) -> None:
+        """
+        For views whose data has no conversation session, so can only be split by user.
+        :raises SessionBasedABTestNotSupportedError: if the A/B test is session-based
+        """
+        if self.unit == "session":
+            raise SessionBasedABTestNotSupportedError(ab_test_key)
+
+    def is_after_exposure(self, user_id: str, at: datetime | str | None) -> bool:
+        """
+        For data keyed by the (not anonymized) user id, outside metric_events.
+        :param user_id: the user, as the application stores them
+        :param at: when the user did something: a datetime, naive ones in UTC, or an ISO string
+        :return: whether the user is exposed to the arm, and did it at or after their first exposure
+        """
+        exposed_at = self.exposed_at.get(hash_metric_value(user_id))
+        if exposed_at is None or at is None:
+            return False
+        if isinstance(at, str):
+            at = datetime.fromisoformat(at)
+        return _as_utc(at) >= exposed_at
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Mongo returns its dates naive, in UTC."""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 class ABTestExposureRepository:
@@ -118,10 +161,11 @@ class ABTestExposureRepository:
             user_match["anonymized_user_id"] = {"$in": list(anonymized_user_ids)}
         users = await self._metrics_collection.aggregate([
             {"$match": user_match},
-            {"$group": {"_id": "$anonymized_user_id"}},
+            {"$group": {"_id": "$anonymized_user_id", "exposed_at": {"$min": "$timestamp"}}},
         ]).to_list(length=None)
 
-        return ExposedAudience(anonymized_user_ids=frozenset(user["_id"] for user in users),
+        return ExposedAudience(unit=unit, anonymized_user_ids=frozenset(user["_id"] for user in users),
+                               exposed_at={user["_id"]: _as_utc(user["exposed_at"]) for user in users},
                                pipeline_stages=_after_exposure_stages(exposure_match, by_session=unit == "session"))
 
 
