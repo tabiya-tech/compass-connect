@@ -674,66 +674,6 @@
       }
     }
   },
-  "features": {
-    "skillsRanking": {
-      "components": {
-        "skillsRankingPrompt": {
-          "mainMessage": "Almost done! Answer a few more research questions and we’ll send you <0>{{compensationAmount}}</0> airtime once you have completed all tasks."
-        },
-        "skillsRankingBriefing": {
-          "introWorkBased": "If you are interested, I can calculate what share of <0>{{jobPlatformUrl}}</0> opportunities match your skills and how you compare with other seekers — you just need to show me how valuable this information is to you.",
-          "introTimeBased": "If you are interested, I can calculate what share of <0>{{jobPlatformUrl}}</0> opportunities match your skills and how you compare with other seekers. This might take some time — if you are not interested in waiting any longer, you can click <0>cancel</0> at any time in the next message, while I calculate. When you are ready please click <1>continue</1>.",
-          "puzzleInstructions": "You'll see tilted letters on a few screens. Turn each letter upright using the rotation buttons. You can cancel anytime. In 5% of cases, <0>more letters fixed = higher chance of receiving the information.</0> The rest of the time it depends on me.",
-          "failedToContinue": "Failed to continue. Please try again later."
-        },
-        "skillsRankingProofOfValue": {
-          "waitingMessage": "Please wait while I run the calculations, or click cancel at any time if you do not want to wait any longer for the information.",
-          "puzzleAutoCompleteMessage": "Auto completing remaining puzzles..."
-        },
-        "skillsRankingCompletionAdvice": {
-          "adviceMessage": "Some advice: These numbers are for you. How might these numbers change the way you look for roles this week? Pause and consider where your time and energy now feel best spent in your strategy to find a job."
-        },
-        "skillsRankingRetypedRank": {
-          "question_1": "As a last question, let's recall what I told you further above just regarding your own fit with opportunities:",
-          "question_2": "check again what I said three messages ago, how many percent of opportunities",
-          "question_3": " on",
-          "question_4": " do you meet the key skills for?",
-          "sliderAria": "Retyped rank percentile slider"
-        },
-        "skillsRankingPerceivedRank": {
-          "questionWithDisclosure": "Now, think of these 100 <0>{{jobPlatformUrl}}</0> users, who are mostly jobseekers from South Africa aged 18-34 with a matric from a township or rural school. <0>Exactly how many of those 100</0> do you believe would be a fit for <0>fewer opportunities</0> on <0>{{jobPlatformUrl}}</0> <0>than you</0>?",
-          "questionWithoutDisclosure": "Before we really finish our conversation, I just have one last question related to the above — if you think of 100 people who are jobseekers from South Africa aged 18-34 with a matric from a township or rural school. How many of these 100 job seekers do you believe would be a fit for <0>fewer positions</0> on <1>{{jobPlatformUrl}}</1> than you?",
-          "sliderAria": "Perceived rank percentile slider"
-        },
-        "skillsRankingDisclosure": {
-          "skillsRankingMarketDisclosure": {
-            "message_1": "You meet the key skills for ",
-            "message_2": " of opportunities advertised on ",
-            "message_3": ". That’s a solid range of options!"
-          },
-          "skillsRankingJobSeekerDisclosure": {
-            "pendingMessage": "Thanks! We're double-checking the latest {{jobPlatformUrl}} opportunities so the numbers are accurate. We'll share your results soon or you can ask for them when we call you for the phone survey.",
-            "comparisonPart1_prefix": "Moreover, ",
-            "comparisonPart1_main": "Compared to other \n{{jobPlatformUrl}}\n users, you are in group [\n{{groupIndex}}\n] of \n{{groupTotal}}\n.",
-            "comparisonPart2_prefix": "Imagine lining up 100 \n{{jobPlatformUrl}}\n users from the fewest to the most jobs they fit. We cut the line into five blocks of 20 people. Block 1 (highest 20) fit the most jobs; block 5 (lowest 20) fit the fewest. You're in block ",
-            "comparisonPart2_group": "[\n{{groupIndex}}\n]",
-            "comparisonPart2_middle": ", which is the ",
-            "comparisonPart2_label": "[\n{{comparisonLabel}}\n]",
-            "comparisonPart2_suffix": " block.",
-            "updateError": "Failed to update skills ranking state. Please try again later."
-          }
-        },
-        "rotateToSolve": {
-          "instructions1": "Rotate each letter until it’s upright. Select a letter by clicking on it, then rotate it clockwise with",
-          "instructions2": " or counterclockwise with",
-          "allCompleteMessage": "All puzzles complete! Well done!",
-          "puzzleCompleteMessage": "Puzzle complete! Please solve another one or cancel if you are not that interested in the information.",
-          "rotateLeftAria": "Rotate character counterclockwise",
-          "rotateRightAria": "Rotate character clockwise"
-        }
-      }
-    }
-  },
   "consent": {
     "components": {
       "consentPage": {

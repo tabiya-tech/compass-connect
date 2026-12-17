@@ -674,66 +674,6 @@
       }
     }
   },
-  "features": {
-    "skillsRanking": {
-      "components": {
-        "skillsRankingPrompt": {
-          "mainMessage": "¡Ya casi! Respondé unas pocas preguntas finales y te vamos a enviar <0>{{compensationAmount}}</0> de crédito cuando termines todas las tareas."
-        },
-        "skillsRankingBriefing": {
-          "introWorkBased": "Si te interesa, puedo calcular qué parte de las oportunidades en <0>{{jobPlatformUrl}}</0> coincide con tus habilidades y cómo te comparás con otras personas que buscan trabajo — solo tenés que mostrarme cuánto valor te aporta esta información.",
-          "introTimeBased": "Si te interesa, puedo calcular qué parte de las oportunidades en <0>{{jobPlatformUrl}}</0> coincide con tus habilidades y cómo te comparás con otras personas. Esto puede llevar un rato — si no querés esperar más, podés hacer clic en <0>cancelar</0> en cualquier momento en el próximo mensaje mientras calculo. Cuando estés listo hacé clic en <1>continuar</1>.",
-          "puzzleInstructions": "Vas a ver letras inclinadas en algunas pantallas. Girá cada letra hasta ponerla derecha usando los botones. Podés cancelar en cualquier momento. En el 5% de los casos, <0>más letras corregidas = más chance de recibir la información.</0> El resto del tiempo depende de mí.",
-          "failedToContinue": "No se pudo continuar. Por favor, inténtalo más tarde."
-        },
-        "skillsRankingProofOfValue": {
-          "waitingMessage": "Esperá mientras hago los cálculos, o hacé clic en cancelar en cualquier momento si ya no querés esperar la información.",
-          "puzzleAutoCompleteMessage": "Completando automáticamente los rompecabezas restantes..."
-        },
-        "skillsRankingCompletionAdvice": {
-          "adviceMessage": "Un consejo: Estos números son para vos. ¿Cómo podrían cambiar la forma en que buscás puestos esta semana? Hacé una pausa y pensá dónde conviene más poner tu tiempo y tu energía en tu estrategia para encontrar trabajo."
-        },
-        "skillsRankingRetypedRank": {
-          "question_1": "Última pregunta: recordemos lo que te dije más arriba sobre tu encaje con las oportunidades:",
-          "question_2": "volvé a mirar lo que dije tres mensajes atrás, qué porcentaje de oportunidades",
-          "question_3": " en",
-          "question_4": " cumplís con las habilidades clave?",
-          "sliderAria": "Slider percentil de rango reescrito"
-        },
-        "skillsRankingPerceivedRank": {
-          "questionWithDisclosure": "Ahora, pensá en estos 100 usuarios de <0>{{jobPlatformUrl}}</0>, que son en su mayoría buscadores de empleo de Sudáfrica de 18–34 años con 'matric' de una escuela de township o rural. <0>¿Exactamente cuántos de esos 100</0> creés que encajan con <0>menos oportunidades</0> en <0>{{jobPlatformUrl}}</0> <0>que vos</0>?",
-          "questionWithoutDisclosure": "Antes de terminar de verdad nuestra charla, tengo una última pregunta relacionada con lo anterior — si pensás en 100 personas que buscan trabajo en Sudáfrica, de 18–34 años y con 'matric' de una escuela de township o rural. ¿Cuántos de esos 100 creés que encajan con <0>menos puestos</0> en <1>{{jobPlatformUrl}}</1> que vos?",
-          "sliderAria": "Slider percentil de rango percibido"
-        },
-        "skillsRankingDisclosure": {
-          "skillsRankingMarketDisclosure": {
-            "message_1": "Cumplís las habilidades clave para el ",
-            "message_2": " de las oportunidades publicadas en ",
-            "message_3": ". ¡Es un buen rango de opciones!"
-          },
-          "skillsRankingJobSeekerDisclosure": {
-            "pendingMessage": "¡Gracias! Estamos verificando las últimas oportunidades de {{jobPlatformUrl}} para que los números sean precisos. Compartiremos tus resultados pronto o podés preguntar por ellos cuando te llamemos para la encuesta telefónica.",
-            "comparisonPart1_prefix": "Además, ",
-            "comparisonPart1_main": "Comparado con otros usuarios de \n{{jobPlatformUrl}}\n, estás en el grupo [\n{{groupIndex}}\n] de \n{{groupTotal}}\n.",
-            "comparisonPart2_prefix": "Imaginá alinear a 100 usuarios de \n{{jobPlatformUrl}}\n desde quienes encajan con menos hasta quienes encajan con más puestos. Dividimos la fila en cinco bloques de 20. El bloque 1 (los 20 más altos) encaja con más puestos; el bloque 5 (los 20 más bajos) con menos. Estás en el bloque ",
-            "comparisonPart2_group": "[\n{{groupIndex}}\n]",
-            "comparisonPart2_middle": ", que es el bloque ",
-            "comparisonPart2_label": "[\n{{comparisonLabel}}\n]",
-            "comparisonPart2_suffix": ".",
-            "updateError": "No se pudo actualizar el estado de clasificación de habilidades. Por favor, inténtalo de nuevo más tarde."
-          }
-        },
-        "rotateToSolve": {
-          "instructions1": "Girá cada letra hasta que quede derecha. Seleccioná una letra haciendo clic y después girala en sentido horario con",
-          "instructions2": " o antihorario con.",
-          "allCompleteMessage": "¡Todos los rompecabezas completos! ¡Bien hecho!",
-          "puzzleCompleteMessage": "¡Rompecabezas completo! Resolvé otro o cancelá si no te interesa tanto la información.",
-          "rotateLeftAria": "Rotar carácter en sentido antihorario",
-          "rotateRightAria": "Rotar carácter en sentido horario"
-        }
-      }
-    }
-  },
   "consent": {
     "components": {
       "consentPage": {
