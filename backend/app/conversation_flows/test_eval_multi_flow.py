@@ -46,9 +46,12 @@ class TestTheSameHarnessRunsBothBundledFlows:
             assert experience.responsibilities
             assert experience.skills_linked
 
-        # AND expect every topic to have been resolved
+        # AND expect every topic to have been resolved: covered, exhausted, or answered in passing
+        # (PARTIAL) where the flow says such a topic need not be asked again
+        policies = {topic.id: topic.policy for topic in make_bundle(given_flow_id).flow.config.topics}
         assert all(coverage.status in ("COVERED", "EXHAUSTED")
-                   for coverage in actual_interview.state.topic_coverage.values())
+                   or (coverage.status == "PARTIAL" and policies[topic_id] == "skip_if_answered")
+                   for topic_id, coverage in actual_interview.state.topic_coverage.items())
 
     @pytest.mark.asyncio
     async def test_the_two_flows_hold_different_conversations(self):
