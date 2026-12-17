@@ -36,6 +36,16 @@ DEFAULT_EXPERIENCE_TYPES_ID = "compass_work_types"
 TITLE_PLACEHOLDER = "{title}"
 """Placeholder for the experience title in depth fallbacks."""
 
+
+def _reject_blank(text: str) -> str:
+    if not text.strip():
+        raise ValueError("must not be blank")
+    return text
+
+
+NonBlankText = Annotated[str, AfterValidator(_reject_blank)]
+"""Text the harness may send to the person as is, so it must say something."""
+
 Glossary = Annotated[
     Mapping[str, str],
     AfterValidator(MappingProxyType),
@@ -136,9 +146,9 @@ class OpenerConfig(_StrictConfig):
 
 
 class ClosingConfig(_StrictConfig):
-    """The last assistant message."""
+    """The last assistant message. Also the guardrails' fallback for a move that has nothing else to say."""
     ask_mode: AskMode
-    text: str = Field(min_length=1)
+    text: NonBlankText
 
 
 class ClarifyUnknownTypeConfig(_StrictConfig):
@@ -191,8 +201,14 @@ class BreadthConfig(_StrictConfig):
     max_questions: int = Field(gt=0)
     tasks_per_experience: int = Field(ge=1)
     ends_early_when: tuple[BreadthEndCondition, ...] = ()
-    fallbacks: tuple[str, ...] | None = None
-    """Tried in order, skipping questions already asked. ``None`` means the harness defaults."""
+    fallbacks: tuple[NonBlankText, ...] = ()
+    """Sent when the Interviewer fails. Tried in order, skipping questions already asked. Required when enabled."""
+
+    @model_validator(mode="after")
+    def _check_breadth_invariants(self) -> Self:
+        if self.enabled and not self.fallbacks:
+            raise ValueError("an enabled breadth block must set at least one fallback")
+        return self
 
 
 class DepthConfig(_StrictConfig):
@@ -208,8 +224,11 @@ class DepthConfig(_StrictConfig):
     priority_types: tuple[str, ...] | None = None
     """Required iff ``order == "priority_types"``."""
     guidance: str | None = None
-    fallbacks: tuple[str, ...] | None = None
-    """Each must contain ``{title}``. Tried in order, skipping questions already asked. ``None`` means the harness defaults."""
+    fallbacks: tuple[NonBlankText, ...] = ()
+    """
+    Sent when the Interviewer fails. Each must contain ``{title}``. Tried in order, skipping questions
+    already asked. Required when enabled.
+    """
 
     @model_validator(mode="after")
     def _check_depth_invariants(self) -> Self:
@@ -219,7 +238,9 @@ class DepthConfig(_StrictConfig):
                 f"must not exceed questions_per_experience ({self.questions_per_experience})")
         if (self.order == "priority_types") != bool(self.priority_types):
             raise ValueError("priority_types must be set (non-empty) iff order is 'priority_types'")
-        for fallback in self.fallbacks or ():
+        if self.enabled and not self.fallbacks:
+            raise ValueError("an enabled depth block must set at least one fallback")
+        for fallback in self.fallbacks:
             if TITLE_PLACEHOLDER not in fallback:
                 raise ValueError(f"every depth fallback must contain '{TITLE_PLACEHOLDER}', got: {fallback!r}")
         return self

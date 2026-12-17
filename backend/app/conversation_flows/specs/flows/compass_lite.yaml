@@ -75,7 +75,7 @@ depth:                              # optional; omit or set enabled: false to di
   max_attempts_without_new_info: 2
   order: order_found                # order_found | priority_types | most_tasks_first
   guidance: "Pick a part of the work not yet covered in the ledger: the core work itself (what they made, sold, fixed, or looked after, and how); money and customers (not how much they earned); the people they worked with or looked after; the tools and equipment they used; or getting ready, planning, and keeping things safe or clean. Ask what the person did there ('How did you get the cars clean?'), not what they used or whom they worked with ('What did you use to wash the cars?'), and never read out the list. Keep it short: do not repeat back what the person already said."
-  fallbacks:                        # optional — defaults come from harness ({title}; tried in order, skipping already-asked)
+  fallbacks:                        # required when enabled; each must contain {title}; tried in order, skipping already-asked
     - 'Think of one day of this work: "{title}". What did you do, from start to finish?'
     - 'What is one more thing you did in this work: "{title}"?'
 

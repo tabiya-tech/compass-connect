@@ -7,6 +7,8 @@ from pydantic import BaseModel, ValidationError
 
 from app.conversation_flows.config.schemas import (
     DEFAULT_GUARDRAILS,
+    BreadthConfig,
+    ClosingConfig,
     DepthConfig,
     ExperienceTypesConfig,
     FlowConfig,
@@ -95,7 +97,8 @@ def _valid_flow() -> dict[str, Any]:
 
 
 def _breadth_block() -> dict[str, Any]:
-    return {"enabled": True, "max_questions": 5, "tasks_per_experience": 3, "ends_early_when": ["agent_done"]}
+    return {"enabled": True, "max_questions": 5, "tasks_per_experience": 3, "ends_early_when": ["agent_done"],
+            "fallbacks": ["Is there any other work you have done?"]}
 
 
 class TestTopLevelSpecs:
@@ -413,6 +416,75 @@ class TestDepthConfig:
         # THEN expect a validation error that names the fallback
         with pytest.raises(ValidationError, match="Tell me more."):
             DepthConfig.model_validate(given_data)
+
+
+    def test_enabled_depth_without_fallbacks_is_rejected(self):
+        # GIVEN an enabled depth block that sets no fallbacks
+        given_data = {**_valid_depth(), "fallbacks": []}
+
+        # WHEN it is validated
+        # THEN expect a validation error, because the harness has no fallback text of its own
+        with pytest.raises(ValidationError, match="at least one fallback"):
+            DepthConfig.model_validate(given_data)
+
+    def test_disabled_depth_without_fallbacks_is_accepted(self):
+        # GIVEN a disabled depth block that sets no fallbacks
+        given_data = {**_valid_depth(), "enabled": False}
+        del given_data["fallbacks"]
+
+        # WHEN it is validated
+        actual_depth = DepthConfig.model_validate(given_data)
+
+        # THEN expect it to have no fallbacks
+        assert actual_depth.fallbacks == ()
+
+
+class TestBreadthConfig:
+    """Tests for the breadth phase invariants."""
+
+    def test_enabled_breadth_without_fallbacks_is_rejected(self):
+        # GIVEN an enabled breadth block that sets no fallbacks
+        given_data = _breadth_block()
+        del given_data["fallbacks"]
+
+        # WHEN it is validated
+        # THEN expect a validation error, because the harness has no fallback text of its own
+        with pytest.raises(ValidationError, match="at least one fallback"):
+            BreadthConfig.model_validate(given_data)
+
+    def test_disabled_breadth_without_fallbacks_is_accepted(self):
+        # GIVEN a disabled breadth block that sets no fallbacks
+        given_data = {**_breadth_block(), "enabled": False}
+        del given_data["fallbacks"]
+
+        # WHEN it is validated
+        actual_breadth = BreadthConfig.model_validate(given_data)
+
+        # THEN expect it to have no fallbacks
+        assert actual_breadth.fallbacks == ()
+
+    def test_blank_fallback_is_rejected(self):
+        # GIVEN a breadth block with a blank fallback
+        given_data = {**_breadth_block(), "fallbacks": ["   ", "Is there any other work you have done?"]}
+
+        # WHEN it is validated
+        # THEN expect a validation error
+        with pytest.raises(ValidationError, match="must not be blank"):
+            BreadthConfig.model_validate(given_data)
+
+
+class TestClosingConfig:
+    """Tests for the closing message, which the guardrails also fall back to."""
+
+    @pytest.mark.parametrize("given_text", ["", "   "], ids=["empty", "whitespace"])
+    def test_blank_closing_text_is_rejected(self, given_text: str):
+        # GIVEN a closing block whose text is blank
+        given_data = {"ask_mode": "fixed", "text": given_text}
+
+        # WHEN it is validated
+        # THEN expect a validation error
+        with pytest.raises(ValidationError, match="must not be blank"):
+            ClosingConfig.model_validate(given_data)
 
 
 class TestFlowConfig:
