@@ -56,6 +56,7 @@
     "forcefullyEnded": "La conversación se terminó de forma forzada"
   },
   "careerExplorer": {
+    "defaultCountry": "tu país",
     "welcomeMessage": "¡Bienvenido al Explorador de Carreras! Según las prioridades de desarrollo de {country}, hay {sector_count} sectores clave donde los trabajadores cualificados tienen alta demanda:\n\n{sectors_list}\n\nAdemás de estos sectores prioritarios, también podemos hablar de cualquier carrera que quieras explorar. ¿Qué sector te interesa más?",
     "errorRetry": "Estoy teniendo problemas ahora. ¿Podés intentar de nuevo?"
   },

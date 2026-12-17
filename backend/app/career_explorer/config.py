@@ -3,6 +3,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+DEFAULT_COUNTRY = "your country"
+"""Used when no country is configured. The welcome message shows it in the user's language."""
+
 
 def parse_career_explorer_config(raw: str | None) -> "CareerExplorerConfig":
     if not raw or not raw.strip():
@@ -16,7 +19,7 @@ def parse_career_explorer_config(raw: str | None) -> "CareerExplorerConfig":
 
 class CareerExplorerConfig(BaseModel):
     sectors: list[dict[str, str]] = Field(default_factory=list)
-    country: str = "your country"
+    country: str = DEFAULT_COUNTRY
     """The country the Career Explorer talks about. Set it for every deployment; the default keeps the texts neutral."""
     priority_nudge_every_n_turns: int = 4
     """How often the assistant should bridge the conversation back to priority sectors.

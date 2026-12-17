@@ -4,6 +4,7 @@ import time
 from app.agent.agent import Agent
 from app.agent.agent_types import AgentInput, AgentOutput, AgentType, LLMStats, AgentOutputWithReasoning
 from app.app_config import get_application_config
+from app.career_explorer.config import DEFAULT_COUNTRY
 from app.i18n.translation_service import t
 from app.observability.module_types import TraceSubModule
 from common_libs.observability.tracing import annotate_trace, record_score
@@ -35,6 +36,8 @@ def _get_welcome_message() -> str:
     sectors = config.career_explorer_config.sectors
     sectors_list = _get_sectors_list()
     country_name = config.career_explorer_config.country
+    if country_name == DEFAULT_COUNTRY:
+        country_name = t("messages", "careerExplorer.defaultCountry", DEFAULT_COUNTRY)
     return t(
         "messages",
         "careerExplorer.welcomeMessage",
