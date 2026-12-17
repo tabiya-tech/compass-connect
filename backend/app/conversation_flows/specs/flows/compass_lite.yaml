@@ -1,0 +1,125 @@
+# ==============================================================================
+# 1. Identity & Versioning
+# ==============================================================================
+kind: flow
+schema_version: 1
+id: compass_lite
+version: "1.0.0"                    # SemVer (MAJOR.MINOR.PATCH)
+experience_types: compass_work_types # optional — defaults to compass_work_types
+title: "Compass lite"
+description: 'Three kinds of work (paid for someone else, own account, unpaid), one kind at a time: fixed question, optional "any other?", then 3 depth questions per experience.'
+source_ref: "compass-lite-bench/bench/flows/adaptive/grid_s3_b_d3.md"
+
+# ==============================================================================
+# 2. Opener & Closing (Stages 1, 4, 5, 7)
+# ==============================================================================
+opener:
+  ask_mode: adapted                 # fixed (verbatim, skips LLM) | adapted
+  intro: "I would like to hear about the work you have done, paid and unpaid, one kind at a time."
+  ask_first_topic: true             # appends topics[0].question & marks attempt 1 in Stage 4 (mutually exclusive with `question`)
+
+closing:
+  ask_mode: fixed                   # fixed (verbatim, skips LLM) | adapted
+  text: "Thank you for sharing all of that with me. We have a good picture of your work history now."
+
+# ==============================================================================
+# 3. Conversation Strategy & Topics (Stages 4, 5)
+# ==============================================================================
+strategy:
+  order: by_topic                   # by_topic | breadth_first | one_experience_at_a_time
+  max_questions: 30                 # max assistant questions after opener before forced close
+  reserve_questions_after_topics: 2 # force uncovered topics early enough to leave at least N questions remaining (null = disabled)
+  clarify_unknown_type:             # optional; omit or set enabled: false to disable 1-shot UNKNOWN clarification
+    enabled: true
+    guidance: "Ask once, in one short question, whether the person was paid for that work and, for help in a business or on a farm, whose business or farm it was."
+  topic_follow_up:                  # optional; asked once per topic before depth (omit/null to skip)
+    ask_mode: fixed                 # fixed (verbatim, skips LLM) | adapted
+    question: "Have you done any other {topic_label} that we have not talked about yet?"
+
+topics:
+  - id: paid_for_someone_else
+    label: "paid work for someone else"
+    covers: [FORMAL_SECTOR_WAGED_EMPLOYMENT]
+    policy: skip_if_answered        # skip_if_answered | adapt_if_partial | always_ask
+    ask_mode: fixed                 # fixed (verbatim, skips Stage 5 LLM) | adapted
+    max_discovery_attempts: 2
+    question: "What work have you done for someone else for pay? Tell me briefly about all of it, including regular or permanent wage employment and casual or daily work."
+
+  - id: own_account
+    label: "work on your own account"
+    covers: [SELF_EMPLOYMENT]
+    policy: skip_if_answered
+    ask_mode: fixed
+    max_discovery_attempts: 2
+    question: "What have you done on your own to earn money, such as selling, a service, or running a small business?"
+
+  - id: unpaid
+    label: "unpaid work"
+    covers: [UNSEEN_UNPAID, FORMAL_SECTOR_UNPAID_TRAINEE_WORK]
+    policy: always_ask
+    ask_mode: fixed
+    max_discovery_attempts: 2
+    question: "Besides work for money, people do a lot of other work that is not paid. Have you done any of the following: caring for children, older relatives, or someone who is sick; running a household; helping in a family business, shop, or farm without pay; farming or making things mainly for the household; work for a church, mosque, or community group, or volunteering; an unpaid apprenticeship, internship, or training placement?"
+
+# ==============================================================================
+# 4. Breadth & Depth Phases (Stages 4, 5) — Both Optional & Toggleable
+# ==============================================================================
+# No breadth phase: it must be enabled iff strategy.order == breadth_first.
+
+depth:                              # optional; omit or set enabled: false to disable depth phase
+  enabled: true
+  questions_per_experience: 3
+  task_target: null                 # null = no early stop based on responsibility count
+  stop_when_no_new_info: false
+  min_questions_before_stop: 0      # only apply stop_when_no_new_info after at least N depth questions
+  max_attempts_without_new_info: 2
+  order: order_found                # order_found | priority_types | most_tasks_first
+  guidance: "Pick a part of the work not yet covered in the ledger: the core work itself (what they made, sold, fixed, or looked after, and how); money and customers (not how much they earned); the people they worked with or looked after; the tools and equipment they used; or getting ready, planning, and keeping things safe or clean. Ask what the person did there ('How did you get the cars clean?'), not what they used or whom they worked with ('What did you use to wash the cars?'), and never read out the list. Keep it short: do not repeat back what the person already said."
+  fallbacks:                        # optional — defaults come from harness ({title}; tried in order, skipping already-asked)
+    - 'Think of one day of this work: "{title}". What did you do, from start to finish?'
+    - 'What is one more thing you did in this work: "{title}"?'
+
+# ==============================================================================
+# 5. Milestones & Skills Linking (Stage 4)
+# ==============================================================================
+milestones:
+  link_skills:
+    trigger: on_experience_complete # on_experience_complete | on_interview_end | never
+    surface_to_user: true           # true = emit UI event to display skills; false = silent
+
+# ==============================================================================
+# 6. Guardrails (Optional Overrides — Stage 6)
+# ==============================================================================
+guardrails:                         # optional — defaults come from harness
+  max_questions_per_message: 1      # default: 1 (null = no limit; inline-repaired by keeping first question)
+  prevent_repeat_questions: true    # default: true
+  on_violation: retry_once_then_fallback  # default: retry_once_then_fallback | repair
+
+# ==============================================================================
+# 7. Flow-Specific Prompt Guidance (Stages 2 & 5)
+# ==============================================================================
+guidance:
+  # Regional/language framing is injected separately from the Region Context.
+  audience: 'The person being interviewed is a young job seeker who may have done informal, casual, family, household, or community work that they do not think of as "work".'
+  extraction_rules:                 # injected into Stage 2 (Extractor) for flow-specific extraction hygiene
+    - "Write each responsibility as one short first-person sentence in the person's own words (e.g., 'I sort the bales by quality'). Only record what they actually said — never add tasks they did not mention."
+    - "Do not list the experience title restated as a responsibility (e.g., not 'I sell perfumes' for 'Selling perfumes')."
+    - "Do not list a tool or a person on its own — put it into the task it belongs to (e.g., 'I wash the cars with a pressure pump')."
+    - "Use one entry for one activity, however many things it covers (e.g., 'I sell tomatoes, onions, and cabbages')."
+  style_rules:
+    - "Plain, everyday language, short enough to read on a phone (no idioms like 'walk me through'; use 'deal with', not 'interact with')."
+    - "One thing per question; never join two asks or use bullet points or numbered options."
+    - "Name the experience in the person's own words so the question is clear on its own."
+    - "Ask what they did, not what skills they have. Never suggest tasks or skills they did not mention (do not ask 'Did you also do the bookkeeping?'). Open questions like 'What did a typical day look like when you were selling at the market?' are good."
+    - "Do not ask for dates, company names, places, or how much they earned."
+    - "Do not praise, summarize, or comment on the answer. Just ask."
+
+# ==============================================================================
+# 8. Model Overrides (Optional — defaults come from harness config)
+# ==============================================================================
+models:
+  extractor:
+    temperature: 0.0
+  interviewer:
+    temperature: 1.0
+    effort: medium

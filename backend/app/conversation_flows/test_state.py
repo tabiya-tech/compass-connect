@@ -1,0 +1,347 @@
+# pylint: disable=missing-function-docstring  # test names describe each test
+import pytest
+from pydantic import TypeAdapter, ValidationError
+
+from app.agent.agent_types import LLMStats
+from app.conversation_flows.config.loader import FlowBundle, clear_spec_cache, load_flow_bundle
+from app.conversation_flows.state import (
+    AddExperienceCall,
+    AddResponsibilitiesCall,
+    CurrentTarget,
+    ExtractionResult,
+    GuardrailResult,
+    HarnessExperience,
+    HarnessSessionState,
+    HarnessTurnTrace,
+    MarkTopicCoveredCall,
+    NextDirective,
+    RecordResult,
+    ToolCall,
+    ToolResult,
+    TurnDiff,
+    UpdateExperienceCall,
+    next_experience_id,
+)
+from app.vector_search.esco_entities import SkillEntity
+
+_TOOL_CALL_ADAPTER = TypeAdapter(ToolCall)
+
+
+@pytest.fixture(name="given_bundle", scope="module")
+def _given_bundle() -> FlowBundle:
+    clear_spec_cache()
+    return load_flow_bundle("compass_lite", "kenya_en")
+
+
+def _given_skill() -> SkillEntity:
+    return SkillEntity(
+        id="skill_id",
+        UUID="skill_uuid",
+        preferredLabel="sell goods",
+        altLabels=["selling"],
+        description="sell goods to customers",
+        score=0.9,
+        skillType="skill/competence",
+    )
+
+
+def _given_full_state(bundle: FlowBundle) -> HarnessSessionState:
+    """A state with every nested model filled in, to exercise serialization."""
+    state = HarnessSessionState.new(session_id=42, bundle=bundle)
+    state.turn_tracking.questions_used = 3
+    state.turn_tracking.phase = "depth"
+    state.turn_tracking.current_target = CurrentTarget(kind="experience", id="exp_0", is_rephrase=True)
+    state.turn_tracking.previous_questions = ["What work have you done?"]
+    state.turn_tracking.last_assistant_message = "What work have you done?"
+    state.topic_coverage["own_account"].status = "COVERED"
+    state.topic_coverage["own_account"].reason = "experience_added"
+    state.experiences.append(HarnessExperience(
+        experience_id=next_experience_id(state),
+        title="Selling tomatoes",
+        experience_type="SELF_EMPLOYMENT",
+        responsibilities=["I sell tomatoes at the market"],
+        questions_and_answers=[("What work have you done?", "I sell tomatoes")],
+        reported_under_topic_id="own_account",
+        status="COMPLETE",
+        depth_ended_by="questions_per_experience",
+        skills_linked=True,
+        top_skills=[_given_skill()],
+        remaining_skills=[_given_skill()],
+    ))
+    state.finished = True
+    state.finish_reason = "all_goals_met"
+    return state
+
+
+class TestHarnessSessionStateNew:
+    """Tests for creating the state of a new session from a flow bundle."""
+
+    def test_creates_one_not_covered_entry_per_topic(self, given_bundle: FlowBundle):
+        # GIVEN the lite flow bundle
+        # WHEN a new session state is created
+        actual_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+
+        # THEN expect one coverage entry per topic, in flow order
+        assert list(actual_state.topic_coverage) == list(given_bundle.flow.config.topic_ids)
+        # AND expect every topic to start not covered and unasked
+        for actual_coverage in actual_state.topic_coverage.values():
+            assert actual_coverage.status == "NOT_COVERED"
+            assert actual_coverage.attempts == 0
+
+    def test_pins_the_specs_it_started_with(self, given_bundle: FlowBundle):
+        # GIVEN the lite flow bundle
+        # WHEN a new session state is created
+        actual_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+
+        # THEN expect the ids, version and hashes of every spec to be pinned
+        assert actual_state.pinned.flow_id == given_bundle.flow.config.id
+        assert actual_state.pinned.flow_version == given_bundle.flow.config.version
+        assert actual_state.pinned.flow_hash == given_bundle.flow.hash
+        assert actual_state.pinned.experience_types_id == given_bundle.experience_types.config.id
+        assert actual_state.pinned.experience_types_hash == given_bundle.experience_types.hash
+        assert actual_state.pinned.region_context_id == given_bundle.region_context.config.id
+        assert actual_state.pinned.region_context_hash == given_bundle.region_context.hash
+
+    def test_starts_at_the_opener_with_the_full_budget(self, given_bundle: FlowBundle):
+        # GIVEN the lite flow bundle
+        # WHEN a new session state is created
+        actual_state = HarnessSessionState.new(session_id=7, bundle=given_bundle)
+
+        # THEN expect the session to be at the opener, with the flow's whole budget left
+        assert actual_state.session_id == 7
+        assert actual_state.turn_tracking.phase == "opener"
+        assert actual_state.turn_tracking.max_questions == given_bundle.flow.config.strategy.max_questions
+        assert actual_state.turn_tracking.questions_remaining == given_bundle.flow.config.strategy.max_questions
+        # AND expect no experiences and an unfinished session
+        assert not actual_state.experiences
+        assert actual_state.finished is False
+        assert actual_state.finish_reason is None
+
+
+class TestHarnessSessionStateSerialization:
+    """Tests that the session state survives being stored and read back."""
+
+    def test_round_trips_through_model_dump_and_model_validate(self, given_bundle: FlowBundle):
+        # GIVEN a state with every nested model filled in
+        given_state = _given_full_state(given_bundle)
+
+        # WHEN it is dumped (as it would be stored in Mongo) and read back
+        actual_state = HarnessSessionState.model_validate(given_state.model_dump())
+
+        # THEN expect the same state
+        assert actual_state == given_state
+        # AND expect the experience to keep its uuid and skills
+        assert actual_state.experiences[0].uuid == given_state.experiences[0].uuid
+        assert actual_state.experiences[0].top_skills[0].preferredLabel == "sell goods"
+
+    def test_round_trips_through_json(self, given_bundle: FlowBundle):
+        # GIVEN a state with every nested model filled in
+        given_state = _given_full_state(given_bundle)
+
+        # WHEN it is dumped to JSON and read back
+        actual_state = HarnessSessionState.model_validate_json(given_state.model_dump_json())
+
+        # THEN expect the same state, with Q&A pairs back as tuples
+        assert actual_state == given_state
+        assert actual_state.experiences[0].questions_and_answers == [("What work have you done?", "I sell tomatoes")]
+
+    def test_unknown_key_is_rejected(self, given_bundle: FlowBundle):
+        # GIVEN a dumped state with a key the model does not know
+        given_data = HarnessSessionState.new(session_id=1, bundle=given_bundle).model_dump()
+        given_data["turn_tracking"]["unexpected_key"] = 1
+
+        # WHEN it is read back
+        # THEN expect a validation error
+        with pytest.raises(ValidationError, match="unexpected_key"):
+            HarnessSessionState.model_validate(given_data)
+
+
+class TestSnapshot:
+    """Tests for the snapshot taken before Stage 3."""
+
+    def test_snapshot_does_not_change_when_the_state_changes(self, given_bundle: FlowBundle):
+        # GIVEN a state with one experience
+        given_state = _given_full_state(given_bundle)
+
+        # WHEN a snapshot is taken
+        actual_snapshot = given_state.snapshot()
+        # AND the state is changed afterwards
+        given_state.experiences[0].responsibilities.append("I count the money")
+        given_state.topic_coverage["unpaid"].status = "COVERED"
+        given_state.turn_tracking.previous_questions.append("Another question?")
+
+        # THEN expect the snapshot to keep the values from before the change
+        assert actual_snapshot.experiences[0].responsibilities == ["I sell tomatoes at the market"]
+        assert actual_snapshot.topic_coverage["unpaid"].status == "NOT_COVERED"
+        assert actual_snapshot.turn_tracking.previous_questions == ["What work have you done?"]
+
+
+class TestExperienceIds:
+    """Tests for experience ids, uuids and lookups."""
+
+    def test_ids_follow_creation_order(self, given_bundle: FlowBundle):
+        # GIVEN a new state
+        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+
+        # WHEN three experience ids are handed out
+        actual_ids = [next_experience_id(given_state) for _ in range(3)]
+
+        # THEN expect exp_0, exp_1 and exp_2
+        assert actual_ids == ["exp_0", "exp_1", "exp_2"]
+
+    def test_ids_are_not_reused_after_an_experience_is_removed(self, given_bundle: FlowBundle):
+        # GIVEN a state with two experiences
+        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        for given_title in ("first", "second"):
+            given_state.experiences.append(HarnessExperience(
+                experience_id=next_experience_id(given_state), title=given_title, experience_type="UNKNOWN"))
+        # AND the last one was merged away
+        given_state.experiences.pop()
+
+        # WHEN the next experience id is handed out
+        actual_id = next_experience_id(given_state)
+
+        # THEN expect a new id, not the removed one
+        assert actual_id == "exp_2"
+
+    def test_find_experience_returns_the_matching_experience_or_none(self, given_bundle: FlowBundle):
+        # GIVEN a state with one experience
+        given_state = _given_full_state(given_bundle)
+
+        # WHEN experiences are looked up by id
+        actual_found = given_state.find_experience("exp_0")
+        actual_missing = given_state.find_experience("exp_99")
+
+        # THEN expect the existing one to be found, and the made-up one not to be
+        assert actual_found is given_state.experiences[0]
+        assert actual_missing is None
+
+    def test_each_experience_gets_its_own_uuid(self):
+        # GIVEN two experiences created without a uuid
+        # WHEN they are created
+        actual_first = HarnessExperience(experience_id="exp_0", title="a", experience_type="UNKNOWN")
+        actual_second = HarnessExperience(experience_id="exp_1", title="b", experience_type="UNKNOWN")
+
+        # THEN expect each to get a different uuid
+        assert actual_first.uuid
+        assert actual_first.uuid != actual_second.uuid
+
+
+class TestQuestionsRemaining:
+    """Tests for the remaining question budget."""
+
+    @pytest.mark.parametrize("given_used, expected_remaining", [(0, 5), (3, 2), (5, 0), (7, 0)])
+    def test_is_the_budget_left_and_never_negative(self, given_bundle: FlowBundle, given_used: int, expected_remaining: int):
+        # GIVEN a state with a budget of 5 questions, of which some were used
+        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        given_state.turn_tracking.max_questions = 5
+        given_state.turn_tracking.questions_used = given_used
+
+        # WHEN the remaining questions are read
+        actual_remaining = given_state.turn_tracking.questions_remaining
+
+        # THEN expect the budget left, never below zero
+        assert actual_remaining == expected_remaining
+
+
+class TestToolCallDiscriminator:
+    """Tests that Extractor tool calls parse into the right model."""
+
+    @pytest.mark.parametrize("given_data, expected_type", [
+        ({"tool": "add_experience", "title": "Selling tomatoes", "experience_type": "SELF_EMPLOYMENT",
+          "responsibilities": ["I sell tomatoes"]}, AddExperienceCall),
+        ({"tool": "update_experience", "experience_id": "exp_0", "experience_type": "UNSEEN_UNPAID"}, UpdateExperienceCall),
+        ({"tool": "add_responsibilities", "experience_id": "exp_0", "responsibilities": ["I count the money"]}, AddResponsibilitiesCall),
+        ({"tool": "mark_topic_covered", "topic": "unpaid", "reason": "none_reported"}, MarkTopicCoveredCall),
+    ], ids=["add_experience", "update_experience", "add_responsibilities", "mark_topic_covered"])
+    def test_parses_each_tool_into_its_own_model(self, given_data: dict, expected_type: type):
+        # GIVEN a tool call as the Extractor would emit it
+        # WHEN it is parsed as a ToolCall
+        actual_call = _TOOL_CALL_ADAPTER.validate_python(given_data)
+
+        # THEN expect the model for that tool
+        assert isinstance(actual_call, expected_type)
+        assert actual_call.tool == given_data["tool"]
+
+    @pytest.mark.parametrize("given_data", [
+        {"tool": "delete_everything"},
+        {"title": "Selling tomatoes", "experience_type": "SELF_EMPLOYMENT"},
+    ], ids=["unknown_tool", "missing_tool"])
+    def test_rejects_an_unknown_or_missing_tool(self, given_data: dict):
+        # GIVEN a tool call with an unknown tool or no tool at all
+        # WHEN it is parsed as a ToolCall
+        # THEN expect a validation error
+        with pytest.raises(ValidationError):
+            _TOOL_CALL_ADAPTER.validate_python(given_data)
+
+    def test_rejects_a_partial_topic_reason(self):
+        # GIVEN a mark_topic_covered call with a reason the Extractor may not use
+        given_data = {"tool": "mark_topic_covered", "topic": "unpaid", "reason": "partial"}
+
+        # WHEN it is parsed as a ToolCall
+        # THEN expect a validation error
+        with pytest.raises(ValidationError, match="reason"):
+            _TOOL_CALL_ADAPTER.validate_python(given_data)
+
+    def test_extraction_result_parses_mixed_tool_calls_in_order(self):
+        # GIVEN an Extractor result with several kinds of tool calls
+        given_data = {
+            "reasoning": "The person sells tomatoes and has no unpaid work.",
+            "intent": "PROVIDED_TARGET_INFO",
+            "tool_calls": [
+                {"tool": "add_experience", "title": "Selling tomatoes", "experience_type": "SELF_EMPLOYMENT"},
+                {"tool": "mark_topic_covered", "topic": "unpaid", "reason": "none_reported", "note": "said none"},
+            ],
+        }
+
+        # WHEN it is parsed
+        actual_result = ExtractionResult.model_validate(given_data)
+
+        # THEN expect each call to keep its order and model
+        assert [type(call) for call in actual_result.tool_calls] == [AddExperienceCall, MarkTopicCoveredCall]
+        # AND expect it not to be an error turn
+        assert actual_result.is_error_turn is False
+
+    def test_extraction_result_rejects_an_unknown_intent(self):
+        # GIVEN an Extractor result with an intent the harness does not know
+        given_data = {"reasoning": "", "intent": "SMALL_TALK", "tool_calls": []}
+
+        # WHEN it is parsed
+        # THEN expect a validation error
+        with pytest.raises(ValidationError, match="intent"):
+            ExtractionResult.model_validate(given_data)
+
+
+class TestHarnessTurnTrace:
+    """Tests for the per-turn trace."""
+
+    def test_round_trips_a_full_turn(self):
+        # GIVEN a trace with the output of every stage
+        given_trace = HarnessTurnTrace(
+            extraction=ExtractionResult(reasoning="r", intent="PROVIDED_TARGET_INFO", tool_calls=[
+                AddExperienceCall(title="Selling tomatoes", experience_type="SELF_EMPLOYMENT")]),
+            record=RecordResult(tool_results=[ToolResult(ok=True, tool="add_experience", experience_id="exp_0")]),
+            diff=TurnDiff(experiences_added=["exp_0"], tasks_added_by_exp={"exp_0": ["I sell tomatoes"]}),
+            directive=NextDirective(action="ASK_DEPTH", ask_mode="adapted", phase="depth", reason="depth_sticky",
+                                    target=CurrentTarget(kind="experience", id="exp_0"), target_experience_id="exp_0"),
+            guardrail=GuardrailResult(message="What did you do first?", action="ASK_DEPTH"),
+            llm_calls=[LLMStats(prompt_token_count=10, response_token_count=5, response_time_in_sec=0.5)],
+        )
+
+        # WHEN it is dumped and read back
+        actual_trace = HarnessTurnTrace.model_validate(given_trace.model_dump())
+
+        # THEN expect the same trace
+        assert actual_trace == given_trace
+
+    def test_turn_zero_has_no_extraction(self):
+        # GIVEN the opener turn, which skips the Extractor and the record stage
+        # WHEN its trace is created with only a directive
+        actual_trace = HarnessTurnTrace(
+            directive=NextDirective(action="ASK_TOPIC", ask_mode="fixed", phase="opener", reason="opener", base_text="Hello."))
+
+        # THEN expect the skipped stages to be empty
+        assert actual_trace.extraction is None
+        assert actual_trace.record is None
+        assert actual_trace.diff is None
+        assert not actual_trace.llm_calls

@@ -1,0 +1,26 @@
+# ==============================================================================
+# Experience Types: compass_work_types
+# Source: compass-lite-bench/bench/flows/adaptive/grid_s3_b_d3.md
+#
+# "UNKNOWN" is reserved by the harness and must never be declared in `types`.
+# ==============================================================================
+kind: experience_types
+schema_version: 1
+id: compass_work_types
+version: "1.0.0"                    # SemVer (MAJOR.MINOR.PATCH)
+
+types:
+  - id: FORMAL_SECTOR_WAGED_EMPLOYMENT
+    description: "paid work for someone else, for a wage or salary, including casual and daily paid work. This includes work in a relative's business when the person got a regular wage or salary for it. Pocket money, meals, or lunch money are not a wage."
+
+  - id: SELF_EMPLOYMENT
+    description: "working for yourself: selling, a service, a small business, freelance or piece work. This also covers helping in a relative's or household member's business that sells to customers, or on their farm when it sells most of what the person worked on, even when the person was not paid, worked only on weekends, or was there to learn the trade."
+
+  - id: FORMAL_SECTOR_UNPAID_TRAINEE_WORK
+    description: "an unpaid apprenticeship, internship, attachment, or training placement to learn a trade at a business or farm that no relative or household member owns."
+
+  - id: UNSEEN_UNPAID
+    description: "other unpaid work: caring for children, older or sick relatives; running a household; farming or making things mainly for the household to eat or use; unpaid help at a business or farm that no relative owns, when it is not to learn a trade; helping another household; church, mosque, or community work; volunteering."
+
+disambiguation_rules:
+  - "For help in a family business or on a family farm, decide in this order: a regular wage makes it `FORMAL_SECTOR_WAGED_EMPLOYMENT`; a business or farm no relative owns makes it trainee work (to learn a trade) or `UNSEEN_UNPAID` (just helping); a family business that sells to customers, or a family farm that sells most of its output, makes it `SELF_EMPLOYMENT`; a family farm or garden whose output the family mostly eats or uses makes it `UNSEEN_UNPAID`. Use `UNKNOWN` when the answers do not say which."
