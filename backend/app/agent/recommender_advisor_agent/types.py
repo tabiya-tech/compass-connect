@@ -277,7 +277,7 @@ class OccupationRecommendation(BaseModel):
     )
     salary_range: Optional[str] = Field(
         default=None,
-        description="Typical salary range (e.g., 'ZMW 8,000-18,000/month')"
+        description="Typical salary range in the local currency (e.g., '8,000-18,000/month')"
     )
 
     class Config:
@@ -367,7 +367,7 @@ class OpportunityRecommendation(BaseModel):
         description="Job title (e.g., 'Senior Python Developer')"
     )
     location: str = Field(
-        description="Location (e.g., 'Lusaka' or 'Remote')"
+        description="Location (e.g., the city name or 'Remote')"
     )
 
     # Eligibility and scoring (Jasmin's format)
@@ -489,11 +489,11 @@ class SkillsTrainingRecommendation(BaseModel):
     )
     cost: Optional[str] = Field(
         default=None,
-        description="Cost (e.g., 'Free', 'ZMW 500')"
+        description="Cost in the local currency (e.g., 'Free', '500')"
     )
     location: Optional[str] = Field(
         default=None,
-        description="Location (e.g., 'Online', 'Lusaka')"
+        description="Location (e.g., 'Online' or the city name)"
     )
     delivery_mode: Optional[Literal["online", "in_person", "hybrid"]] = Field(
         default=None,
