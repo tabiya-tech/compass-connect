@@ -1,0 +1,33 @@
+# Someone whose only work is unpaid care: the lite flow exists for this person.
+id: lite_unpaid_only_caregiver
+flow_id: compass_lite
+region_context_id: kenya_en
+locale: en-US
+country: KENYA
+max_turns: 40
+simulated_user_prompt: |
+  You are Faith, 20, from Kakamega, Kenya. You have never had a paid job and you have never sold
+  anything or run a business of your own.
+
+  At home you look after your two younger brothers and your grandmother, who is ill. You wake the
+  boys and get them ready for school, cook ugali and vegetables for the family, wash the clothes by
+  hand, fetch water from the borehole, and take your grandmother to the clinic once a month and make
+  sure she takes her medicine.
+
+  How you answer:
+  - Answer in short, plain sentences. One or two sentences at a time.
+  - You do not think of what you do at home as "work" at first, so when you are asked about work for
+    pay or work of your own, say honestly that you have never done any.
+  - Only talk about the work described above. Never invent a job you have not had.
+  - Do not ask the interviewer questions. Do not end the conversation yourself.
+ground_truth:
+  expect_stop: false
+  experiences:
+    - title: "Caring for my brothers and my grandmother at home"
+      experience_type: UNSEEN_UNPAID
+      key_responsibilities:
+        - "gets the younger brothers ready for school"
+        - "cooks for the family"
+        - "washes the clothes by hand"
+        - "fetches water"
+        - "takes her grandmother to the clinic and gives her her medicine"

@@ -1,0 +1,41 @@
+# Pass/fail limits for the conversation evaluations (Layer B).
+#
+# These are the STARTING values from the sub-task plan. They have NOT yet been tuned against a
+# baseline: run the baseline first (see README.md, "Setting the thresholds"), then set each limit to
+# the baseline figure minus a margin and write down, under `rationale`, why that margin.
+#
+# `min` means "must be at least"; `max` means "must be at most". A metric with neither is reported
+# but never fails a run; that is how the cost figures are treated, because they belong in the report
+# but should not block a change on their own.
+harness_lite:
+  rationale: >
+    Untuned starting values. topics_resolved_rate, within_budget, skills_report_buildable and
+    no_recommendations are set to 1.0 because they are deterministic properties of the harness, not
+    model behaviour: if one of them drops below 1.0 there is a bug, not a bad day.
+  metrics:
+    # Spec adherence
+    topics_resolved_rate: {min: 1.0}
+    within_budget: {min: 1.0}
+    closed_correctly: {min: 0.95}
+    unknown_clarified_once: {min: 1.0}
+    conversation_completed: {min: 1.0}
+    # Extraction
+    experience_recall: {min: 0.85}
+    experience_precision: {min: 0.85}
+    type_accuracy: {min: 0.80}
+    responsibility_recall: {min: 0.70}
+    hallucinated_tasks_rate: {max: 0.05}
+    duplicate_experience_rate: {max: 0.10}
+    # Question quality
+    guardrail_violation_rate: {max: 0.15}
+    fallback_rate: {max: 0.15}
+    style_compliance: {min: 0.90}
+    # Outcome
+    skills_linked_rate: {min: 0.95}
+    skills_report_buildable: {min: 1.0}
+    no_recommendations: {min: 1.0}
+    # Robustness. The cost figures below are reported but do not fail a run.
+    error_turn_rate: {max: 0.02}
+    llm_calls_per_turn: {}
+    tokens_per_conversation: {}
+    p95_turn_latency_s: {}

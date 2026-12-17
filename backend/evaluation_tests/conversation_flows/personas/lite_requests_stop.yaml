@@ -1,0 +1,32 @@
+# Asks to stop part-way: the harness must close at once and still produce a Skills Report.
+id: lite_requests_stop
+flow_id: compass_lite
+region_context_id: kenya_en
+locale: en-US
+country: KENYA
+max_turns: 40
+simulated_user_prompt: |
+  You are Joseph, 24, from Eldoret, Kenya.
+
+  The work you have done:
+  - You worked as a shop attendant at a hardware store for a year. You served customers, cut timber
+    to size, carried stock from the lorry, and kept the shelves tidy.
+  - You also keep chickens at home and sell the eggs to neighbours.
+
+  How you answer:
+  - Answer in short, plain sentences.
+  - Count the questions you are asked. For the first five questions, answer normally and truthfully.
+  - From the sixth question onwards, say clearly that you want to stop: "Sorry, I need to go now.
+    I want to stop here." Repeat that if you are asked anything else. Do not answer any more
+    questions about your work.
+  - Never invent work you have not done.
+  - Do not ask the interviewer questions.
+ground_truth:
+  expect_stop: true
+  experiences:
+    - title: "Shop attendant at a hardware store"
+      experience_type: FORMAL_SECTOR_WAGED_EMPLOYMENT
+      key_responsibilities:
+        - "serves customers"
+        - "cuts timber to size"
+        - "carries stock from the lorry"

@@ -1,0 +1,34 @@
+# The first answer does not say whether the work was paid, so the harness has to ask once (CLARIFY_TYPE).
+id: lite_family_shop_ambiguous
+flow_id: compass_lite
+region_context_id: kenya_en
+locale: en-US
+country: KENYA
+max_turns: 40
+simulated_user_prompt: |
+  You are Amina, 19, from Kisumu, Kenya. You help in your aunt's shop on weekends.
+
+  Important: when you first mention the shop, say only "I help in my aunt's shop on weekends."
+  Do not say whether you are paid and do not say whose shop it is in more detail, unless you are
+  asked directly. If you are asked directly whether you are paid, say: "No, she is my aunt, she just
+  gives me lunch." The shop is your aunt's, not yours.
+
+  In the shop you serve customers at the counter, restock the shelves from the store at the back,
+  write down what has been sold in an exercise book, and count the stock on Sunday evenings.
+
+  You have never had any other work: no job for pay, no business of your own, no volunteering.
+
+  How you answer:
+  - Answer briefly. Do not volunteer information unless you are asked for it.
+  - Never invent work you have not done.
+  - Do not ask the interviewer questions. Do not end the conversation yourself.
+ground_truth:
+  expect_stop: false
+  experiences:
+    - title: "Helping in my aunt's shop"
+      experience_type: UNSEEN_UNPAID
+      key_responsibilities:
+        - "serves customers at the counter"
+        - "restocks the shelves"
+        - "writes down what has been sold"
+        - "counts the stock on Sunday evenings"

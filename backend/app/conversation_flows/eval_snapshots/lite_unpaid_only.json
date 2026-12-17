@@ -1,0 +1,110 @@
+{
+  "flow": "compass_lite",
+  "jobseeker": "unpaid_only",
+  "outcome": {
+    "experiences": [
+      {
+        "experience_type": "UNSEEN_UNPAID",
+        "responsibilities": [
+          "I cooked her meals",
+          "I helped her wash",
+          "I collected her medicine from the clinic"
+        ],
+        "skills_linked": true,
+        "status": "COMPLETE",
+        "title": "Caring for my grandmother"
+      }
+    ],
+    "finish_reason": "all_goals_met",
+    "finished": true,
+    "max_questions": 30,
+    "questions_used": 8,
+    "topic_status": {
+      "own_account": "EXHAUSTED",
+      "paid_for_someone_else": "EXHAUSTED",
+      "unpaid": "COVERED"
+    }
+  },
+  "turns": [
+    {
+      "action": "ASK_TOPIC",
+      "phase": "opener",
+      "questions_used": 0,
+      "reason": "opener",
+      "target": "paid_for_someone_else",
+      "turn": 0
+    },
+    {
+      "action": "ASK_TOPIC",
+      "phase": "discovery",
+      "questions_used": 1,
+      "reason": "topic_unasked",
+      "target": "paid_for_someone_else",
+      "turn": 1
+    },
+    {
+      "action": "ASK_TOPIC",
+      "phase": "discovery",
+      "questions_used": 2,
+      "reason": "topic_unasked",
+      "target": "own_account",
+      "turn": 2
+    },
+    {
+      "action": "ASK_TOPIC",
+      "phase": "discovery",
+      "questions_used": 3,
+      "reason": "topic_unasked",
+      "target": "own_account",
+      "turn": 3
+    },
+    {
+      "action": "ASK_TOPIC",
+      "phase": "discovery",
+      "questions_used": 4,
+      "reason": "topic_unasked",
+      "target": "unpaid",
+      "turn": 4
+    },
+    {
+      "action": "ASK_TOPIC_FOLLOW_UP",
+      "phase": "discovery",
+      "questions_used": 5,
+      "reason": "topic_follow_up",
+      "target": "unpaid",
+      "turn": 5
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 6,
+      "reason": "depth_new",
+      "target": "exp_0",
+      "turn": 6
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 7,
+      "reason": "depth_sticky",
+      "target": "exp_0",
+      "turn": 7
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 8,
+      "reason": "depth_sticky",
+      "target": "exp_0",
+      "turn": 8
+    },
+    {
+      "action": "CLOSE",
+      "phase": "closing",
+      "questions_used": 8,
+      "reason": "all_goals_met",
+      "target": null,
+      "turn": 9
+    }
+  ]
+}

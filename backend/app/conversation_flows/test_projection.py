@@ -5,6 +5,7 @@ Tests for the projection of the harness's experiences into the explore-experienc
 Everything downstream of the conversation (the Skills Report, ``GET /experiences``, the sidebar, the
 metrics recorder) reads that state, so what these tests assert is what those modules will see.
 """
+from app.agent.experience.timeline import Timeline
 from app.agent.experience.work_type import WorkType
 from app.agent.explore_experiences_agent_director import (
     ConversationPhase,
@@ -75,6 +76,31 @@ class TestProjectToExploreState:
 
         # THEN expect no work type rather than a wrong one
         assert given_explore_state.explored_experiences[0].work_type is None
+
+    def test_an_experience_without_a_timeline_is_projected_with_an_empty_one(self):
+        # GIVEN a harness session with an experience whose timeline was never given
+        given_harness = _given_harness_state(make_experience(WASHING_CARS, WAGED))
+        given_explore_state = _given_explore_state()
+
+        # WHEN it is projected
+        project_to_explore_state(given_harness, given_explore_state)
+
+        # THEN expect an empty timeline, as the legacy flow stores it, rather than none
+        # (the frontend reads timeline.start and timeline.end)
+        assert given_explore_state.explored_experiences[0].timeline == Timeline(start=None, end=None)
+
+    def test_an_experience_with_a_timeline_is_projected_with_it_as_the_start(self):
+        # GIVEN a harness session with an experience whose timeline was given as free text
+        given_experience = make_experience(WASHING_CARS, WAGED)
+        given_experience.timeline = "2019 to 2021"
+        given_harness = _given_harness_state(given_experience)
+        given_explore_state = _given_explore_state()
+
+        # WHEN it is projected
+        project_to_explore_state(given_harness, given_explore_state)
+
+        # THEN expect the free text kept as the start of the timeline
+        assert given_explore_state.explored_experiences[0].timeline == Timeline(start="2019 to 2021", end=None)
 
     def test_the_conversation_phase_moves_to_dive_in_once_there_is_an_experience(self):
         # GIVEN a harness session that has not collected anything yet

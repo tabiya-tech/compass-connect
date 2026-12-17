@@ -46,12 +46,23 @@ class _StubAgent(Agent):
     def __init__(self, agent_type: AgentType, *, finishes_after: int = 1) -> None:
         super().__init__(agent_type=agent_type)
         self.calls = 0
-        self._finishes_after = finishes_after
+        self.finishes_after = finishes_after
+        self.closing_message: str | None = None
+        """As a harness: the message it finished with."""
+        self.given_closing_message: str | None = None
+        """As a farewell: the closing message the director handed it."""
+
+    def set_closing_message(self, closing_message: str | None) -> None:
+        self.given_closing_message = closing_message
 
     async def execute(self, user_input: AgentInput, context) -> AgentOutput:
         self.calls += 1
-        return AgentOutput(message_for_user=f"{self.agent_type.name}, turn {self.calls}",
-                           finished=self.calls >= self._finishes_after,
+        message = f"{self.agent_type.name}, turn {self.calls}"
+        finished = self.calls >= self.finishes_after
+        if finished:
+            self.closing_message = message
+        return AgentOutput(message_for_user=message,
+                           finished=finished,
                            agent_type=self.agent_type,
                            agent_response_time_in_sec=0,
                            llm_stats=[])
@@ -76,6 +87,11 @@ def _given_agents(monkeypatch, setup_application_config) -> dict[AgentType, _Stu
     return agents
 
 
+async def _history_messages(director: LLMAgentDirector) -> list[str]:
+    context = await director._conversation_manager.get_conversation_context()  # pylint: disable=protected-access
+    return [turn.output.message_for_user for turn in context.all_history.turns]
+
+
 def _given_director(state: AgentDirectorState) -> LLMAgentDirector:
     conversation_manager = ConversationMemoryManager(UNSUMMARIZED_WINDOW_SIZE, TO_BE_SUMMARIZED_WINDOW_SIZE)
     conversation_manager.set_state(ConversationMemoryManagerState(session_id=state.session_id))
@@ -91,26 +107,48 @@ class TestRoutingASessionWithAConversationFlow:
     """Tests for a session pinned to a conversation flow, which runs the harness and stops there."""
 
     @pytest.mark.asyncio
-    async def test_the_conversation_goes_from_the_welcome_to_the_harness_and_ends(self, given_agents):
+    async def test_the_conversation_goes_from_the_harness_to_the_farewell_without_the_welcome(self, given_agents):
         # GIVEN a session pinned to a conversation flow, at the start of the conversation
         given_state = AgentDirectorState(session_id=SESSION_ID, conversation_flow_id=A_FLOW_ID)
         given_director = _given_director(given_state)
+        # AND a flow that closes on its third turn
+        given_agents[AgentType.FLOW_HARNESS_AGENT].finishes_after = 3
 
         # WHEN the person sends a first message, and keeps answering until the conversation ends
-        for _ in range(4):
+        for _ in range(3):
             await given_director.execute(AgentInput(message="Hello"))
 
         # THEN expect the conversation to have ended
         assert given_state.current_phase == ConversationPhase.ENDED
 
-        # AND expect the welcome and the harness to have run, and nothing else: the flow's closing message
-        # is its goodbye, so the farewell agent does not add a second one
-        assert given_agents[AgentType.WELCOME_AGENT].calls == 1
-        assert given_agents[AgentType.FLOW_HARNESS_AGENT].calls == 1
-        assert given_agents[AgentType.FAREWELL_AGENT].calls == 0
+        # AND expect the harness and the farewell to have run, and nothing else: the flow's opener is the welcome
+        assert given_agents[AgentType.WELCOME_AGENT].calls == 0
+        assert given_agents[AgentType.FLOW_HARNESS_AGENT].calls == 3
+        assert given_agents[AgentType.FAREWELL_AGENT].calls == 1
         assert given_agents[AgentType.EXPLORE_EXPERIENCES_AGENT].calls == 0
         assert given_agents[AgentType.PREFERENCE_ELICITATION_AGENT].calls == 0
         assert given_agents[AgentType.RECOMMENDER_ADVISOR_AGENT].calls == 0
+
+    @pytest.mark.asyncio
+    async def test_the_first_message_of_the_conversation_is_the_flows_opener(self, given_agents):
+        # GIVEN a session pinned to a conversation flow, at the start of the conversation
+        given_state = AgentDirectorState(session_id=SESSION_ID, conversation_flow_id=A_FLOW_ID)
+        given_director = _given_director(given_state)
+        # AND a flow that does not close on its opener
+        given_agents[AgentType.FLOW_HARNESS_AGENT].finishes_after = 2
+
+        # WHEN the conversation starts
+        await given_director.execute(AgentInput(message=""))
+
+        # THEN expect the harness to have opened it, once, and the welcome agent not to have run
+        assert given_agents[AgentType.FLOW_HARNESS_AGENT].calls == 1
+        assert given_agents[AgentType.WELCOME_AGENT].calls == 0
+
+        # AND expect the opener to be what the person reads
+        assert await _history_messages(given_director) == ["FLOW_HARNESS_AGENT, turn 1"]
+
+        # AND expect the conversation to be under way
+        assert given_state.current_phase == ConversationPhase.COUNSELING
 
     @pytest.mark.asyncio
     async def test_the_counseling_phase_is_routed_to_the_harness(self, given_agents):  # pylint: disable=unused-argument
@@ -130,7 +168,7 @@ class TestRoutingASessionWithAConversationFlow:
         assert actual_agent_type == AgentType.FLOW_HARNESS_AGENT
 
     @pytest.mark.asyncio
-    async def test_a_finished_harness_ends_the_conversation(self, given_agents):  # pylint: disable=unused-argument
+    async def test_a_finished_harness_goes_straight_to_checkout(self, given_agents):  # pylint: disable=unused-argument
         # GIVEN a session pinned to a conversation flow that is being counseled
         given_state = AgentDirectorState(session_id=SESSION_ID,
                                          conversation_flow_id=A_FLOW_ID,
@@ -145,29 +183,47 @@ class TestRoutingASessionWithAConversationFlow:
                         agent_response_time_in_sec=0,
                         llm_stats=[]))
 
-        # THEN expect the conversation to end, skipping preference elicitation and the farewell
-        assert actual_phase == ConversationPhase.ENDED
+        # THEN expect the conversation to go to checkout, skipping preference elicitation entirely
+        assert actual_phase == ConversationPhase.CHECKOUT
         assert given_state.counseling_sub_phase == CounselingSubPhase.EXPLORE_EXPERIENCES
 
     @pytest.mark.asyncio
-    async def test_the_closing_message_of_the_flow_is_kept_in_the_conversation_history(self, given_agents):  # pylint: disable=unused-argument
+    async def test_the_farewell_sends_the_closing_message_of_the_flow(self, given_agents):
         # GIVEN a session pinned to a conversation flow that is being counseled
         given_state = AgentDirectorState(session_id=SESSION_ID,
                                          conversation_flow_id=A_FLOW_ID,
                                          current_phase=ConversationPhase.COUNSELING)
         given_director = _given_director(given_state)
 
-        # WHEN the harness finishes and the conversation ends
+        # WHEN the harness closes the interview
         await given_director.execute(AgentInput(message="No, that is all"))
 
-        # THEN expect the flow's last word to still be in the history, unlike the hand-over line of the
-        # legacy explore experiences agent, which the next agent replaces
-        actual_context = await given_director._conversation_manager.get_conversation_context()  # pylint: disable=protected-access
-        actual_messages = [turn.output.message_for_user for turn in actual_context.all_history.turns]
-        assert "FLOW_HARNESS_AGENT, turn 1" in actual_messages
+        # THEN expect the farewell to have been handed the closing message the harness composed
+        assert given_agents[AgentType.FAREWELL_AGENT].given_closing_message == "FLOW_HARNESS_AGENT, turn 1"
 
-        # AND expect it to be the last word: no farewell after it
-        assert actual_messages[-1] == "FLOW_HARNESS_AGENT, turn 1"
+        # AND expect the person to read the farewell's message once, not the harness's copy of it as well
+        assert await _history_messages(given_director) == ["FAREWELL_AGENT, turn 1"]
+
+        # AND expect the conversation to have ended
+        assert given_state.current_phase == ConversationPhase.ENDED
+
+    @pytest.mark.asyncio
+    async def test_the_farewell_sends_the_closing_message_even_with_inline_phase_transitions(
+            self, given_agents, monkeypatch):
+        # GIVEN a deployment that does not run the next agent on a phase transition
+        monkeypatch.setattr(director_module.get_application_config(), "inline_phase_transition", True)
+        # AND a session pinned to a conversation flow that is being counseled
+        given_state = AgentDirectorState(session_id=SESSION_ID,
+                                         conversation_flow_id=A_FLOW_ID,
+                                         current_phase=ConversationPhase.COUNSELING)
+        given_director = _given_director(given_state)
+
+        # WHEN the harness closes the interview
+        await given_director.execute(AgentInput(message="No, that is all"))
+
+        # THEN expect the closing message to be sent in the same turn, since the harness's copy is not kept
+        assert given_agents[AgentType.FAREWELL_AGENT].calls == 1
+        assert await _history_messages(given_director) == ["FAREWELL_AGENT, turn 1"]
 
 
 class TestRoutingALegacySession:
@@ -205,3 +261,17 @@ class TestRoutingALegacySession:
         # THEN expect the conversation to stay in counseling, moving on to preferences
         assert actual_phase == ConversationPhase.COUNSELING
         assert given_state.counseling_sub_phase == CounselingSubPhase.PREFERENCE_ELICITATION
+
+    @pytest.mark.asyncio
+    async def test_the_farewell_is_not_handed_a_closing_message(self, given_agents):
+        # GIVEN a session with no conversation flow at checkout
+        given_state = AgentDirectorState(session_id=SESSION_ID, current_phase=ConversationPhase.CHECKOUT)
+        given_director = _given_director(given_state)
+        given_agents[AgentType.FAREWELL_AGENT].given_closing_message = "left over from another session"
+
+        # WHEN the farewell runs
+        await given_director.execute(AgentInput(message="Bye"))
+
+        # THEN expect it to compose its own farewell, as it always has
+        assert given_agents[AgentType.FAREWELL_AGENT].calls == 1
+        assert given_agents[AgentType.FAREWELL_AGENT].given_closing_message is None

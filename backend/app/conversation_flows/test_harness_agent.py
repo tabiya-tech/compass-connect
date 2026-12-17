@@ -86,6 +86,38 @@ class TestExecute:
         assert given_explore_state.experiences_state[actual_uuid].dive_in_phase == DiveInPhase.PROCESSED
 
     @pytest.mark.asyncio
+    async def test_the_first_turn_is_the_opener_whatever_the_person_sent(self, given_offline_stages):
+        # GIVEN an agent on a session that has not started
+        given_agent, given_harness_state, _ = _given_agent()
+
+        # WHEN the conversation starts with a message from the person, as it does without a welcome agent
+        actual_output = await given_agent.execute(AgentInput(message="Hello"), a_conversation_context([]))
+
+        # THEN expect the flow's opener, with nothing extracted from the message
+        assert not given_offline_stages.user_messages
+        assert actual_output.message_for_user
+        assert given_harness_state.turn_tracking.phase == "opener"
+
+    @pytest.mark.asyncio
+    async def test_the_closing_message_is_what_the_flow_closed_with(self, given_offline_stages):
+        # GIVEN an agent on a session that has opened
+        given_agent, given_harness_state, _ = _given_agent()
+        given_offline_stages.next_result = fake_extraction()
+        await given_agent.execute(AgentInput(message="", is_artificial=True), a_conversation_context([]))
+
+        # AND the interview is still open
+        assert given_agent.closing_message is None
+
+        # WHEN the person asks to stop
+        given_offline_stages.next_result = fake_extraction(intent="USER_REQUESTED_STOP")
+        actual_output = await given_agent.execute(AgentInput(message="I want to stop"), a_conversation_context([]))
+
+        # THEN expect the closing message to be the message the interview closed with
+        assert actual_output.finished is True
+        assert given_harness_state.finished is True
+        assert given_agent.closing_message == actual_output.message_for_user
+
+    @pytest.mark.asyncio
     async def test_a_turn_before_the_state_is_set_is_refused(self):
         # GIVEN an agent that has not been given a session
         given_agent = HarnessAgent(skill_linker=FakeSkillLinker())

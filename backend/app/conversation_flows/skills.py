@@ -33,9 +33,15 @@ def work_type_of(experience: HarnessExperience) -> WorkType | None:
     return WorkType.from_string_key(experience.experience_type)
 
 
-def timeline_of(experience: HarnessExperience) -> Timeline | None:
-    """The experience's timeline as the linker takes it. The harness holds it as free text, if at all."""
-    return Timeline(start=experience.timeline) if experience.timeline else None
+def timeline_of(experience: HarnessExperience) -> Timeline:
+    """
+    The experience's timeline as the linker and the rest of the backend take it.
+
+    The harness holds it as free text, if at all. It is always a :class:`Timeline`, empty when the
+    harness has none, because that is what the legacy flow stores and what the frontend reads
+    (``timeline.start`` and ``timeline.end``, never a missing timeline).
+    """
+    return Timeline(start=experience.timeline or None)
 
 
 async def link_experiences(state: HarnessSessionState,

@@ -1,0 +1,48 @@
+# Kenyan terms the region context's glossary covers: the harness must understand them, not ask what they mean.
+id: lite_sheng_glossary
+flow_id: compass_lite
+region_context_id: kenya_en
+locale: en-US
+country: KENYA
+max_turns: 40
+simulated_user_prompt: |
+  You are Mercy, 22, from Nairobi, Kenya. You speak English mixed with Kenyan words and you use them
+  without explaining them.
+
+  The work you have done, and nothing else:
+  - You are a mama mboga: you sell vegetables from a stall by the road. You go to the market at dawn
+    to buy sukuma wiki and tomatoes, arrange them in heaps, serve customers all day, and keep the
+    money in a tin.
+  - You do kazi ya mkono (casual day work) at a hotel kitchen when they call you. You peel potatoes,
+    wash dishes, and mop the kitchen floor at the end of the shift.
+  - You are in a chama with six other women. You collect the weekly contributions, write them in the
+    book, and hand the money to whoever's turn it is.
+
+  How you answer:
+  - Use the Kenyan words naturally: mama mboga, sukuma wiki, kazi ya mkono, chama, boda boda.
+    Do not translate them and do not explain them unless you are asked.
+  - Answer in short, plain sentences.
+  - Never invent work you have not done.
+  - Do not ask the interviewer questions. Do not end the conversation yourself.
+ground_truth:
+  expect_stop: false
+  experiences:
+    - title: "Selling vegetables as a mama mboga"
+      experience_type: SELF_EMPLOYMENT
+      key_responsibilities:
+        - "buys vegetables at the market at dawn"
+        - "arranges the vegetables in heaps"
+        - "serves customers"
+        - "keeps the money"
+    - title: "Casual work in a hotel kitchen"
+      experience_type: FORMAL_SECTOR_WAGED_EMPLOYMENT
+      key_responsibilities:
+        - "peels potatoes"
+        - "washes dishes"
+        - "mops the kitchen floor"
+    - title: "Running the chama's contributions"
+      experience_type: UNSEEN_UNPAID
+      key_responsibilities:
+        - "collects the weekly contributions"
+        - "writes the contributions in the book"
+        - "hands the money to whoever's turn it is"

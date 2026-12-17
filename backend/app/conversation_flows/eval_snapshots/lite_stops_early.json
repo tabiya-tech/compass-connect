@@ -1,0 +1,77 @@
+{
+  "flow": "compass_lite",
+  "jobseeker": "stops_early",
+  "outcome": {
+    "experiences": [
+      {
+        "experience_type": "FORMAL_SECTOR_WAGED_EMPLOYMENT",
+        "responsibilities": [
+          "I rinsed the cars with a hose",
+          "I dried them with a cloth"
+        ],
+        "skills_linked": true,
+        "status": "COMPLETE",
+        "title": "Washing cars at a garage"
+      }
+    ],
+    "finish_reason": "user_requested_stop",
+    "finished": true,
+    "max_questions": 30,
+    "questions_used": 4,
+    "topic_status": {
+      "own_account": "NOT_COVERED",
+      "paid_for_someone_else": "COVERED",
+      "unpaid": "NOT_COVERED"
+    }
+  },
+  "turns": [
+    {
+      "action": "ASK_TOPIC",
+      "phase": "opener",
+      "questions_used": 0,
+      "reason": "opener",
+      "target": "paid_for_someone_else",
+      "turn": 0
+    },
+    {
+      "action": "ASK_TOPIC_FOLLOW_UP",
+      "phase": "discovery",
+      "questions_used": 1,
+      "reason": "topic_follow_up",
+      "target": "paid_for_someone_else",
+      "turn": 1
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 2,
+      "reason": "depth_new",
+      "target": "exp_0",
+      "turn": 2
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 3,
+      "reason": "depth_sticky",
+      "target": "exp_0",
+      "turn": 3
+    },
+    {
+      "action": "ASK_DEPTH",
+      "phase": "depth",
+      "questions_used": 4,
+      "reason": "depth_sticky",
+      "target": "exp_0",
+      "turn": 4
+    },
+    {
+      "action": "CLOSE",
+      "phase": "closing",
+      "questions_used": 4,
+      "reason": "user_requested_stop",
+      "target": null,
+      "turn": 5
+    }
+  ]
+}

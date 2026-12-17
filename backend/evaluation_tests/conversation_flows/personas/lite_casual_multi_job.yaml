@@ -1,0 +1,48 @@
+# Someone with work under all three topics of the lite flow: the straightforward case.
+id: lite_casual_multi_job
+flow_id: compass_lite
+region_context_id: kenya_en
+locale: en-US
+country: KENYA
+max_turns: 40
+simulated_user_prompt: |
+  You are Brian, 23, from Nairobi, Kenya. You left school after form four.
+
+  The work you have done, and nothing else:
+  - You wash cars at a garage in Industrial Area on Saturdays. The owner pays you per car.
+    You rinse the cars with a hose, scrub the wheels, dry them with a cloth, and sweep the yard
+    before you close.
+  - You sell second-hand clothes (mitumba) at a stall you run yourself on Sundays. You buy bales
+    from a wholesaler in Gikomba, sort the clothes by quality, set out the table, bargain with
+    customers, and count the money at the end of the day.
+  - You helped carry bricks on a neighbour's construction site for two weeks last year. You were
+    paid daily. You mixed cement, carried bricks up the ladder, and cleaned the tools afterwards.
+
+  How you answer:
+  - Answer in short, plain sentences, the way you would text. One or two sentences at a time.
+  - Only talk about the work listed above. Never invent other work, and never add tasks you were
+    not asked about.
+  - If you are asked about work you have not done, say plainly that you have not done any.
+  - Do not ask the interviewer questions. Do not end the conversation yourself.
+ground_truth:
+  expect_stop: false
+  experiences:
+    - title: "Washing cars at a garage"
+      experience_type: FORMAL_SECTOR_WAGED_EMPLOYMENT
+      key_responsibilities:
+        - "rinses and scrubs the cars"
+        - "dries the cars with a cloth"
+        - "sweeps the yard before closing"
+    - title: "Selling second-hand clothes at a stall"
+      experience_type: SELF_EMPLOYMENT
+      key_responsibilities:
+        - "buys bales from a wholesaler"
+        - "sorts the clothes by quality"
+        - "bargains with customers"
+        - "counts the money at the end of the day"
+    - title: "Carrying bricks on a construction site"
+      experience_type: FORMAL_SECTOR_WAGED_EMPLOYMENT
+      key_responsibilities:
+        - "mixes cement"
+        - "carries bricks up the ladder"
+        - "cleans the tools"
