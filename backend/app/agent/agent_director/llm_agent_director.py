@@ -45,6 +45,13 @@ class LLMAgentDirector(AbstractAgentDirector):
             f"Matching service initialized (version={matching_service.algorithm_version})"
         )
 
+        # The two agents a conversation flow hands its closing message between, see _hand_closing_to_farewell.
+        self._farewell_agent = FarewellAgent()
+        self._harness_agent = HarnessAgent(
+            skill_linker=skill_linker or PipelineSkillLinker(config=experience_pipeline_config,
+                                                             search_services=search_services)
+        )
+
         # initialize the agents
         self._agents: dict[AgentType, Agent] = {
             AgentType.WELCOME_AGENT: WelcomeAgent(),
@@ -66,12 +73,9 @@ class LLMAgentDirector(AbstractAgentDirector):
                 occupation_search_service=search_services.occupation_search_service,
                 matching_service=matching_service,  # v1 or v2, selected by env config
             ),
-            AgentType.FAREWELL_AGENT: FarewellAgent(),
+            AgentType.FAREWELL_AGENT: self._farewell_agent,
             # Only sessions with a pinned conversation flow are routed here; see get_suitable_agent_type.
-            AgentType.FLOW_HARNESS_AGENT: HarnessAgent(
-                skill_linker=skill_linker or PipelineSkillLinker(config=experience_pipeline_config,
-                                                                 search_services=search_services)
-            )
+            AgentType.FLOW_HARNESS_AGENT: self._harness_agent,
         }
         self._llm_router = LLMRouter(self._logger)
 
@@ -110,6 +114,17 @@ class LLMAgentDirector(AbstractAgentDirector):
             raise ValueError("The agent is not an instance of RecommenderAdvisorAgent")
         return agent
 
+    def _hand_closing_to_farewell(self) -> None:
+        """
+        Give the farewell agent the closing message of the session's conversation flow, if it runs one.
+
+        The harness composes the flow's closing (word for word when the flow's closing is ``fixed``, adapted
+        to the conversation by its Interviewer when it is ``adapted``), and the farewell agent is the one that
+        sends it, so the person reads it once. A legacy session gets None, and its farewell is unchanged.
+        """
+        closing_message = self._harness_agent.closing_message if self._state.conversation_flow_id else None
+        self._farewell_agent.set_closing_message(closing_message)
+
     # pylint: disable=too-many-return-statements  # a routing table: one return per case it routes
     async def get_suitable_agent_type(self, *,
                                       user_input: AgentInput,
@@ -119,17 +134,18 @@ class LLMAgentDirector(AbstractAgentDirector):
         if phase == ConversationPhase.ENDED:
             raise ValueError("Conversation has ended, no more agents to run")
 
+        # A session pinned to a conversation flow runs that flow, and nothing else. The flow's own opener
+        # welcomes the person, so the welcome agent is skipped, and the flow never reaches preference
+        # elicitation or recommendations.
+        if self._state.conversation_flow_id and phase in (ConversationPhase.INTRO, ConversationPhase.COUNSELING):
+            return AgentType.FLOW_HARNESS_AGENT
+
         if phase == ConversationPhase.INTRO:
             return AgentType.WELCOME_AGENT
 
         # In the consulting phase, the agent type is determined by the user's intent.
         # Matching and recommendation are detached from the conversation flow (Phase 1 simplification).
         if phase == ConversationPhase.COUNSELING:
-            # Priority 0: a session pinned to a conversation flow runs that flow, and nothing else.
-            # It never reaches preference elicitation or recommendations.
-            if self._state.conversation_flow_id:
-                return AgentType.FLOW_HARNESS_AGENT
-
             # Priority 1: Explicit phase skip overrides everything
             skip_phase = self._state.skip_to_phase
             if skip_phase == JourneyPhase.PREFERENCE_ELICITATION:
@@ -174,14 +190,15 @@ class LLMAgentDirector(AbstractAgentDirector):
                 and agent_output.finished):
             return ConversationPhase.COUNSELING
 
-        if (current_phase == ConversationPhase.COUNSELING
-                and agent_output.finished
+        if (current_phase in (ConversationPhase.INTRO, ConversationPhase.COUNSELING)
                 and agent_output.agent_type == AgentType.FLOW_HARNESS_AGENT):
-            # A conversation flow ends the conversation on its own: no preference elicitation, no
-            # matching, no recommendations, and no FarewellAgent, because the flow's closing message
-            # already said goodbye and a second one would repeat it.
-            self._logger.info("The conversation flow finished, ending the conversation")
-            return ConversationPhase.ENDED
+            if agent_output.finished:
+                # A conversation flow ends the counseling phase on its own: straight to checkout, so no
+                # preference elicitation, no matching and no recommendations.
+                self._logger.info("The conversation flow finished, going to CHECKOUT")
+                return ConversationPhase.CHECKOUT
+            # The flow's opener has been asked: the conversation is under way.
+            return ConversationPhase.COUNSELING
 
         if (current_phase == ConversationPhase.COUNSELING
                 and agent_output.finished
@@ -258,6 +275,8 @@ class LLMAgentDirector(AbstractAgentDirector):
                 agent_type_ctx_var.set(suitable_agent_type.value if suitable_agent_type else ":none:")
                 
                 agent_for_task = self._agents[suitable_agent_type]
+                if suitable_agent_type == AgentType.FAREWELL_AGENT:
+                    self._hand_closing_to_farewell()
 
                 # Perform the task
                 agent_output = await agent_for_task.execute(clean_input, context)
@@ -273,8 +292,12 @@ class LLMAgentDirector(AbstractAgentDirector):
                 )
                 _transitioning = _will_transition or _will_transition_to_preference
                 if agent_output.agent_type == AgentType.FLOW_HARNESS_AGENT:
-                    # The flow's closing message is its own last word to the person, not a hand-over
-                    # line the next agent replaces. Keep it in the history.
+                    # The flow's opener is the first thing the person reads, so it is kept. Its closing is
+                    # handed over: the farewell agent sends it, see _hand_closing_to_farewell.
+                    _transitioning = agent_output.finished
+                if agent_output.agent_type == AgentType.FAREWELL_AGENT and self._state.conversation_flow_id:
+                    # The farewell of a conversation flow is the flow's closing message, the person's last
+                    # word from the conversation, not a hand-over line. Keep it in the history.
                     _transitioning = False
 
                 if not agent_for_task.is_responsible_for_conversation_history():
@@ -306,6 +329,12 @@ class LLMAgentDirector(AbstractAgentDirector):
                 if _will_transition_to_preference:
                     transitioned_to_new_phase = True
                     user_input = AgentInput(message="", is_artificial=True)
+                elif transitioned_to_new_phase and agent_output.agent_type == AgentType.FLOW_HARNESS_AGENT:
+                    # Out of the intro, the harness carries on with the person's next message. Into checkout,
+                    # the farewell sends the flow's closing now, whatever inline_phase_transition says: the
+                    # harness's own copy of it was not kept, so this turn would otherwise show nothing.
+                    transitioned_to_new_phase = new_phase == ConversationPhase.CHECKOUT
+                    user_input = AgentInput(message="(silence)", is_artificial=True)
                 elif transitioned_to_new_phase:
                     if get_application_config().inline_phase_transition:
                         transitioned_to_new_phase = False

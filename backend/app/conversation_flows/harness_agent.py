@@ -56,6 +56,10 @@ class HarnessAgent(Agent):
             raise ValueError("HarnessAgent: execute() called before set_state()")
 
         started_at = time.time()
+        if self._state.turn_tracking.last_assistant_message is None:
+            # Nothing has been asked yet, so this turn is the flow's opener, whatever the person sent to start
+            # the conversation (usually an empty message). The opener is the conversation's welcome.
+            user_input = AgentInput(message="", is_artificial=True, sent_at=user_input.sent_at)
         bundle = self._load_pinned_bundle(self._state.pinned)
         self._state.align_topic_coverage(bundle.flow.config)
         orchestrator = HarnessOrchestrator(
@@ -81,6 +85,18 @@ class HarnessAgent(Agent):
             agent_response_time_in_sec=round(time.time() - started_at, 2),
             llm_stats=trace.llm_calls,
         )
+
+    @property
+    def closing_message(self) -> str | None:
+        """
+        The message the flow closed the interview with, as the person is to read it, or None while it is open.
+
+        It is the flow's ``closing``, composed by the harness: word for word when it is ``fixed``, adapted to
+        the conversation when it is ``adapted``. The farewell agent sends it.
+        """
+        if self._state is None or not self._state.finished:
+            return None
+        return self._state.turn_tracking.last_assistant_message
 
     def _load_pinned_bundle(self, pinned: PinnedSpecs) -> FlowBundle:
         """

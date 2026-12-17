@@ -13,7 +13,24 @@ class FarewellAgent(SimpleLLMAgent):
     Agent that farewells the user and provides a response based on the task
     """
 
+    def set_closing_message(self, closing_message: str | None) -> None:
+        """
+        Set the message to farewell the person with, instead of composing one.
+
+        A session that runs a conversation flow closes with the flow's own closing message, which the harness
+        has already composed from the flow's YAML. None, the default, composes a farewell with the LLM.
+
+        :param closing_message: The message to send, or None to compose one.
+        """
+        self._closing_message = closing_message
+
     async def execute(self, user_input: AgentInput, context: ConversationContext) -> AgentOutput:
+        if self._closing_message:
+            return AgentOutput(message_for_user=self._closing_message,
+                               finished=True,
+                               agent_type=self.agent_type,
+                               agent_response_time_in_sec=0,
+                               llm_stats=[])
         return await super().execute(user_input, context)
 
     def __init__(self):
@@ -49,3 +66,4 @@ class FarewellAgent(SimpleLLMAgent):
                                                                   finish_instructions=finish_instructions)
         super().__init__(agent_type=AgentType.FAREWELL_AGENT,
                          system_instructions=system_instructions)
+        self._closing_message: str | None = None

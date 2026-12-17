@@ -31,9 +31,10 @@ from app.user_recommendations.types import UserRecommendations
 SESSION_ID = 1
 LITE_FLOW_ID = "compass_lite"
 TURNS_TO_THE_END = 6
-"""Enough turns for the welcome, the counseling and the farewell to each have answered."""
+"""Enough turns for the counseling and the farewell to each have answered."""
 
-AGENTS_A_FLOW_MAY_USE = {AgentType.WELCOME_AGENT, AgentType.FLOW_HARNESS_AGENT, AgentType.FAREWELL_AGENT}
+AGENTS_A_FLOW_MAY_USE = {AgentType.FLOW_HARNESS_AGENT, AgentType.FAREWELL_AGENT}
+"""The flow's own opener welcomes the person, so not even the welcome agent runs."""
 
 STUBBED_AGENTS: dict[str, AgentType] = {
     "WelcomeAgent": AgentType.WELCOME_AGENT,
@@ -70,6 +71,11 @@ class _StubAgent(Agent):
     def __init__(self, agent_type: AgentType) -> None:
         super().__init__(agent_type=agent_type)
         self.calls = 0
+        self.closing_message: str | None = None
+        """As a harness: the message it closed with. The director hands it to the farewell."""
+
+    def set_closing_message(self, closing_message: str | None) -> None:
+        """As a farewell: the director hands it the flow's closing message."""
 
     async def execute(self, user_input: AgentInput, context) -> AgentOutput:
         self.calls += 1
@@ -131,7 +137,7 @@ class TestASessionPinnedToAFlowIsNeverRecommendedAnything:
     """Tests the ticket's criterion that the lite flow stops at the Skills Report."""
 
     @pytest.mark.asyncio
-    async def test_only_the_welcome_the_flow_and_the_farewell_ever_run(self, given_agents, given_matching_service):  # pylint: disable=unused-argument
+    async def test_only_the_flow_and_the_farewell_ever_run(self, given_agents, given_matching_service):  # pylint: disable=unused-argument
         # GIVEN a session pinned to the lite flow
         given_state = AgentDirectorState(session_id=SESSION_ID, conversation_flow_id=LITE_FLOW_ID)
         given_recommendations = _SpyRecommendationsService()
@@ -142,7 +148,7 @@ class TestASessionPinnedToAFlowIsNeverRecommendedAnything:
         # THEN expect the conversation to have ended
         assert given_state.current_phase == ConversationPhase.ENDED
 
-        # AND expect only the three agents a flow may use to have run
+        # AND expect only the two agents a flow may use to have run
         actual_agents_that_ran = {agent_type for agent_type, agent in given_agents.items() if agent.calls}
         assert actual_agents_that_ran == AGENTS_A_FLOW_MAY_USE
 
