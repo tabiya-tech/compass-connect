@@ -1173,7 +1173,7 @@
         "title": "Competências Identificadas",
         "emptyState": "As competências aparecerão aqui assim que completar a conversa \"Construir o Seu Perfil\"",
         "fromWorkAndLife": "Do trabalho e da vida",
-        "fromTEVET": "Do programa TEVET"
+        "fromProgramme": "Do seu programa de formação"
       },
       "careerExplorer": {
         "title": "Sectores Explorados",
@@ -1185,7 +1185,7 @@
       },
       "home": {
         "skillsFromWork": "Competências do Trabalho",
-        "skillsFromTEVET": "Competências do Programa TEVET",
+        "skillsFromProgramme": "Competências do Seu Programa de Formação",
         "myExperience": "Minha Experiência",
         "workSkillsEmpty": "As competências aparecerão aqui assim que completar a conversa \"Construir o Seu Perfil\"",
         "programmeSkillsEmpty": "As competências do programa aparecerão à medida que completar os módulos."
@@ -1217,15 +1217,15 @@
       },
       "mining": {
         "title": "Mineração",
-        "description": "O sector mineiro continua a ser a espinha dorsal económica da Zâmbia, impulsionando as receitas de exportação e o avanço tecnológico."
+        "description": "A mineração impulsiona as receitas de exportação e o avanço tecnológico, e precisa de técnicos qualificados."
       },
       "hospitality": {
         "title": "Hospitalidade e Turismo",
-        "description": "O rico património natural da Zâmbia e os crescentes pólos de negócios tornam a hotelaria um sector vibrante."
+        "description": "O património natural, as viagens e os crescentes pólos de negócios tornam a hotelaria e o turismo um sector vibrante."
       },
       "agriculture": {
         "title": "Agricultura",
-        "description": "A agricultura é o maior empregador na Zâmbia, mas está a mudar da agricultura de subsistência para o agronegócio comercial e produção impulsionada pela tecnologia."
+        "description": "A agricultura é um grande empregador e está a mudar da agricultura de subsistência para o agronegócio comercial e produção impulsionada pela tecnologia."
       },
       "water": {
         "title": "Água e Saneamento",

@@ -56,7 +56,8 @@
     "forcefullyEnded": "Mazungumzo yameisha kwa nguvu"
   },
   "careerExplorer": {
-    "welcomeMessage": "Karibu kwenye Kuchunguza Kazi! Kulingana na vipaumbele vya maendeleo vya {country}, kuna sekta {sector_count} muhimu ambazo wahitimu wa TEVET wana mahitaji makubwa:\n\n{sectors_list}\n\nLicha ya sekta hizi za kipaumbele, tunaweza pia kujadili kazi yoyote unayotaka kuchunguza. Sekta gani inakuvutia zaidi?",
+    "defaultCountry": "nchi yako",
+    "welcomeMessage": "Karibu kwenye Kuchunguza Kazi! Kulingana na vipaumbele vya maendeleo vya {country}, kuna sekta {sector_count} muhimu ambazo wafanyakazi wenye ujuzi wana mahitaji makubwa:\n\n{sectors_list}\n\nLicha ya sekta hizi za kipaumbele, tunaweza pia kujadili kazi yoyote unayotaka kuchunguza. Sekta gani inakuvutia zaidi?",
     "errorRetry": "Nina matatizo kwa sasa. Unaweza kujaribu tena?"
   },
   "experience": {

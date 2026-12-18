@@ -1147,7 +1147,7 @@
       "skillsDiscoveryDesc": "Chat with {{appName}} to uncover your skills and interests — from your studies, work, and everyday life.",
       "jobReadinessDesc": "Build job readiness through guided AI modules — from understanding your professional identity and CV writing to interviews, workplace readiness, and entrepreneurship.",
       "careerExplorerDesc": "Explore career pathways in Energy, Mining, Agriculture and more — with salary data and qualification routes.",
-      "knowledgeHubDesc": "Explore sector profiles, salary benchmarks, and TEVET qualification pathways all in one place.",
+      "knowledgeHubDesc": "Explore sector profiles, salary benchmarks, and qualification pathways all in one place.",
       "jobMatchingDesc": "See how your skills match to real job openings and explore labour market insights across {{country}}.",
       "continue": "Continue",
       "completed": "Completed",
@@ -1173,7 +1173,7 @@
         "title": "Skills Identified",
         "emptyState": "Skills will appear here as you complete the \"Build Your Profile\" chat",
         "fromWorkAndLife": "From work & life",
-        "fromTEVET": "From TEVET programme"
+        "fromProgramme": "From your training programme"
       },
       "careerExplorer": {
         "title": "Sectors Explored",
@@ -1185,7 +1185,7 @@
       },
       "home": {
         "skillsFromWork": "Skills From Work",
-        "skillsFromTEVET": "Skills from TEVET Program",
+        "skillsFromProgramme": "Skills from Your Training Programme",
         "myExperience": "My Experience",
         "workSkillsEmpty": "Skills will appear here as you complete the \"Build Your Profile\" chat",
         "programmeSkillsEmpty": "Programme skills will appear as you complete modules."
@@ -1207,25 +1207,25 @@
     "backToKnowledgeHub": "Back to Pathways",
     "documentNotFound": "Document not found",
     "heroTitlePrefix": "Career Pathways",
-    "heroTitleQuestion": "Where is Zambia hiring?",
-    "introduction": "Knowing what you're good at is only half the picture. These are the career pathways in highest demand across Zambia right now — explore them to see where your skills meet real opportunity.",
+    "heroTitleQuestion": "Where is {{country}} hiring?",
+    "introduction": "Knowing what you're good at is only half the picture. These are the career pathways in highest demand across {{country}} right now — explore them to see where your skills meet real opportunity.",
     "discoverSectorCta": "Discover the {{sector}} sector →",
     "sectors": {
       "energy": {
         "title": "Energy",
-        "description": "Zambia's energy sector is undergoing a massive transformation, shifting towards renewable energy sources like solar and wind to complement its strong hydroelectric base."
+        "description": "The energy sector is changing fast, with renewable sources like solar and wind growing alongside established power generation."
       },
       "mining": {
         "title": "Mining",
-        "description": "The mining sector remains the economic backbone of Zambia, driving export earnings and technological advancement."
+        "description": "Mining drives export earnings and technological advancement, and needs skilled technical workers."
       },
       "hospitality": {
         "title": "Hospitality & Tourism",
-        "description": "Zambia's rich natural heritage and growing business hubs make hospitality a vibrant sector."
+        "description": "Natural heritage, travel and growing business hubs make hospitality and tourism a vibrant sector."
       },
       "agriculture": {
         "title": "Agriculture",
-        "description": "Agriculture is the largest employer in Zambia, but it is shifting from subsistence farming to commercial agribusiness and technology-driven production."
+        "description": "Agriculture is a major employer, and it is shifting from subsistence farming to commercial agribusiness and technology-driven production."
       },
       "water": {
         "title": "Water & Sanitation",
@@ -1297,7 +1297,7 @@
   },
   "jobMatching": {
     "pageTitle": "Job Matching",
-    "pageDescription": "Explore real job openings and see how your skills match opportunities across Zambia.",
+    "pageDescription": "Explore real job openings and see how your skills match opportunities across {{country}}.",
     "matched": {
       "programmeBanner": "Get more personalised matches by completing the Build Your Profile chat.",
       "emptyNoSkills": "Matched jobs are not available yet. Complete the \"Build Your Profile\" section to unlock personalised recommendations..",
