@@ -118,6 +118,12 @@ class RegionContextConfig(_StrictConfig):
     version: str = Field(pattern=SEMVER_PATTERN)
     locale: str = Field(min_length=1)
     """BCP-47 locale, e.g. ``en-KE``."""
+    language: str | None = Field(default=None, min_length=1)
+    """
+    The name in English of the locale's language, e.g. ``English`` for ``en-KE``. The Interviewer is told
+    to write in it by name: a fast model reads a bare code next to a bilingual region as that region's
+    other language. Without it, the Interviewer is given the language code of ``locale``.
+    """
     region: str = Field(min_length=1)
     """Human-readable country or region name."""
     cultural_framing: str | None = None

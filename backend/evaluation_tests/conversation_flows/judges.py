@@ -166,3 +166,21 @@ def same_experience_prompt(ground_truth: GroundTruthExperience, recorded_title: 
 
         Answer True only if they are the same piece of work told in different words. Answer False if
         they are two different pieces of work, even when they are similar in kind.""")
+
+
+def language_prompt(message: str, *, language: str) -> str:
+    """Ask whether a message the interviewer wrote is written in ``language`` and in nothing else."""
+    return dedent(f"""\
+        You are checking which language a message an interviewer sent to a jobseeker is written in.
+
+        The language it must be written in: {language}
+
+        The message:
+        ---
+        {message}
+        ---
+
+        Answer True only if the whole message is written in {language}. A single local word for a
+        job or a place, such as a word the jobseeker used, is allowed. Answer False if the message,
+        or any whole sentence or phrase of it, is in another language, and name that language in
+        your reasoning.""")
