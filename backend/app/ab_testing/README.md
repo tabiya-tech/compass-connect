@@ -92,6 +92,19 @@ first reached the A/B test, in that arm.
 
 Users outside an A/B test get no exposure. A failure to record one is logged, and does not fail the request.
 
+### Comparing arms in analytics
+
+The analytics API (`app/analytics/ab_tests`, api-key auth, for compass-analytics) reads the exposures:
+
+- `GET /analytics/ab-tests?institution_ids=` lists the A/B tests users were exposed to, with the users exposed to each
+  arm, in each A/B test's latest bucket version.
+- `GET /analytics/modules/build-your-profile` takes `ab_test_key` and `arm` (both, or neither). It then counts only the
+  users exposed to the arm, and only their events from their first exposure on; in a session-based A/B test, the events
+  of the sessions in the arm. Shares are of the users exposed to the arm.
+
+Other analytics endpoints can take the same filter with `get_ab_test_arm_filter` and
+`ABTestExposureRepository.get_exposed_audience`, whose aggregation stages keep only the metric events after the exposure.
+
 ## Using it in the frontend
 
 The frontend never assigns arms; it asks the backend, so both always render the same one.
@@ -160,6 +173,7 @@ An invalid config stops the backend from starting, with the error in the log, ra
 | Pause it for new users                   | Give `default_arm` a share of 1. Assigned users keep their arm                            |
 | Stop it for everyone                     | Set `enabled` to `false`: everyone gets the default arm                                   |
 | Assign everyone again (e.g. a new round) | Raise `bucket_version`                                                                    |
+| Change `unit`                            | Raise `bucket_version` too, so user and session exposures are not counted together        |
 | Turn off all A/B tests                   | Unset `BACKEND_AB_TESTS`                                                                  |
 
 Hashing balances the shares over many users only: with a handful of users, the split can be far from the shares.

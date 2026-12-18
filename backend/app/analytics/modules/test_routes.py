@@ -14,6 +14,7 @@ import pytest
 from fastapi import APIRouter, FastAPI
 from starlette.testclient import TestClient
 
+from app.analytics.ab_tests.types import ABTestArmFilter
 from app.analytics.modules.repository import (
     CareerExplorerModuleRepository,
     JobReadinessAnalyticsRepository,
@@ -221,6 +222,54 @@ class TestGetBuildYourProfile:
         # THEN the repository is called with the same granularity
         assert actual_response.status_code == HTTPStatus.OK
         assert mocked_repository.get_build_your_profile.call_args.kwargs["granularity"] == "week"
+
+    def test_counts_all_users_without_an_ab_test_arm(self, client_with_mocks: TestClientWithMocks):
+        # GIVEN no A/B test arm filter
+        client, mocked_repository = client_with_mocks
+        mocked_repository.get_build_your_profile = AsyncMock(return_value=_GIVEN_BYP)
+
+        # WHEN the endpoint is called
+        actual_response = client.get(f"/analytics/modules/build-your-profile?{_PARAMS}", headers=_API_KEY_HEADER)
+
+        # THEN the repository is not limited to an A/B test arm
+        assert actual_response.status_code == HTTPStatus.OK
+        assert mocked_repository.get_build_your_profile.call_args.kwargs["ab_test"] is None
+
+    def test_forwards_the_ab_test_arm_to_the_repository(self, client_with_mocks: TestClientWithMocks):
+        # GIVEN an A/B test arm
+        client, mocked_repository = client_with_mocks
+        mocked_repository.get_build_your_profile = AsyncMock(return_value=_GIVEN_BYP)
+        given_filter = ABTestArmFilter(ab_test_key="welcome_message", arm="FRIENDLY")
+
+        # WHEN the endpoint is called for that arm
+        actual_response = client.get(
+            f"/analytics/modules/build-your-profile?{_PARAMS}&ab_test_key={given_filter.ab_test_key}&arm={given_filter.arm}",
+            headers=_API_KEY_HEADER,
+        )
+
+        # THEN the repository is limited to the arm
+        assert actual_response.status_code == HTTPStatus.OK
+        assert mocked_repository.get_build_your_profile.call_args.kwargs["ab_test"] == given_filter
+
+    @pytest.mark.parametrize("given_ab_test_params", [
+        "ab_test_key=welcome_message", "arm=FRIENDLY", "ab_test_key=&arm=FRIENDLY", "ab_test_key=welcome_message&arm=",
+        "ab_test_key=&arm=",
+    ])
+    def test_returns_400_when_only_one_of_ab_test_key_and_arm_is_given(
+        self, client_with_mocks: TestClientWithMocks, given_ab_test_params: str
+    ):
+        # GIVEN an A/B test key without an arm, or an arm without a key, or either empty
+        client, mocked_repository = client_with_mocks
+        mocked_repository.get_build_your_profile = AsyncMock(return_value=_GIVEN_BYP)
+
+        # WHEN the endpoint is called with it
+        actual_response = client.get(
+            f"/analytics/modules/build-your-profile?{_PARAMS}&{given_ab_test_params}", headers=_API_KEY_HEADER
+        )
+
+        # THEN expect a bad request, and nothing read
+        assert actual_response.status_code == HTTPStatus.BAD_REQUEST
+        mocked_repository.get_build_your_profile.assert_not_called()
 
     def test_returns_400_when_start_after_end(self, client_with_mocks: TestClientWithMocks):
         # GIVEN a date range whose start falls after its end

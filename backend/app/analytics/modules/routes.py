@@ -6,6 +6,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
+from app.analytics.ab_tests.routes import get_ab_test_arm_filter
+from app.analytics.ab_tests.types import ABTestArmFilter
 from app.analytics.career_explorer.types import CareerExplorerStatsResponse
 from app.analytics.modules.repository import (
     CareerExplorerModuleRepository,
@@ -59,7 +61,8 @@ def add_module_analytics_routes(router: APIRouter) -> None:
             HTTPStatus.BAD_REQUEST: {"model": HTTPErrorResponse},
             HTTPStatus.UNAUTHORIZED: {"model": HTTPErrorResponse},
         },
-        description="Build Your Profile module adoption summary and time series for the given scope.",
+        description="Build Your Profile module adoption summary and time series for the given scope. With "
+                    "`ab_test_key` and `arm`, only for the users exposed to the arm, from their first exposure.",
     )
     async def get_build_your_profile(
         start_date: date = Query(..., description="Start of date range, inclusive (yyyy-MM-dd)", examples=["YYYY-MM-DD"]),
@@ -68,6 +71,7 @@ def add_module_analytics_routes(router: APIRouter) -> None:
         institution_ids: Optional[str] = Query(
             default=None, description="Comma-separated, base64url-encoded institution ids to scope to"
         ),
+        ab_test: Optional[ABTestArmFilter] = Depends(get_ab_test_arm_filter),
         repository: ModuleAnalyticsRepository = Depends(get_module_analytics_repository),
     ) -> BuildYourProfileResponse:
         if start_date > end_date:
@@ -91,6 +95,7 @@ def add_module_analytics_routes(router: APIRouter) -> None:
             end_date=end_dt,
             granularity=granularity,
             institution_names=institution_names,
+            ab_test=ab_test,
         )
         return BuildYourProfileResponse(
             summary=BuildYourProfileSummary(**raw["summary"]),
