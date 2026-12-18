@@ -11,6 +11,7 @@ id: kenya_en
 version: "1.0.0"                    # SemVer (MAJOR.MINOR.PATCH)
 
 locale: en-KE                       # BCP-47 locale (language + region)
+language: "English"                 # the locale's language by name, so the opener is never written in Swahili
 region: "Kenya"                     # human-readable country / region name
 cultural_framing: "Use plain, everyday Kenyan English suitable for reading on a phone. Understand local terms naturally without forcing slang."
 

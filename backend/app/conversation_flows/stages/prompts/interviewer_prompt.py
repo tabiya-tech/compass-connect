@@ -130,9 +130,12 @@ def _render_additional_instructions(flow: FlowConfig) -> str:
 
 
 def _render_region(region: RegionContextConfig) -> str:
+    language = region.language or f"the language whose code is `{region.locale.partition('-')[0]}`"
     lines = ["# Where you are", "",
              f"- Region: {region.region}",
-             f"- Locale: {region.locale}. Write in the language of this locale and nothing else."]
+             f"- Locale: {region.locale}. Write every message, the opening one included, only in {language}, "
+             f"with {region.locale} spelling. Never write a greeting, a word or a sentence in another language "
+             f"spoken in {region.region}, not even when the person writes in it or uses a local term."]
     if region.cultural_framing:
         lines.append(f"- {region.cultural_framing}")
     if region.glossary:

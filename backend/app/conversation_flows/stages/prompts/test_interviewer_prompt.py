@@ -81,6 +81,19 @@ class TestBuildSystemPrompt:
         assert given_region.region in actual_prompt
         assert given_region.cultural_framing in actual_prompt
 
+    def test_pins_every_message_to_the_language_of_the_locale(self):
+        # GIVEN the bundled region context, whose locale is en-KE
+        given_bundle = load_bundle()
+        assert given_bundle.region_context.config.locale == "en-KE"
+
+        # WHEN the system prompt is built
+        actual_prompt = interviewer_prompt.build_system_prompt(given_bundle)
+
+        # THEN expect every message, the opener included, to be pinned to the full locale, Kenyan English
+        assert "Write every message, the opening one included, only in English, with en-KE spelling." \
+               in actual_prompt
+        assert "Never write a greeting, a word or a sentence in another language spoken in Kenya" in actual_prompt
+
     def test_carries_the_guardrails_the_reply_will_be_checked_against(self):
         # GIVEN the bundled lite flow, which allows one question per message and forbids repeats
         given_bundle = load_bundle()
