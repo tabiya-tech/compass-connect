@@ -65,7 +65,6 @@ export interface UIInteractionEvent extends BaseMetricsEvent {
   actions: string[];
   element_id: string; // element ids should be unique
   timestamp: string;
-  relevant_experiments: Record<string, string>;
   details: Record<string, any>; // Additional details about the interaction
 }
 

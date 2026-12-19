@@ -674,66 +674,6 @@
       }
     }
   },
-  "features": {
-    "skillsRanking": {
-      "components": {
-        "skillsRankingPrompt": {
-          "mainMessage": "Posachedwapa! Yankhani mafunso angapo ena a fufuzo ndipo tidzakutumizirani <0>{{compensationAmount}}</0> airtime mukamaliza ntchito zonse."
-        },
-        "skillsRankingBriefing": {
-          "introWorkBased": "Ngati mukufuna, ndingawerengere gawo liti la mwayi a <0>{{jobPlatformUrl}}</0> omwe agwirizana ndi nzeru zanu ndi momwe mukugwirizanira ndi oyenera ena — mukufunira kundionetsa kuti zobisikazi ndi zofunika bwanji kwa inu.",
-          "introTimeBased": "Ngati mukufuna, ndingawerengere gawo liti la mwayi a <0>{{jobPlatformUrl}}</0> omwe agwirizana ndi nzeru zanu ndi momwe mukugwirizanira ndi oyenera ena. Izizi zingachitire nthawi — ngati simukufuna kudikira, mungadinani <0>lambani</0> nthawi iliyonse m'uthenga wotsatira, pamene ndikugwerera. Mukonzekera chonde dinani <1>pitilizani</1>.",
-          "puzzleInstructions": "Muona zilembo zopindika pa skrini zingapo. Pindani chilembo chilichonse cholondola pogwiritsa ntchito mabatani ophindika. Mungalambire nthawi iliyonse. Mwa 5% ya zochitika, <0>zilembo zambiri zokonzedwa = mwayi wapamwamba wopeza zobisikazi.</0> Nthawi ina zimadalira ine.",
-          "failedToContinue": "Kupitiliza kunalephera. Chonde yesani kenako."
-        },
-        "skillsRankingProofOfValue": {
-          "waitingMessage": "Chonde dikirani pamene ndikugwerera ma calculation, kapena dinani lambani nthawi iliyonse ngati simukufuna kudikira zobisikazi.",
-          "puzzleAutoCompleteMessage": "Kukwaniritsa mapuzzle otsalira yekha..."
-        },
-        "skillsRankingCompletionAdvice": {
-          "adviceMessage": "Malangizo: Manambala awa ndi anu. Manambala awa angasinthe bwanji momwe mukufufuzira ntchito mu sabata ino? Imani ndipo ganizirani kuti nthawi ndi mphamvu zanu pano zikugwira bwanji mu ndondomeko yanu yopeza ntchito."
-        },
-        "skillsRankingRetypedRank": {
-          "question_1": "Monga funso lomaliza, tikumbukire zomwe ndinakuuzani pamwambapa okhudza kugwirizana kwanu ndi mwayi:",
-          "question_2": "onani kenako zomwe ndinati uthenga utatu wapitawa, asilimia angati ya mwayi",
-          "question_3": " pa",
-          "question_4": " mukukwaniritsa nzeru zofunika?",
-          "sliderAria": "Slider ya asilimia ya rank yolembedwa kenako"
-        },
-        "skillsRankingPerceivedRank": {
-          "questionWithDisclosure": "Tsopano, ganizirani ogwiritsa 100 awa a <0>{{jobPlatformUrl}}</0>, omwe ambiri ndi oyenera ntchito kuchokera ku South Africa zaka 18-34 ndi matric kuchokera ku sukulu ya tauni kapena kumudzi. <0>Ndi angati mwa 100 amenewa</0> mukumvera kuti angagwirizane ndi <0>mwayi ochepera</0> pa <0>{{jobPlatformUrl}}</0> <0>kuposa inu</0>?",
-          "questionWithoutDisclosure": "Musanathe nkhani yathu, ndili ndi funso limodzi lomaliza lokhudza zomwe tatchula pamwambapa — ngati munganizire anthu 100 omwe ndi oyenera ntchito kuchokera ku South Africa zaka 18-34 ndi matric kuchokera ku sukulu ya tauni kapena kumudzi. Ndi angati mwa oyenera ntchito 100 amenewa mukumvera kuti angagwirizane ndi <0>udindo ochepera</0> pa <1>{{jobPlatformUrl}}</1> kuposa inu?",
-          "sliderAria": "Slider ya asilimia ya rank yomwe mukuganizira"
-        },
-        "skillsRankingDisclosure": {
-          "skillsRankingMarketDisclosure": {
-            "message_1": "Mukukwaniritsa nzeru zofunika pa ",
-            "message_2": " ya mwayi otchulidwa pa ",
-            "message_3": ". Ndi mwayi wabwino wa zosankha!"
-          },
-          "skillsRankingJobSeekerDisclosure": {
-            "pendingMessage": "Zikomo! Tikungodziwanso mwayi apano a {{jobPlatformUrl}} kuti manambala akhale olondola. Tidzagawana zotsatira zanu posachedwapa kapena mungapemphe pamene tidzakuitanira pa foni.",
-            "comparisonPart1_prefix": "Kupatulira apo, ",
-            "comparisonPart1_main": "Pofananitsa ndi ogwiritsa ena a \n{{jobPlatformUrl}}\n, muli mu gulu [\n{{groupIndex}}\n] mwa \n{{groupTotal}}\n.",
-            "comparisonPart2_prefix": "Ganizirani kupanga mndandanda wa ogwiritsa 100 a \n{{jobPlatformUrl}}\n kuchokera kwa omwe ali ndi ntchito zochepera mpaka zambiri zomwe angagwirizane. Tidagawana mndandanda m'mablock asanu a anthu 20. Block 1 (apamwamba 20) agwirizana ndi ntchito zambiri; block 5 (apansi 20) agwirizana ndi zochepera. Muli mu block ",
-            "comparisonPart2_group": "[\n{{groupIndex}}\n]",
-            "comparisonPart2_middle": ", ndicho ndi block ",
-            "comparisonPart2_label": "[\n{{comparisonLabel}}\n]",
-            "comparisonPart2_suffix": ".",
-            "updateError": "Kusintha kalembedwe ka nzeru kunalephera. Chonde yesani kenako."
-          }
-        },
-        "rotateToSolve": {
-          "instructions1": "Pindani chilembo chilichonse mpaka chikhale cholondola. Sankhani chilembo pogwiritsa ntchito dinani, kenako pindani clockwise ndi",
-          "instructions2": " kapena counterclockwise ndi",
-          "allCompleteMessage": "Mapuzzle onse atha! Zabwino!",
-          "puzzleCompleteMessage": "Puzzle yatha! Chonde yesaninso kapena lambani ngati simukufuna kwambiri zobisikazi.",
-          "rotateLeftAria": "Pindani chilembo kumanzere",
-          "rotateRightAria": "Pindani chilembo kudzanja"
-        }
-      }
-    }
-  },
   "consent": {
     "components": {
       "consentPage": {

@@ -674,66 +674,6 @@
       }
     }
   },
-  "features": {
-    "skillsRanking": {
-      "components": {
-        "skillsRankingPrompt": {
-          "mainMessage": "Quase a terminar! Responda a mais algumas perguntas de investigação e enviar-lhe-emos <0>{{compensationAmount}}</0> de tempo de antena assim que tiver concluído todas as tarefas."
-        },
-        "skillsRankingBriefing": {
-          "introWorkBased": "Se estiver interessado, posso calcular que percentagem de oportunidades no <0>{{jobPlatformUrl}}</0> correspondem às suas competências e como se compara com outros candidatos — só precisa de me mostrar quão valiosa é esta informação para si.",
-          "introTimeBased": "Se estiver interessado, posso calcular que percentagem de oportunidades no <0>{{jobPlatformUrl}}</0> correspondem às suas competências e como se compara com outros candidatos. Isto pode demorar algum tempo — se não estiver interessado em esperar mais, pode clicar em <0>cancelar</0> a qualquer momento na próxima mensagem, enquanto eu calculo. Quando estiver pronto, por favor clique em <1>continuar</1>.",
-          "puzzleInstructions": "Verá letras inclinadas em alguns ecrãs. Coloque cada letra na vertical usando os botões de rotação. Pode cancelar a qualquer momento. Em 5% dos casos, <0>mais letras corrigidas = maior probabilidade de receber a informação.</0> No resto do tempo, depende de mim.",
-          "failedToContinue": "Falha ao continuar. Por favor, tente novamente mais tarde."
-        },
-        "skillsRankingProofOfValue": {
-          "waitingMessage": "Por favor aguarde enquanto faço os cálculos, ou clique em cancelar a qualquer momento se não quiser esperar mais pela informação.",
-          "puzzleAutoCompleteMessage": "A completar automaticamente os puzzles restantes..."
-        },
-        "skillsRankingCompletionAdvice": {
-          "adviceMessage": "Alguns conselhos: Estes números são para si. Como podem estes números mudar a forma como procura funções esta semana? Pare e considere onde o seu tempo e energia parecem agora ser melhor gastos na sua estratégia para encontrar um emprego."
-        },
-        "skillsRankingRetypedRank": {
-          "question_1": "Como última pergunta, vamos recordar o que lhe disse acima apenas em relação ao seu próprio ajuste às oportunidades:",
-          "question_2": "verifique novamente o que eu disse há três mensagens, para que percentagem de oportunidades",
-          "question_3": " em",
-          "question_4": " possui as competências fundamentais?",
-          "sliderAria": "Controlo de percentil de classificação reintroduzido"
-        },
-        "skillsRankingPerceivedRank": {
-          "questionWithDisclosure": "Agora, pense nestes 100 utilizadores do <0>{{jobPlatformUrl}}</0>, que são maioritariamente candidatos a emprego da África do Sul com idades entre os 18-34 anos com o ensino secundário de uma escola de bairro (township) ou rural. <0>Exatamente quantos desses 100</0> acredita que se ajustariam a <0>menos oportunidades</0> no <0>{{jobPlatformUrl}}</0> <0>do que você</0>?",
-          "questionWithoutDisclosure": "Antes de terminarmos realmente a nossa conversa, tenho apenas uma última pergunta relacionada com o que foi dito — se pensar em 100 pessoas que procuram emprego na África do Sul, com idades entre 18-34 anos e com o ensino secundário de uma escola de bairro ou rural. Quantos destes 100 candidatos acredita que se ajustariam a <0>menos posições</0> no <1>{{jobPlatformUrl}}</1> do que você?",
-          "sliderAria": "Controlo de percentil de classificação percebido"
-        },
-        "skillsRankingDisclosure": {
-          "skillsRankingMarketDisclosure": {
-            "message_1": "Possui as competências fundamentais para ",
-            "message_2": " das oportunidades anunciadas em ",
-            "message_3": ". É uma gama sólida de opções!"
-          },
-          "skillsRankingJobSeekerDisclosure": {
-            "pendingMessage": "Obrigado! Estamos a verificar as últimas oportunidades no {{jobPlatformUrl}} para que os números sejam precisos. Partilharemos os seus resultados em breve ou pode pedi-los quando lhe ligarmos para o inquérito por telefone.",
-            "comparisonPart1_prefix": "Além disso, ",
-            "comparisonPart1_main": "Comparado com outros utilizadores do \n            {{jobPlatformUrl}}\n             , está no grupo [\n            {{groupIndex}}\n            ] de \n            {{groupTotal}}\n            .",
-            "comparisonPart2_prefix": "Imagine alinhar 100 \n          {{jobPlatformUrl}}\n           utilizadores, do que se ajusta a menos empregos para o que se ajusta a mais. Dividimos a fila em cinco blocos de 20 pessoas. O bloco 1 (os 20 superiores) ajusta-se a mais empregos; o bloco 5 (os 20 inferiores) ajusta-se a menos. Você está no bloco ",
-            "comparisonPart2_group": "[\n            {{groupIndex}}\n            ]",
-            "comparisonPart2_middle": ", que é o ",
-            "comparisonPart2_label": "[\n            {{comparisonLabel}}\n            ]",
-            "comparisonPart2_suffix": " bloco.",
-            "updateError": "Falha ao atualizar o estado do ranking de competências. Por favor, tente novamente mais tarde."
-          }
-        },
-        "rotateToSolve": {
-          "instructions1": "Rode cada letra até que esteja na vertical. Selecione uma letra clicando nela e, em seguida, rode-a no sentido dos ponteiros do relógio com",
-          "instructions2": " ou no sentido contrário com",
-          "allCompleteMessage": "Todos os puzzles concluídos! Bem feito!",
-          "puzzleCompleteMessage": "Puzzle concluído! Por favor, resolva outro ou cancele se não estiver assim tão interessado na informação.",
-          "rotateLeftAria": "Rodar carácter no sentido contrário aos ponteiros do relógio",
-          "rotateRightAria": "Rodar carácter no sentido dos ponteiros do relógio"
-        }
-      }
-    }
-  },
   "consent": {
     "components": {
       "consentPage": {

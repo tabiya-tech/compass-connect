@@ -3,7 +3,7 @@ import { Meta, StoryObj } from "@storybook/react";
 import { action } from "@storybook/addon-actions";
 
 const meta: Meta<typeof CancellableTypingChatMessage> = {
-  title: "Features/SkillsRanking/CancellableTypingChatMessage",
+  title: "Chat/ChatMessage/CancellableTypingChatMessage",
   component: CancellableTypingChatMessage,
   tags: ["autodocs"],
   argTypes: {
