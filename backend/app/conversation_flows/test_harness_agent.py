@@ -99,6 +99,37 @@ class TestExecute:
         assert given_harness_state.turn_tracking.phase == "opener"
 
     @pytest.mark.asyncio
+    async def test_an_empty_message_that_starts_the_conversation_is_marked_artificial(
+            self, given_offline_stages):  # pylint: disable=unused-argument
+        # GIVEN an agent on a session that has not started
+        given_agent, _, _ = _given_agent()
+
+        # AND the empty message the client sends to start a conversation
+        given_input = AgentInput(message="")
+
+        # WHEN the director runs the opening turn with it
+        await given_agent.execute(given_input, a_conversation_context([]))
+
+        # THEN expect the input the director saves to the history to be marked artificial,
+        # so it is not shown to the person as an empty message
+        assert given_input.is_artificial is True
+
+    @pytest.mark.asyncio
+    async def test_a_message_the_person_typed_to_start_the_conversation_is_not_marked_artificial(
+            self, given_offline_stages):  # pylint: disable=unused-argument
+        # GIVEN an agent on a session that has not started
+        given_agent, _, _ = _given_agent()
+
+        # AND a message the person typed to start the conversation
+        given_input = AgentInput(message="Hello")
+
+        # WHEN the director runs the opening turn with it
+        await given_agent.execute(given_input, a_conversation_context([]))
+
+        # THEN expect it to stay a message of the person's, shown in the history
+        assert given_input.is_artificial is False
+
+    @pytest.mark.asyncio
     async def test_the_closing_message_is_what_the_flow_closed_with(self, given_offline_stages):
         # GIVEN an agent on a session that has opened
         given_agent, given_harness_state, _ = _given_agent()
