@@ -29,7 +29,9 @@ def _now() -> datetime:
 
 
 def _linked(experience_id: str, session_id: int = SESSION_ID) -> LinkedSkills:
-    return LinkedSkills(session_id=session_id, experience_id=experience_id, status="done", started_at=_now(),
+    return LinkedSkills(session_id=session_id, experience_id=experience_id,
+                        experience_uuid=f"uuid of {experience_id} in session {session_id}",
+                        status="done", started_at=_now(),
                         top_skills=[a_skill(f"top skill of {experience_id}")],
                         remaining_skills=[a_skill(f"other skill of {experience_id}")],
                         normalized_title=f"Normalized {experience_id}")
@@ -131,6 +133,7 @@ class TestFindLinked:
         assert actual[0].top_skills == given_linked.top_skills
         assert actual[0].remaining_skills == given_linked.remaining_skills
         assert actual[0].normalized_title == given_linked.normalized_title
+        assert actual[0].experience_uuid == given_linked.experience_uuid
 
 
 @pytest.mark.asyncio

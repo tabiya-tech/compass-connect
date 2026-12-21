@@ -144,7 +144,9 @@ class TestLinkExperiences:
 
 
 def _given_linked(state: HarnessSessionState, experience_id: str, title: str) -> LinkedSkills:
-    return LinkedSkills(session_id=state.session_id, experience_id=experience_id, status="done",
+    experience = state.find_experience(experience_id)
+    return LinkedSkills(session_id=state.session_id, experience_id=experience_id,
+                        experience_uuid=experience.uuid if experience is not None else None, status="done",
                         started_at=datetime.now(timezone.utc),
                         top_skills=[a_skill(f"top skill of {title}")],
                         remaining_skills=[a_skill(f"other skill of {title}")],
@@ -206,6 +208,24 @@ class TestMergeLinkedSkills:
         assert actual_merged == [given_linked.experience_id]
 
 
+    def test_skills_found_before_the_session_was_reset_are_dropped(self):
+        # GIVEN skills a link request found for the session's first experience
+        given_old_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_linked = _given_linked(given_old_state, "exp_0", WASHING_CARS)
+        # AND the session was reset since, so its new first experience has the same ID
+        given_new_state = _given_state_with(make_experience(SELLING_TOMATOES, SELF))
+        assert given_new_state.experiences[0].experience_id == given_linked.experience_id
+
+        # WHEN they are merged into the reset session
+        actual_merged = merge_linked_skills(given_new_state, [given_linked])
+
+        # THEN expect the new experience not to get the old one's skills
+        assert given_new_state.experiences[0].skills_linked is False
+        assert not given_new_state.experiences[0].top_skills
+        # AND expect the row to be reported, so it is deleted
+        assert actual_merged == [given_linked.experience_id]
+
+
 class TestLinkForFrontend:
     """Tests for the frontend's link request, which links what the last turn left and saves it apart from the state."""
 
@@ -230,6 +250,8 @@ class TestLinkForFrontend:
         assert [skill.preferredLabel for skill in actual_linked["exp_0"].top_skills] == [
             f"top skill of {WASHING_CARS}"]
         assert actual_linked["exp_0"].normalized_title == f"Normalized {WASHING_CARS}"
+        # AND expect each to name the experience it was found for, so a reset session cannot take them
+        assert actual_linked["exp_0"].experience_uuid == given_state.experiences[0].uuid
         # AND expect the state itself to be untouched, since a turn may be saving it at the same time
         assert [experience.skills_linked for experience in given_state.experiences] == [False, False]
 

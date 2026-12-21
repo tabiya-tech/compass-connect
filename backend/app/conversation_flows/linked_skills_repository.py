@@ -26,6 +26,11 @@ class LinkedSkills(BaseModel):
 
     session_id: int
     experience_id: str
+    experience_uuid: str | None = None
+    """
+    The ``uuid`` of the experience that was linked, set with the skills. Experience IDs start again at
+    ``exp_0`` when a session is reset, so the ID alone cannot tell a reset session's experience from the old one.
+    """
     status: LinkedSkillsStatus
     started_at: datetime
     """When the link request claimed the experience."""
@@ -130,6 +135,7 @@ class LinkedSkillsRepository(ILinkedSkillsRepository):
         result = await self._collection.update_one(
             self._own_claim(linked.session_id, linked.experience_id, linked.started_at),
             {"$set": {"status": "done",
+                      "experience_uuid": linked.experience_uuid,
                       "top_skills": [skill.model_dump() for skill in linked.top_skills],
                       "remaining_skills": [skill.model_dump() for skill in linked.remaining_skills],
                       "normalized_title": linked.normalized_title}},

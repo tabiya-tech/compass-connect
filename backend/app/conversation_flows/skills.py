@@ -157,7 +157,8 @@ def merge_linked_skills(state: HarnessSessionState, linked: list[LinkedSkills]) 
     """
     Move the skills the link request found into the state.
 
-    A row whose experience is gone (merged away) or already linked (by the closing turn) is not applied.
+    A row whose experience is gone (merged away), already linked (by the closing turn) or another one with the
+    same ID (the session was reset since) is not applied.
 
     :param state: The session state, updated in place.
     :param linked: The finished rows of this session.
@@ -168,7 +169,7 @@ def merge_linked_skills(state: HarnessSessionState, linked: list[LinkedSkills]) 
     for row in linked:
         merged.append(row.experience_id)
         experience = state.find_experience(row.experience_id)
-        if experience is None or experience.skills_linked:
+        if experience is None or experience.skills_linked or experience.uuid != row.experience_uuid:
             continue
         apply_skills(experience,
                      top_skills=list(row.top_skills),
@@ -230,6 +231,7 @@ async def _link_and_save(session_id: int,  # pylint: disable=too-many-arguments 
 
     saved = await repository.save_linked(LinkedSkills(session_id=session_id,
                                                       experience_id=experience.experience_id,
+                                                      experience_uuid=experience.uuid,
                                                       status="done",
                                                       started_at=started_at,
                                                       top_skills=list(response.top_skills),

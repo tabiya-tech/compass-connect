@@ -322,28 +322,28 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
   // A conversation flow that links skills in the background leaves the linking to us. Once it is done the
   // skills are in the experiences; if it fails, the next turn or the closing turn links them instead.
   // One request at a time. The backend links the experiences pending when a request starts, so a turn that
-  // leaves more while one runs gets a follow-up request once it is done, rather than being dropped.
+  // leaves more while one runs gets a follow-up request once it is done, rather than being dropped. The
+  // follow-up is for the session that asked last, which is another one if the profile was rebuilt meanwhile.
   const isLinkingSkillsRef = useRef(false);
-  const hasMorePendingSkillsRef = useRef(false);
+  const nextSessionToLinkRef = useRef<number | null>(null);
   const linkPendingSkills = useCallback(
     (sessionId: number) => {
-      if (isLinkingSkillsRef.current) {
-        hasMorePendingSkillsRef.current = true;
-        return;
-      }
+      nextSessionToLinkRef.current = sessionId;
+      if (isLinkingSkillsRef.current) return;
       isLinkingSkillsRef.current = true;
       const linkUntilNothingIsPending = async () => {
-        do {
-          hasMorePendingSkillsRef.current = false;
+        while (nextSessionToLinkRef.current !== null) {
+          const sessionToLink = nextSessionToLinkRef.current;
+          nextSessionToLinkRef.current = null;
           try {
-            await ExperienceService.getInstance().linkSkills(sessionId);
+            await ExperienceService.getInstance().linkSkills(sessionToLink);
             setExploredExperiencesNotification(true);
             await fetchExperiences();
           } catch (error) {
             // The next turn or the closing turn links them instead
             console.error(new ChatError("Failed to link the skills of the experiences:", error));
           }
-        } while (hasMorePendingSkillsRef.current);
+        }
         isLinkingSkillsRef.current = false;
       };
       void linkUntilNothingIsPending();
