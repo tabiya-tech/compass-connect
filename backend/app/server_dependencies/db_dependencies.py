@@ -248,7 +248,7 @@ class CompassDBProvider:
                 ("session_id", 1)
             ], unique=True)
             # One row per experience the frontend's link request is linking or has linked (CORE-944)
-            await application_db.get_collection(Collections.HARNESS_LINKED_SKILLS).create_index([
+            await application_db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS).create_index([
                 ("session_id", 1), ("experience_id", 1)
             ], unique=True)
 

@@ -110,7 +110,7 @@ class LinkedSkillsRepository(ILinkedSkillsRepository):
     """:class:`ILinkedSkillsRepository` on the application database."""
 
     def __init__(self, db: AsyncIOMotorDatabase):
-        self._collection = db.get_collection(Collections.HARNESS_LINKED_SKILLS)
+        self._collection = db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS)
 
     async def claim(self, session_id: int, experience_id: str, *, started_at: datetime,
                     stale_before: datetime) -> bool:

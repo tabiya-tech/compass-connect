@@ -153,7 +153,7 @@ class TestDelete:
         # THEN expect only it to be gone
         assert [row.experience_id for row in await repository.find_linked(SESSION_ID)] == ["exp_1"]
         assert len(await repository.find_linked(OTHER_SESSION_ID)) == 1
-        assert await db.get_collection(Collections.HARNESS_LINKED_SKILLS).count_documents({}) == 2
+        assert await db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS).count_documents({}) == 2
 
     async def test_every_row_of_a_finished_session_is_deleted(self, get_db: Awaitable[AsyncIOMotorDatabase]):
         # GIVEN a linked experience and a claim of a session, and a row of another session
@@ -222,4 +222,4 @@ class TestClaimOwnership:
 
         # THEN expect it to be dropped rather than recreate a row nothing will ever merge
         assert actual is False
-        assert await db.get_collection(Collections.HARNESS_LINKED_SKILLS).count_documents({}) == 0
+        assert await db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS).count_documents({}) == 0

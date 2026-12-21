@@ -13,7 +13,7 @@ class Collections:
     PREFERENCE_ELICITATION_AGENT_STATE = "preference_elicitation_agent_state"
     RECOMMENDER_ADVISOR_AGENT_STATE = "recommender_advisor_agent_state"
     HARNESS_SESSION_STATE = "harness_session_state"
-    HARNESS_LINKED_SKILLS = "harness_linked_skills"
+    HARNESS_SESSION_LINKED_SKILLS = "harness_session_linked_skills"
     USER_FEEDBACK = "user_feedback"
     REACTIONS = "reactions"
     COMPASS_METRICS = "metric_events"
