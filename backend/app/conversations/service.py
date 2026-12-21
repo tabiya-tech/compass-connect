@@ -11,6 +11,8 @@ from app.conversations.phase_state_machine import determine_start_phase
 from app.agent.agent_types import AgentInput
 from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import ApplicationState
+from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository
+from app.conversation_flows.projection import merge_and_project_linked_skills
 from app.conversation_memory.conversation_memory_manager import IConversationMemoryManager
 from app.conversations.reactions.repository import IReactionRepository
 from app.conversations.types import ConversationResponse
@@ -120,15 +122,17 @@ class IConversationService(ABC):
         raise NotImplementedError()
 
 
-class ConversationService(IConversationService):
+class ConversationService(IConversationService):  # pylint: disable=too-many-instance-attributes  # one per dependency
     def __init__(self, *,
                  application_state_metrics_recorder: IApplicationStateMetricsRecorder,
                  agent_director: LLMAgentDirector,
                  conversation_memory_manager: IConversationMemoryManager,
                  reaction_repository: IReactionRepository,
                  job_preferences_service: IJobPreferencesService,
-                 user_recommendations_service: IUserRecommendationsService):
+                 user_recommendations_service: IUserRecommendationsService,
+                 linked_skills_repository: ILinkedSkillsRepository):
         self._logger = logging.getLogger(ConversationService.__name__)
+        self._linked_skills_repository = linked_skills_repository
         self._agent_director = agent_director
         self._application_state_metrics_recorder = application_state_metrics_recorder
         self._conversation_memory_manager = conversation_memory_manager
@@ -199,6 +203,14 @@ class ConversationService(IConversationService):
         if state.agent_director_state.current_phase == ConversationPhase.ENDED:
             raise ConversationAlreadyConcludedError(session_id)
 
+        # The skills the frontend linked since the last turn (execution: background), so this turn and the
+        # state it saves have them.
+        merged_linked_skills: list[str] = []
+        if state.harness_session_state is not None:
+            merged_linked_skills = await merge_and_project_linked_skills(state.harness_session_state,
+                                                                         state.explore_experiences_director_state,
+                                                                         self._linked_skills_repository)
+
         self._agent_director.set_state(state.agent_director_state)
         self._agent_director.get_welcome_agent().set_state(state.welcome_agent_state)
         self._agent_director.get_explore_experiences_agent().set_state(state.explore_experiences_director_state)
@@ -252,12 +264,16 @@ class ConversationService(IConversationService):
 
         # save the state, before responding to the user
         await self._application_state_metrics_recorder.save_state(state, user_id)
+        # Only once the state holds them: until then, the rows are the only copy of those skills.
+        if state.harness_session_state is not None:
+            await self._linked_skills_repository.delete(session_id, merged_linked_skills)
 
         return ConversationResponse(
             messages=response,
             conversation_completed=state.agent_director_state.current_phase == ConversationPhase.ENDED,
             conversation_conducted_at=state.agent_director_state.conversation_conducted_at,
             experiences_explored=get_total_explored_experiences(state),
+            experiences_pending_skills=_experiences_pending_skills(state),
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
 
@@ -281,6 +297,7 @@ class ConversationService(IConversationService):
             conversation_completed=state.agent_director_state.current_phase == ConversationPhase.ENDED,
             conversation_conducted_at=state.agent_director_state.conversation_conducted_at,
             experiences_explored=experiences_explored,
+            experiences_pending_skills=_experiences_pending_skills(state),
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
 
@@ -364,3 +381,10 @@ class ConversationService(IConversationService):
             # Don't fail the conversation - just log the error
             # This is a denormalized copy; the primary data is already in DB6
             self._logger.error(f"Failed to save preference vector to JobPreferences: {e}", exc_info=True)
+
+
+def _experiences_pending_skills(state: ApplicationState) -> list[str]:
+    """The experiences the last harness turn left for the frontend to link, if the session runs a flow."""
+    if state.harness_session_state is None:
+        return []
+    return list(state.harness_session_state.experiences_awaiting_skills)

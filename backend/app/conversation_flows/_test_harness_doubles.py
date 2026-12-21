@@ -5,6 +5,7 @@ process, and the small builders the orchestrator, skills and projection tests al
 Nothing here calls a model or a service, so every test that uses these runs offline and deterministically.
 """
 import asyncio
+from datetime import datetime
 from typing import Callable
 
 from pydantic import BaseModel
@@ -13,6 +14,7 @@ from app.agent.agent_types import AgentInput, AgentOutput, LLMStats
 from app.agent.experience.timeline import Timeline
 from app.agent.experience.work_type import WorkType
 from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse
+from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository, LinkedSkills
 from app.conversation_flows.protocols import Transcript
 from app.conversation_flows.state import ExtractionResult, HarnessSessionState, InterviewerOutput
 from app.conversation_memory.conversation_memory_types import (
@@ -113,6 +115,39 @@ class FakeSkillLinker(ISkillLinker):
             )
         finally:
             self._in_flight -= 1
+
+
+class FakeLinkedSkillsRepository(ILinkedSkillsRepository):
+    """An in-memory :class:`ILinkedSkillsRepository` that claims the way the database one does."""
+
+    def __init__(self, rows: list[LinkedSkills] | None = None) -> None:
+        self.rows: dict[tuple[int, str], LinkedSkills] = {
+            (row.session_id, row.experience_id): row for row in rows or []}
+
+    async def claim(self, session_id: int, experience_id: str, *, started_at: datetime,
+                    stale_before: datetime) -> bool:
+        existing = self.rows.get((session_id, experience_id))
+        if existing is not None and (existing.status == "done" or existing.started_at >= stale_before):
+            return False
+        self.rows[(session_id, experience_id)] = LinkedSkills(session_id=session_id, experience_id=experience_id,
+                                                              status="linking", started_at=started_at)
+        return True
+
+    async def save_linked(self, linked: LinkedSkills) -> None:
+        self.rows[(linked.session_id, linked.experience_id)] = linked
+
+    async def release(self, session_id: int, experience_id: str) -> None:
+        existing = self.rows.get((session_id, experience_id))
+        if existing is not None and existing.status == "linking":
+            del self.rows[(session_id, experience_id)]
+
+    async def find_linked(self, session_id: int) -> list[LinkedSkills]:
+        return [row for (row_session_id, _), row in self.rows.items()
+                if row_session_id == session_id and row.status == "done"]
+
+    async def delete(self, session_id: int, experience_ids: list[str]) -> None:
+        for experience_id in experience_ids:
+            self.rows.pop((session_id, experience_id), None)
 
 
 class ScriptedExtractor:

@@ -78,20 +78,32 @@ class _Interview:  # pylint: disable=too-many-instance-attributes  # a driver: i
         self.extractor.next_result = extraction
         return await self._run(AgentInput(message=message))
 
+    async def run_until_an_experience_is_complete(self) -> None:
+        """Answer every question as :meth:`run_to_the_end` does, until the first experience is complete."""
+        for turn in range(MAX_TURNS):
+            if any(experience.status == "COMPLETE" for experience in self.state.experiences):
+                return
+            await self._answer(turn)
+        raise AssertionError(f"no experience was complete within {MAX_TURNS} turns")
+
     async def run_to_the_end(self) -> None:
         """Answer every question until the interview closes: depth questions get a task, the rest get nothing."""
         for turn in range(MAX_TURNS):
             if self.state.finished:
                 return
-            directive = self.traces[-1].directive
-            if directive.action == "ASK_DEPTH":
-                await self.say(f"I did one more thing, number {turn}",
-                               fake_extraction(AddResponsibilitiesCall(
-                                   experience_id=directive.target_experience_id,
-                                   responsibilities=[f"I did one more thing, number {turn}"])))
-            else:
-                await self.say("No, that is all", fake_extraction(intent="NO_MORE_INFO"))
+            await self._answer(turn)
         raise AssertionError(f"the interview did not close within {MAX_TURNS} turns")
+
+    async def _answer(self, turn: int) -> None:
+        """Depth questions get a task, the rest get nothing."""
+        directive = self.traces[-1].directive
+        if directive.action == "ASK_DEPTH":
+            await self.say(f"I did one more thing, number {turn}",
+                           fake_extraction(AddResponsibilitiesCall(
+                               experience_id=directive.target_experience_id,
+                               responsibilities=[f"I did one more thing, number {turn}"])))
+        else:
+            await self.say("No, that is all", fake_extraction(intent="NO_MORE_INFO"))
 
     async def _run(self, user_input: AgentInput) -> str:
         message, trace = await self.orchestrator.run_turn(state=self.state,
@@ -171,15 +183,21 @@ class TestAFullInterview:
         assert given_interview.extractor.transcripts[-1][0][0] == given_interview.turns[0].output.message_for_user
 
 
+def _given_bundle_that_links(execution: str) -> FlowBundle:
+    return make_bundle(milestones={"link_skills": {"trigger": "on_experience_complete",
+                                                   "surface_to_user": True,
+                                                   "execution": execution}})
+
+
 class TestLinkingOnTheClosingTurn:
     """Tests for the last chance an experience gets to have its skills linked."""
 
     @pytest.mark.asyncio
-    async def test_an_experience_whose_linking_failed_is_tried_again_when_the_interview_closes(
-            self, given_bundle: FlowBundle):
-        # GIVEN an interview whose linker is down for the one experience the person reports
+    async def test_an_experience_whose_linking_failed_is_tried_again_when_the_interview_closes(self):
+        # GIVEN an interview on a flow that links during the turn, whose linker is down for the one
+        # experience the person reports
         given_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
-        given_interview = _Interview(given_bundle, linker=given_linker)
+        given_interview = _Interview(_given_bundle_that_links("blocking"), linker=given_linker)
         await given_interview.open()
         await given_interview.say("I washed cars at a garage",
                                   fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
@@ -192,6 +210,68 @@ class TestLinkingOnTheClosingTurn:
         assert len([call for call in given_linker.calls if call.experience_title == WASHING_CARS]) > 1
         assert given_interview.state.experiences[0].skills_linked is False
         assert given_interview.state.finished is True
+
+
+class TestLinkingInTheBackground:
+    """Tests for ``execution: background``: the turn leaves the linking to the frontend, except when it closes."""
+
+    async def _given_interview_with_a_complete_experience(self, given_bundle: FlowBundle) -> _Interview:
+        given_interview = _Interview(given_bundle)
+        await given_interview.open()
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+        await given_interview.say("I also sell tomatoes",
+                                  fake_extraction(added(SELLING_TOMATOES, SELF, "I buy stock in the morning")))
+        await given_interview.run_until_an_experience_is_complete()
+        assert given_interview.state.finished is False, "the test needs an interview that is still running"
+        return given_interview
+
+    @pytest.mark.asyncio
+    async def test_a_complete_experience_is_left_to_the_frontend_without_linking_it(self):
+        # GIVEN an interview on a flow that links in the background
+        # WHEN an experience is complete and the interview goes on
+        given_interview = await self._given_interview_with_a_complete_experience(
+            _given_bundle_that_links("background"))
+
+        # THEN expect the turn not to have called the linker
+        assert not given_interview.linker.calls
+        # AND expect the complete experience to have been left to the frontend
+        actual_complete = [experience.experience_id for experience in given_interview.state.experiences
+                           if experience.status == "COMPLETE"]
+        assert given_interview.state.experiences_awaiting_skills == actual_complete
+
+    @pytest.mark.asyncio
+    async def test_a_complete_experience_is_linked_during_the_turn_when_the_flow_blocks(self):
+        # GIVEN an interview on a flow that links during the turn
+        # WHEN an experience is complete and the interview goes on
+        given_interview = await self._given_interview_with_a_complete_experience(
+            _given_bundle_that_links("blocking"))
+
+        # THEN expect the turn to have linked it
+        actual_complete = [experience for experience in given_interview.state.experiences
+                           if experience.status == "COMPLETE"]
+        assert [call.experience_title for call in given_interview.linker.calls] == [
+            experience.title for experience in actual_complete]
+        assert all(experience.skills_linked for experience in actual_complete)
+        # AND expect nothing to have been left to the frontend
+        assert not given_interview.state.experiences_awaiting_skills
+
+    @pytest.mark.asyncio
+    async def test_the_closing_turn_links_whatever_the_frontend_has_not(self):
+        # GIVEN an interview on a flow that links in the background, whose frontend never links anything
+        given_interview = _Interview(_given_bundle_that_links("background"))
+        await given_interview.open()
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+
+        # WHEN it runs to its end
+        await given_interview.run_to_the_end()
+
+        # THEN expect the closing turn to have linked the experience, once
+        assert [call.experience_title for call in given_interview.linker.calls] == [WASHING_CARS]
+        assert given_interview.state.experiences[0].skills_linked is True
+        # AND expect nothing to be left to the frontend once the interview is over
+        assert not given_interview.state.experiences_awaiting_skills
 
 
 class TestTurnZero:

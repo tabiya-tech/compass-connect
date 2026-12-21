@@ -270,6 +270,55 @@ describe("ExperienceService", () => {
     });
   });
 
+  describe("linkSkills", () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    test("should ask the backend to link the pending skills of the session", async () => {
+      // GIVEN a session whose last turn left experiences to link
+      const givenSessionId = 1234;
+      // AND the API will return a successful response
+      const fetchSpy = setupAPIServiceSpy(StatusCodes.NO_CONTENT, undefined, "");
+
+      // WHEN the linkSkills function is called
+      const service = ExperienceService.getInstance();
+      await service.linkSkills(givenSessionId);
+
+      // THEN expect a POST request to the link-skills endpoint of the session
+      expectCorrectFetchRequest(
+        fetchSpy,
+        `${givenApiServerUrl}/conversations/${givenSessionId}/experiences/link-skills`,
+        {
+          method: "POST",
+          expectedStatusCode: StatusCodes.NO_CONTENT,
+          serviceName: "ExperienceService",
+          serviceFunction: "linkSkills",
+          failureMessage: "Failed to link the skills of the experiences",
+        }
+      );
+      // AND expect no errors or warnings to be logged
+      expect(console.error).not.toHaveBeenCalled();
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    test("should throw the same error thrown by the customFetch method", async () => {
+      // GIVEN the API will fail
+      const givenFetchError = new Error("some error");
+      jest.spyOn(require("src/utils/customFetch/customFetch"), "customFetch").mockImplementationOnce(() => {
+        return new Promise(() => {
+          throw givenFetchError;
+        });
+      });
+
+      // WHEN the linkSkills function is called
+      const service = ExperienceService.getInstance();
+
+      // THEN expect the same error to be thrown
+      await expect(service.linkSkills(1234)).rejects.toThrow(givenFetchError);
+    });
+  });
+
   describe("getUneditedExperience", () => {
     beforeEach(() => {
       jest.clearAllMocks();

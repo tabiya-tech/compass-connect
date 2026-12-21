@@ -154,6 +154,11 @@ class HarnessSessionState(_StateModel):
     """How many experience IDs were handed out. Not reused when an experience is merged away."""
     finished: bool = False
     finish_reason: FinishReason | None = None
+    experiences_awaiting_skills: list[str] = Field(default_factory=list)
+    """
+    The experiences the last turn left for the frontend to link (``execution: background``), by ``experience_id``.
+    Empty when the flow links during the turn.
+    """
 
     @classmethod
     def new(cls, session_id: int, bundle: FlowBundle) -> "HarnessSessionState":

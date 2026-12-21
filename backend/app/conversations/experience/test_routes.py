@@ -13,9 +13,11 @@ from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.conversations.experience._types import ExperienceResponse, EXPERIENCE_TITLE_MAX_LENGTH, \
     COMPANY_MAX_LENGTH, LOCATION_MAX_LENGTH, \
     SUMMARY_MAX_LENGTH, SKILL_LABEL_MAX_LENGTH
+from app.conversation_flows._test_harness_doubles import FakeSkillLinker
 from app.conversations.experience.routes import get_experience_service
 from app.conversations.experience.service import IExperienceService
 from app.conversations.routes import add_experience_routes
+from app.server_dependencies.agent_director_dependencies import get_configured_skill_linker
 from app.users.auth import UserInfo
 from app.users.get_user_preferences_repository import get_user_preferences_repository
 from app.users.repositories import IUserPreferenceRepository
@@ -55,6 +57,9 @@ def _create_test_client_with_mocks(auth) -> TestClientWithMocks:
             raise NotImplementedError
 
         async def get_deleted_experiences_by_session_id(self, session_id: int):
+            raise NotImplementedError
+
+        async def link_pending_skills(self, session_id: int, skill_linker):
             raise NotImplementedError
 
         async def update_experience(self, user_id: str, session_id: int, experience_uuid: str, update_payload):
@@ -111,6 +116,8 @@ def _create_test_client_with_mocks(auth) -> TestClientWithMocks:
     # Set up the app dependency overrides
     app.dependency_overrides[get_experience_service] = _mocked_experience_service
     app.dependency_overrides[get_user_preferences_repository] = get_mock_user_preferences_repository
+    _instance_skill_linker = FakeSkillLinker()
+    app.dependency_overrides[get_configured_skill_linker] = lambda: _instance_skill_linker
 
     conversation_router = APIRouter(
         prefix="/conversations/{session_id}",
@@ -810,3 +817,71 @@ class TestExperienceRoutes:
             response = client.post(f"/conversations/{given_session_id}/experiences/{given_experience_uuid}/restore")
             # THEN the response is INTERNAL_SERVER_ERROR
             assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+class TestLinkSkillsRoute:
+    """Tests for POST /experiences/link-skills, which the frontend calls when a turn leaves experiences to it."""
+
+    @pytest.mark.asyncio
+    async def test_links_the_pending_skills_of_the_session(self, authenticated_client_with_mocks: TestClientWithMocks):
+        client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
+        # GIVEN a session the user owns
+        given_session_id = get_random_session_id()
+        mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
+            return_value=get_mock_user_preferences(given_session_id))
+        mocked_service.link_pending_skills = AsyncMock(return_value=None)
+
+        # WHEN the frontend asks for its skills to be linked
+        response = client.post(f"/conversations/{given_session_id}/experiences/link-skills")
+
+        # THEN expect no content
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        # AND expect the service to have linked the session's skills
+        mocked_service.link_pending_skills.assert_awaited_once()
+        assert mocked_service.link_pending_skills.await_args.args[0] == given_session_id
+
+    @pytest.mark.asyncio
+    async def test_forbidden_for_a_session_of_another_user(self,
+                                                           authenticated_client_with_mocks: TestClientWithMocks):
+        client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
+        # GIVEN a session the user does not own
+        given_session_id = get_random_session_id()
+        mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
+            return_value=get_mock_user_preferences(given_session_id + 1))
+        mocked_service.link_pending_skills = AsyncMock(return_value=None)
+
+        # WHEN the user asks for its skills to be linked
+        response = client.post(f"/conversations/{given_session_id}/experiences/link-skills")
+
+        # THEN expect it to be forbidden, and nothing to be linked
+        assert response.status_code == HTTPStatus.FORBIDDEN
+        mocked_service.link_pending_skills.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_internal_server_error_when_the_service_fails(self,
+                                                                authenticated_client_with_mocks: TestClientWithMocks):
+        client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
+        # GIVEN a session the user owns
+        given_session_id = get_random_session_id()
+        mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
+            return_value=get_mock_user_preferences(given_session_id))
+        # AND a service that fails
+        mocked_service.link_pending_skills = AsyncMock(side_effect=Exception("the database is down"))
+
+        # WHEN the frontend asks for its skills to be linked
+        response = client.post(f"/conversations/{given_session_id}/experiences/link-skills")
+
+        # THEN expect an internal server error
+        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+
+    @pytest.mark.asyncio
+    async def test_unauthenticated_request_is_refused(self, unauthenticated_client_with_mocks: TestClientWithMocks):
+        client, _, _, _ = unauthenticated_client_with_mocks
+        # GIVEN an unauthenticated user
+        given_session_id = get_random_session_id()
+
+        # WHEN they ask for skills to be linked
+        response = client.post(f"/conversations/{given_session_id}/experiences/link-skills")
+
+        # THEN expect it to be refused
+        assert response.status_code == HTTPStatus.UNAUTHORIZED

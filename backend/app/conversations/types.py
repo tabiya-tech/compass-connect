@@ -152,6 +152,11 @@ class ConversationResponse(BaseModel):
     """The time the conversation was conducted"""
     experiences_explored: int = 0
     """The number of experiences explored"""
+    experiences_pending_skills: list[str] = []
+    """
+    The experiences whose skills the frontend is to link with ``POST /experiences/link-skills``.
+    Only a conversation flow that links in the background has any.
+    """
     current_phase: ConversationPhaseResponse
     """The current phase of the conversation"""
 

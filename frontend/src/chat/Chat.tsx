@@ -18,6 +18,7 @@ import UserPreferencesStateService from "src/userPreferences/UserPreferencesStat
 import { ConversationMessage, ConversationResponse } from "./ChatService/ChatService.types";
 import { Backdrop } from "src/theme/Backdrop/Backdrop";
 import { DiveInPhase } from "src/experiences/experienceService/experiences.types";
+import ExperienceService from "src/experiences/experienceService/experienceService";
 import InactiveBackdrop from "src/theme/Backdrop/InactiveBackdrop";
 import ConfirmModalDialog from "src/theme/confirmModalDialog/ConfirmModalDialog";
 import { ChatError, MetricsError } from "src/error/commonErrors";
@@ -318,6 +319,21 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
     []
   );
 
+  // A conversation flow that links skills in the background leaves the linking to us. Once it is done the
+  // skills are in the experiences; if it fails, the next turn or the closing turn links them instead.
+  const linkPendingSkills = useCallback(
+    (sessionId: number) => {
+      ExperienceService.getInstance()
+        .linkSkills(sessionId)
+        .then(async () => {
+          setExploredExperiencesNotification(true);
+          await fetchExperiences();
+        })
+        .catch((error) => console.error(new ChatError("Failed to link the skills of the experiences:", error)));
+    },
+    [fetchExperiences]
+  );
+
   const sendMessage = useCallback(
     async (userMessage: string, sessionId: number, displayMessage?: string) => {
       setAiIsTyping(true);
@@ -360,6 +376,10 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
         if (response.experiences_explored > exploredExperiences) {
           setExploredExperiencesNotification(true);
           await fetchExperiences();
+        }
+        if (response.experiences_pending_skills?.length) {
+          // Not awaited: the conversation goes on while the skills are linked
+          linkPendingSkills(sessionId);
         }
 
         // Filter out the conclusion message before mapping — it's handled separately
@@ -408,6 +428,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
       removeMessageFromChat,
       exploredExperiences,
       fetchExperiences,
+      linkPendingSkills,
       showSkillsRanking,
       recordChatResponseMetrics,
       handleQuickReply,
