@@ -1,4 +1,4 @@
-# pylint: disable=missing-function-docstring  # test names describe each test
+# pylint: disable=missing-function-docstring,redefined-outer-name  # test names describe each test; pytest fixtures
 """Tests for :class:`LinkedSkillsRepository`, against an in-memory MongoDB with the indexes the app creates."""
 import logging
 from datetime import datetime, timedelta, timezone
@@ -41,6 +41,7 @@ async def _claim(repository: LinkedSkillsRepository, experience_id: str, *, at: 
 
 @pytest.mark.asyncio
 class TestClaim:
+    """Tests for claiming an experience to link, the lock between link requests."""
     async def test_an_experience_nobody_is_linking_can_be_claimed(self, get_db: Awaitable[AsyncIOMotorDatabase]):
         # GIVEN an empty repository
         repository = LinkedSkillsRepository(await get_db)
@@ -104,6 +105,7 @@ class TestClaim:
 
 @pytest.mark.asyncio
 class TestFindLinked:
+    """Tests for finding the skills waiting to be merged into the state."""
     async def test_only_the_linked_experiences_of_the_session_are_found(self,
                                                                        get_db: Awaitable[AsyncIOMotorDatabase]):
         # GIVEN a linked experience, one still being linked, and one linked in another session
@@ -126,6 +128,7 @@ class TestFindLinked:
 
 @pytest.mark.asyncio
 class TestDelete:
+    """Tests for forgetting rows once the state holds them, or the interview is over."""
     async def test_only_the_named_rows_of_the_session_are_deleted(self, get_db: Awaitable[AsyncIOMotorDatabase]):
         # GIVEN two linked experiences of a session, and one of another session with the same id
         db = await get_db
@@ -141,3 +144,19 @@ class TestDelete:
         assert [row.experience_id for row in await repository.find_linked(SESSION_ID)] == ["exp_1"]
         assert len(await repository.find_linked(OTHER_SESSION_ID)) == 1
         assert await db.get_collection(Collections.HARNESS_LINKED_SKILLS).count_documents({}) == 2
+
+    async def test_every_row_of_a_finished_session_is_deleted(self, get_db: Awaitable[AsyncIOMotorDatabase]):
+        # GIVEN a linked experience and a claim of a session, and a row of another session
+        repository = LinkedSkillsRepository(await get_db)
+        await repository.save_linked(_linked("exp_0"))
+        await _claim(repository, "exp_1", at=_now())
+        await repository.save_linked(_linked("exp_0", session_id=OTHER_SESSION_ID))
+
+        # WHEN the session's rows are deleted
+        await repository.delete_session(SESSION_ID)
+
+        # THEN expect none of them to be left, not even the claim
+        assert await repository.find_linked(SESSION_ID) == []
+        assert await _claim(repository, "exp_1", at=_now()) is True
+        # AND expect the other session's row to be untouched
+        assert len(await repository.find_linked(OTHER_SESSION_ID)) == 1

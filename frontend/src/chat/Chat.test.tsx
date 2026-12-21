@@ -1911,6 +1911,39 @@ describe("Chat", () => {
       expect(console.warn).not.toHaveBeenCalled();
     });
 
+    test("should not start a second link request while one is still running", async () => {
+      // GIVEN a first turn that leaves an experience to the frontend to link
+      const givenActiveSessionId = 123;
+      const givenPendingResponse: ConversationResponse = {
+        ...getMockConversationResponse([], ConversationPhase.COLLECT_EXPERIENCES, 10),
+        experiences_pending_skills: ["exp_0"],
+      };
+      givenAConversationThatStartsWith(givenPendingResponse, givenActiveSessionId);
+      // AND a second turn that leaves the same experience, since it is not linked yet
+      jest.spyOn(ChatService.getInstance(), "sendMessage").mockResolvedValueOnce(givenPendingResponse);
+      // AND linking takes longer than the next turn
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockImplementation(() => new Promise<void>(() => {}));
+
+      // WHEN the chat is rendered
+      render(<Chat />);
+      await assertChatInitialized();
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
+      });
+      // AND the user sends a message while the experience is still being linked
+      act(() => {
+        (ChatMessageField as jest.Mock).mock.calls.at(-1)[0].handleSend("I also sell tomatoes");
+      });
+      await waitFor(() => {
+        expect(ChatService.getInstance().sendMessage).toHaveBeenCalledTimes(2);
+      });
+
+      // THEN expect no second link request
+      expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
+    });
+
     test("should not link anything when a turn leaves no experiences to link", async () => {
       // GIVEN a turn that leaves nothing to link
       const givenActiveSessionId = 123;

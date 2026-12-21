@@ -85,6 +85,15 @@ class ILinkedSkillsRepository(ABC):
         """
         raise NotImplementedError()
 
+    @abstractmethod
+    async def delete_session(self, session_id: int) -> None:
+        """
+        Forget every row of a session whose interview is over: nothing will merge them any more.
+
+        :raises Exception: if any database error occurs
+        """
+        raise NotImplementedError()
+
 
 class LinkedSkillsRepository(ILinkedSkillsRepository):
     """:class:`ILinkedSkillsRepository` on the application database."""
@@ -132,3 +141,6 @@ class LinkedSkillsRepository(ILinkedSkillsRepository):
             return
         await self._collection.delete_many({"session_id": {"$eq": session_id},
                                             "experience_id": {"$in": experience_ids}})
+
+    async def delete_session(self, session_id: int) -> None:
+        await self._collection.delete_many({"session_id": {"$eq": session_id}})

@@ -321,15 +321,22 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
 
   // A conversation flow that links skills in the background leaves the linking to us. Once it is done the
   // skills are in the experiences; if it fails, the next turn or the closing turn links them instead.
+  // One request at a time: a turn that ends while it runs leaves the same experiences, which it is already linking.
+  const isLinkingSkillsRef = useRef(false);
   const linkPendingSkills = useCallback(
     (sessionId: number) => {
+      if (isLinkingSkillsRef.current) return;
+      isLinkingSkillsRef.current = true;
       ExperienceService.getInstance()
         .linkSkills(sessionId)
         .then(async () => {
           setExploredExperiencesNotification(true);
           await fetchExperiences();
         })
-        .catch((error) => console.error(new ChatError("Failed to link the skills of the experiences:", error)));
+        .catch((error) => console.error(new ChatError("Failed to link the skills of the experiences:", error)))
+        .finally(() => {
+          isLinkingSkillsRef.current = false;
+        });
     },
     [fetchExperiences]
   );

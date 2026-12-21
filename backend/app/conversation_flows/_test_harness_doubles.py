@@ -149,6 +149,9 @@ class FakeLinkedSkillsRepository(ILinkedSkillsRepository):
         for experience_id in experience_ids:
             self.rows.pop((session_id, experience_id), None)
 
+    async def delete_session(self, session_id: int) -> None:
+        self.rows = {key: row for key, row in self.rows.items() if key[0] != session_id}
+
 
 class ScriptedExtractor:
     """

@@ -266,7 +266,12 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         await self._application_state_metrics_recorder.save_state(state, user_id)
         # Only once the state holds them: until then, the rows are the only copy of those skills.
         if state.harness_session_state is not None:
-            await self._linked_skills_repository.delete(session_id, merged_linked_skills)
+            if state.harness_session_state.finished:
+                # The closing turn linked whatever was left, so a claim a request never finished, or skills
+                # that arrive from now on, would never be merged.
+                await self._linked_skills_repository.delete_session(session_id)
+            else:
+                await self._linked_skills_repository.delete(session_id, merged_linked_skills)
 
         return ConversationResponse(
             messages=response,
