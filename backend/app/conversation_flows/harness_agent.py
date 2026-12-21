@@ -59,6 +59,10 @@ class HarnessAgent(Agent):
         if self._state.turn_tracking.last_assistant_message is None:
             # Nothing has been asked yet, so this turn is the flow's opener, whatever the person sent to start
             # the conversation (usually an empty message). The opener is the conversation's welcome.
+            if not user_input.message.strip():
+                # The director saves the input it passed in to the history, so mark that one, as the other
+                # agents do: an empty message nobody typed would otherwise come back as an empty bubble.
+                user_input.is_artificial = True
             user_input = AgentInput(message="", is_artificial=True, sent_at=user_input.sent_at)
         bundle = self._load_pinned_bundle(self._state.pinned)
         self._state.align_topic_coverage(bundle.flow.config)
