@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from app.agent.skill_linker.linker import ISkillLinker
 from app.constants.errors import HTTPErrorResponse
-from app.context_vars import session_id_ctx_var, user_id_ctx_var, client_id_ctx_var
+from app.app_config import get_application_config
+from app.context_vars import session_id_ctx_var, user_id_ctx_var, client_id_ctx_var, user_language_ctx_var
 from app.conversations.constants import UNEXPECTED_FAILURE_MESSAGE
 from app.conversations.experience._types import ExperienceResponse, UpdateExperienceRequest
 from app.conversations.experience.get_experience_service import get_experience_service
@@ -106,6 +107,10 @@ def add_experience_routes(conversation_router: APIRouter, authentication: Authen
             if current_user_preferences is None or session_id not in current_user_preferences.sessions:
                 raise UnauthorizedSessionAccessError(user_id, session_id)
             client_id_ctx_var.set(current_user_preferences.client_id)
+            # The linker's prompts are localized, and this request is not a conversation turn, which is what
+            # sets the language otherwise (CORE-458). Without it, every LLM step of the linker fails and the
+            # experience is linked to no skills.
+            user_language_ctx_var.set(get_application_config().language_config.default_locale)
 
             await service.link_pending_skills(session_id, skill_linker)
         except UnauthorizedSessionAccessError as e:

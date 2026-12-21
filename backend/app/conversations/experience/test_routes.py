@@ -14,7 +14,10 @@ from app.conversations.experience._types import ExperienceResponse, EXPERIENCE_T
     COMPANY_MAX_LENGTH, LOCATION_MAX_LENGTH, \
     SUMMARY_MAX_LENGTH, SKILL_LABEL_MAX_LENGTH
 from app.conversation_flows._test_harness_doubles import FakeSkillLinker
+from app.app_config import ApplicationConfig
+from app.context_vars import user_language_ctx_var
 from app.conversations.experience.routes import get_experience_service
+from app.i18n.types import Locale
 from app.conversations.experience.service import IExperienceService
 from app.conversations.routes import add_experience_routes
 from app.server_dependencies.agent_director_dependencies import get_configured_skill_linker
@@ -823,7 +826,8 @@ class TestLinkSkillsRoute:
     """Tests for POST /experiences/link-skills, which the frontend calls when a turn leaves experiences to it."""
 
     @pytest.mark.asyncio
-    async def test_links_the_pending_skills_of_the_session(self, authenticated_client_with_mocks: TestClientWithMocks):
+    async def test_links_the_pending_skills_of_the_session(self, authenticated_client_with_mocks: TestClientWithMocks,
+            setup_application_config: ApplicationConfig):  # pylint: disable=unused-argument
         client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
         # GIVEN a session the user owns
         given_session_id = get_random_session_id()
@@ -839,6 +843,30 @@ class TestLinkSkillsRoute:
         # AND expect the service to have linked the session's skills
         mocked_service.link_pending_skills.assert_awaited_once()
         assert mocked_service.link_pending_skills.await_args.args[0] == given_session_id
+
+    @pytest.mark.asyncio
+    async def test_links_in_the_language_of_the_conversation(self, authenticated_client_with_mocks: TestClientWithMocks,
+                                                             setup_application_config: ApplicationConfig):
+        client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
+        # GIVEN a session the user owns
+        given_session_id = get_random_session_id()
+        mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
+            return_value=get_mock_user_preferences(given_session_id))
+
+        # AND a service that records the language it is called in
+        actual_languages: list[Locale] = []
+
+        async def _record_language(*_args):
+            actual_languages.append(user_language_ctx_var.get())
+
+        mocked_service.link_pending_skills = AsyncMock(side_effect=_record_language)
+
+        # WHEN the frontend asks for its skills to be linked
+        response = client.post(f"/conversations/{given_session_id}/experiences/link-skills")
+
+        # THEN expect the skills to have been linked in the deployment's language, as during a turn
+        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert actual_languages == [setup_application_config.language_config.default_locale]
 
     @pytest.mark.asyncio
     async def test_forbidden_for_a_session_of_another_user(self,
@@ -859,7 +887,8 @@ class TestLinkSkillsRoute:
 
     @pytest.mark.asyncio
     async def test_internal_server_error_when_the_service_fails(self,
-                                                                authenticated_client_with_mocks: TestClientWithMocks):
+                                                                authenticated_client_with_mocks: TestClientWithMocks,
+            setup_application_config: ApplicationConfig):  # pylint: disable=unused-argument
         client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
         # GIVEN a session the user owns
         given_session_id = get_random_session_id()
