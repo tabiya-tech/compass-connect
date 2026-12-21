@@ -16,6 +16,8 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
+from pydantic import BaseModel, Field
+
 from app.agent.agent_types import LLMStats
 from app.agent.experience.timeline import Timeline
 from app.agent.experience.work_type import WorkType
@@ -150,21 +152,32 @@ def apply_skills(experience: HarnessExperience,
 # execution: background
 # ==============================================================================
 
-def merge_linked_skills(state: HarnessSessionState, linked: list[LinkedSkills]) -> list[str]:
+class MergedLinkedSkills(BaseModel):
+    """What :func:`merge_linked_skills` did with the rows of a session."""
+    applied: list[str] = Field(default_factory=list)
+    """The experiences whose skills the state took in, by ``experience_id``."""
+    done_with: list[str] = Field(default_factory=list)
+    """
+    The ``experience_id`` of every row the state no longer needs, applied or not, so the caller can delete them
+    once the state is saved.
+    """
+
+
+def merge_linked_skills(state: HarnessSessionState, linked: list[LinkedSkills]) -> MergedLinkedSkills:
     """
     Move the skills the link request found into the state.
 
     A row whose experience is gone (merged away), already linked (by the closing turn) or another one with the
-    same ID (the session was reset since) is not applied.
+    same ID (the session was reset since) is not applied, but it is still done with. Only an experience whose
+    skills were applied stops waiting for the frontend.
 
     :param state: The session state, updated in place.
-    :param linked: The finished rows of this session.
-    :return: The ``experience_id`` of every row the state has now taken in, so the caller can delete them
-        once the state is saved.
+    :param linked: The rows of this session.
+    :return: Which experiences were applied, and which rows can be deleted.
     """
-    merged: list[str] = []
+    merged = MergedLinkedSkills()
     for row in linked:
-        merged.append(row.experience_id)
+        merged.done_with.append(row.experience_id)
         experience = state.find_experience(row.experience_id)
         if experience is None or experience.skills_linked or experience.uuid != row.experience_uuid:
             continue
@@ -172,8 +185,9 @@ def merge_linked_skills(state: HarnessSessionState, linked: list[LinkedSkills]) 
                      top_skills=list(row.top_skills),
                      remaining_skills=list(row.remaining_skills),
                      normalized_title=row.normalized_title)
+        merged.applied.append(row.experience_id)
     state.experiences_awaiting_skills = [experience_id for experience_id in state.experiences_awaiting_skills
-                                         if experience_id not in merged]
+                                         if experience_id not in merged.applied]
     return merged
 
 

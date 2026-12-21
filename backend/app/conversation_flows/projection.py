@@ -39,12 +39,15 @@ async def merge_and_project_linked_skills(harness: HarnessSessionState,
     Both states are only changed in memory. A caller that saves them deletes the returned rows afterwards;
     one that does not (``GET /experiences``) leaves them for the next turn.
 
-    :return: The ``experience_id`` of every row now in ``harness``.
+    Only skills that were applied trigger the projection. A row that was not applied, such as one that arrived
+    after the interview ended, must not rewrite ``target``, or it would hide edits the user has saved since.
+
+    :return: The ``experience_id`` of every row ``harness`` no longer needs, to delete once it is saved.
     """
     merged = merge_linked_skills(harness, await repository.find_linked(harness.session_id))
-    if merged:
+    if merged.applied:
         project_to_explore_state(harness, target)
-    return merged
+    return merged.done_with
 
 
 def project_to_explore_state(harness: HarnessSessionState,

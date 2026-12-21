@@ -175,7 +175,8 @@ class TestMergeLinkedSkills:
         # AND expect it to no longer wait for the frontend
         assert not given_state.experiences_awaiting_skills
         # AND expect the row to be reported as merged, so it can be deleted
-        assert actual_merged == [given_linked.experience_id]
+        assert actual_merged.applied == [given_linked.experience_id]
+        assert actual_merged.done_with == [given_linked.experience_id]
 
     def test_an_experience_linked_since_keeps_its_skills(self):
         # GIVEN an experience the closing turn has linked already
@@ -191,7 +192,8 @@ class TestMergeLinkedSkills:
         # THEN expect the experience to keep the skills it has
         assert given_state.experiences[0].top_skills == given_top_skills
         # AND expect the row to be reported all the same, so it does not linger
-        assert actual_merged == [given_linked.experience_id]
+        assert not actual_merged.applied
+        assert actual_merged.done_with == [given_linked.experience_id]
 
     def test_the_skills_of_an_experience_that_no_longer_exists_are_dropped(self):
         # GIVEN a session with one experience
@@ -205,7 +207,8 @@ class TestMergeLinkedSkills:
         # THEN expect the experience that is there to be untouched
         assert given_state.experiences[0].skills_linked is False
         # AND expect the row to be reported, so it does not linger
-        assert actual_merged == [given_linked.experience_id]
+        assert not actual_merged.applied
+        assert actual_merged.done_with == [given_linked.experience_id]
 
 
     def test_skills_found_before_the_session_was_reset_are_dropped(self):
@@ -215,6 +218,8 @@ class TestMergeLinkedSkills:
         # AND the session was reset since, so its new first experience has the same ID
         given_new_state = _given_state_with(make_experience(SELLING_TOMATOES, SELF))
         assert given_new_state.experiences[0].experience_id == given_linked.experience_id
+        # AND the new experience is waiting for the frontend to link it
+        given_new_state.experiences_awaiting_skills = [given_new_state.experiences[0].experience_id]
 
         # WHEN they are merged into the reset session
         actual_merged = merge_linked_skills(given_new_state, [given_linked])
@@ -222,8 +227,11 @@ class TestMergeLinkedSkills:
         # THEN expect the new experience not to get the old one's skills
         assert given_new_state.experiences[0].skills_linked is False
         assert not given_new_state.experiences[0].top_skills
+        # AND expect it to still be waiting for the frontend, since it is not linked
+        assert given_new_state.experiences_awaiting_skills == [given_new_state.experiences[0].experience_id]
         # AND expect the row to be reported, so it is deleted
-        assert actual_merged == [given_linked.experience_id]
+        assert not actual_merged.applied
+        assert actual_merged.done_with == [given_linked.experience_id]
 
 
 class TestLinkForFrontend:
