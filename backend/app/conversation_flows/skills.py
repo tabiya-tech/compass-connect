@@ -225,15 +225,19 @@ async def _link_and_save(session_id: int,  # pylint: disable=too-many-arguments 
         logger.error("Session %s: could not link skills for experience %s ('%s'): %s. "
                      "It is released and linked again later.",
                      session_id, experience.experience_id, experience.title, error, exc_info=error)
-        await repository.release(session_id, experience.experience_id)
+        await repository.release(session_id, experience.experience_id, started_at=started_at)
         return
 
-    await repository.save_linked(LinkedSkills(session_id=session_id,
-                                              experience_id=experience.experience_id,
-                                              status="done",
-                                              started_at=started_at,
-                                              top_skills=list(response.top_skills),
-                                              remaining_skills=list(response.remaining_skills),
-                                              normalized_title=_normalized_title_of(response)))
+    saved = await repository.save_linked(LinkedSkills(session_id=session_id,
+                                                      experience_id=experience.experience_id,
+                                                      status="done",
+                                                      started_at=started_at,
+                                                      top_skills=list(response.top_skills),
+                                                      remaining_skills=list(response.remaining_skills),
+                                                      normalized_title=_normalized_title_of(response)))
+    if not saved:
+        logger.warning("Session %s: dropped the skills found for experience %s ('%s'): its claim was taken over "
+                       "or the interview has ended since.", session_id, experience.experience_id, experience.title)
+        return
     logger.info("Session %s: linked experience %s ('%s') to %d top skills for the frontend.",
                 session_id, experience.experience_id, experience.title, len(response.top_skills))

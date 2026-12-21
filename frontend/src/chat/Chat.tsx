@@ -321,22 +321,32 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
 
   // A conversation flow that links skills in the background leaves the linking to us. Once it is done the
   // skills are in the experiences; if it fails, the next turn or the closing turn links them instead.
-  // One request at a time: a turn that ends while it runs leaves the same experiences, which it is already linking.
+  // One request at a time. The backend links the experiences pending when a request starts, so a turn that
+  // leaves more while one runs gets a follow-up request once it is done, rather than being dropped.
   const isLinkingSkillsRef = useRef(false);
+  const hasMorePendingSkillsRef = useRef(false);
   const linkPendingSkills = useCallback(
     (sessionId: number) => {
-      if (isLinkingSkillsRef.current) return;
+      if (isLinkingSkillsRef.current) {
+        hasMorePendingSkillsRef.current = true;
+        return;
+      }
       isLinkingSkillsRef.current = true;
-      ExperienceService.getInstance()
-        .linkSkills(sessionId)
-        .then(async () => {
-          setExploredExperiencesNotification(true);
-          await fetchExperiences();
-        })
-        .catch((error) => console.error(new ChatError("Failed to link the skills of the experiences:", error)))
-        .finally(() => {
-          isLinkingSkillsRef.current = false;
-        });
+      const linkUntilNothingIsPending = async () => {
+        do {
+          hasMorePendingSkillsRef.current = false;
+          try {
+            await ExperienceService.getInstance().linkSkills(sessionId);
+            setExploredExperiencesNotification(true);
+            await fetchExperiences();
+          } catch (error) {
+            // The next turn or the closing turn links them instead
+            console.error(new ChatError("Failed to link the skills of the experiences:", error));
+          }
+        } while (hasMorePendingSkillsRef.current);
+        isLinkingSkillsRef.current = false;
+      };
+      void linkUntilNothingIsPending();
     },
     [fetchExperiences]
   );
@@ -518,6 +528,11 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
         setCurrentPhase((_previousCurrentPhase) => {
           return parseConversationPhase(history.current_phase, _previousCurrentPhase);
         });
+
+        // A link request may have failed, or the page been reloaded while it ran: pick up where it left off
+        if (history.experiences_pending_skills?.length) {
+          linkPendingSkills(sessionId);
+        }
         return true;
       } catch (e) {
         console.error(new ChatError("Failed to initialize chat", e));
@@ -536,6 +551,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
       newSessionEnabled,
       t,
       bwsSubmitHandler,
+      linkPendingSkills,
     ]
   );
 

@@ -51,18 +51,24 @@ class ILinkedSkillsRepository(ABC):
         raise NotImplementedError()
 
     @abstractmethod
-    async def save_linked(self, linked: LinkedSkills) -> None:
+    async def save_linked(self, linked: LinkedSkills) -> bool:
         """
         Save the skills found for a claimed experience, replacing its claim.
 
+        Only the claim ``linked.started_at`` names is replaced. A claim another request took over, or one
+        deleted since (the interview closed, or the session was reset), is left alone and the skills dropped.
+
+        :return: Whether the skills were saved.
         :raises Exception: if any database error occurs
         """
         raise NotImplementedError()
 
     @abstractmethod
-    async def release(self, session_id: int, experience_id: str) -> None:
+    async def release(self, session_id: int, experience_id: str, *, started_at: datetime) -> None:
         """
         Drop the claim on an experience whose linking failed, so it can be linked again.
+
+        Only the claim ``started_at`` names is dropped, never one another request took over.
 
         :raises Exception: if any database error occurs
         """
@@ -119,17 +125,27 @@ class LinkedSkillsRepository(ILinkedSkillsRepository):
             return False
         return True
 
-    async def save_linked(self, linked: LinkedSkills) -> None:
-        await self._collection.replace_one(
-            {"session_id": {"$eq": linked.session_id}, "experience_id": {"$eq": linked.experience_id}},
-            linked.model_dump(),
-            upsert=True,
+    async def save_linked(self, linked: LinkedSkills) -> bool:
+        # No upsert: a claim that is gone must stay gone, or a late result would outlive the session's cleanup.
+        result = await self._collection.update_one(
+            self._own_claim(linked.session_id, linked.experience_id, linked.started_at),
+            {"$set": {"status": "done",
+                      "top_skills": [skill.model_dump() for skill in linked.top_skills],
+                      "remaining_skills": [skill.model_dump() for skill in linked.remaining_skills],
+                      "normalized_title": linked.normalized_title}},
         )
+        return result.modified_count == 1
 
-    async def release(self, session_id: int, experience_id: str) -> None:
-        await self._collection.delete_one({"session_id": {"$eq": session_id},
-                                           "experience_id": {"$eq": experience_id},
-                                           "status": {"$eq": "linking"}})
+    async def release(self, session_id: int, experience_id: str, *, started_at: datetime) -> None:
+        await self._collection.delete_one(self._own_claim(session_id, experience_id, started_at))
+
+    @staticmethod
+    def _own_claim(session_id: int, experience_id: str, started_at: datetime) -> dict:
+        """The claim a request made, and only while it still holds it."""
+        return {"session_id": {"$eq": session_id},
+                "experience_id": {"$eq": experience_id},
+                "status": {"$eq": "linking"},
+                "started_at": {"$eq": started_at}}
 
     async def find_linked(self, session_id: int) -> list[LinkedSkills]:
         cursor = self._collection.find({"session_id": {"$eq": session_id}, "status": {"$eq": "done"}},

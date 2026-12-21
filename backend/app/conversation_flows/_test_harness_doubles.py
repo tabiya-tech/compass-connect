@@ -133,13 +133,19 @@ class FakeLinkedSkillsRepository(ILinkedSkillsRepository):
                                                               status="linking", started_at=started_at)
         return True
 
-    async def save_linked(self, linked: LinkedSkills) -> None:
+    async def save_linked(self, linked: LinkedSkills) -> bool:
+        if not self._holds_claim(linked.session_id, linked.experience_id, linked.started_at):
+            return False
         self.rows[(linked.session_id, linked.experience_id)] = linked
+        return True
 
-    async def release(self, session_id: int, experience_id: str) -> None:
-        existing = self.rows.get((session_id, experience_id))
-        if existing is not None and existing.status == "linking":
+    async def release(self, session_id: int, experience_id: str, *, started_at: datetime) -> None:
+        if self._holds_claim(session_id, experience_id, started_at):
             del self.rows[(session_id, experience_id)]
+
+    def _holds_claim(self, session_id: int, experience_id: str, started_at: datetime) -> bool:
+        existing = self.rows.get((session_id, experience_id))
+        return existing is not None and existing.status == "linking" and existing.started_at == started_at
 
     async def find_linked(self, session_id: int) -> list[LinkedSkills]:
         return [row for (row_session_id, _), row in self.rows.items()

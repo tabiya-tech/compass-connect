@@ -35,8 +35,15 @@ def _linked(experience_id: str, session_id: int = SESSION_ID) -> LinkedSkills:
                         normalized_title=f"Normalized {experience_id}")
 
 
-async def _claim(repository: LinkedSkillsRepository, experience_id: str, *, at: datetime) -> bool:
-    return await repository.claim(SESSION_ID, experience_id, started_at=at, stale_before=at - CLAIM_TIMEOUT)
+async def _claim(repository: LinkedSkillsRepository, experience_id: str, *, at: datetime,
+                 session_id: int = SESSION_ID) -> bool:
+    return await repository.claim(session_id, experience_id, started_at=at, stale_before=at - CLAIM_TIMEOUT)
+
+
+async def _link(repository: LinkedSkillsRepository, linked: LinkedSkills) -> None:
+    """Claim the experience and save its skills, as a link request does."""
+    await _claim(repository, linked.experience_id, at=linked.started_at, session_id=linked.session_id)
+    assert await repository.save_linked(linked) is True
 
 
 @pytest.mark.asyncio
@@ -81,7 +88,7 @@ class TestClaim:
     async def test_an_experience_already_linked_cannot_be_claimed(self, get_db: Awaitable[AsyncIOMotorDatabase]):
         # GIVEN an experience that is linked and waiting to be merged
         repository = LinkedSkillsRepository(await get_db)
-        await repository.save_linked(_linked("exp_0"))
+        await _link(repository, _linked("exp_0"))
 
         # WHEN it is claimed, even long after
         actual = await _claim(repository, "exp_0", at=_now() + CLAIM_TIMEOUT * 2)
@@ -94,7 +101,7 @@ class TestClaim:
         repository = LinkedSkillsRepository(await get_db)
         given_now = _now()
         await _claim(repository, "exp_0", at=given_now)
-        await repository.release(SESSION_ID, "exp_0")
+        await repository.release(SESSION_ID, "exp_0", started_at=given_now)
 
         # WHEN it is claimed again
         actual = await _claim(repository, "exp_0", at=given_now)
@@ -111,9 +118,9 @@ class TestFindLinked:
         # GIVEN a linked experience, one still being linked, and one linked in another session
         repository = LinkedSkillsRepository(await get_db)
         given_linked = _linked("exp_0")
-        await repository.save_linked(given_linked)
+        await _link(repository, given_linked)
         await _claim(repository, "exp_1", at=_now())
-        await repository.save_linked(_linked("exp_0", session_id=OTHER_SESSION_ID))
+        await _link(repository, _linked("exp_0", session_id=OTHER_SESSION_ID))
 
         # WHEN the linked experiences of the session are found
         actual = await repository.find_linked(SESSION_ID)
@@ -133,9 +140,9 @@ class TestDelete:
         # GIVEN two linked experiences of a session, and one of another session with the same id
         db = await get_db
         repository = LinkedSkillsRepository(db)
-        await repository.save_linked(_linked("exp_0"))
-        await repository.save_linked(_linked("exp_1"))
-        await repository.save_linked(_linked("exp_0", session_id=OTHER_SESSION_ID))
+        await _link(repository, _linked("exp_0"))
+        await _link(repository, _linked("exp_1"))
+        await _link(repository, _linked("exp_0", session_id=OTHER_SESSION_ID))
 
         # WHEN the first one is deleted
         await repository.delete(SESSION_ID, ["exp_0"])
@@ -148,9 +155,9 @@ class TestDelete:
     async def test_every_row_of_a_finished_session_is_deleted(self, get_db: Awaitable[AsyncIOMotorDatabase]):
         # GIVEN a linked experience and a claim of a session, and a row of another session
         repository = LinkedSkillsRepository(await get_db)
-        await repository.save_linked(_linked("exp_0"))
+        await _link(repository, _linked("exp_0"))
         await _claim(repository, "exp_1", at=_now())
-        await repository.save_linked(_linked("exp_0", session_id=OTHER_SESSION_ID))
+        await _link(repository, _linked("exp_0", session_id=OTHER_SESSION_ID))
 
         # WHEN the session's rows are deleted
         await repository.delete_session(SESSION_ID)
@@ -160,3 +167,56 @@ class TestDelete:
         assert await _claim(repository, "exp_1", at=_now()) is True
         # AND expect the other session's row to be untouched
         assert len(await repository.find_linked(OTHER_SESSION_ID)) == 1
+
+
+@pytest.mark.asyncio
+class TestClaimOwnership:
+    """Tests for a request only ever finishing or dropping the claim it made itself."""
+
+    async def test_a_result_whose_claim_was_taken_over_is_dropped(self, get_db: Awaitable[AsyncIOMotorDatabase]):
+        # GIVEN a request that claimed an experience and ran past the timeout
+        repository = LinkedSkillsRepository(await get_db)
+        given_then = _now()
+        await _claim(repository, "exp_0", at=given_then)
+        # AND another request that took the claim over
+        await _claim(repository, "exp_0", at=given_then + CLAIM_TIMEOUT * 2)
+
+        # WHEN the first request saves what it found
+        actual = await repository.save_linked(_linked("exp_0").model_copy(update={"started_at": given_then}))
+
+        # THEN expect its result to be dropped, and the other request to keep its claim
+        assert actual is False
+        assert await repository.find_linked(SESSION_ID) == []
+        assert await _claim(repository, "exp_0", at=given_then + CLAIM_TIMEOUT * 2) is False
+
+    async def test_a_failed_request_does_not_release_a_claim_taken_over(self,
+                                                                        get_db: Awaitable[AsyncIOMotorDatabase]):
+        # GIVEN a claim that another request took over
+        repository = LinkedSkillsRepository(await get_db)
+        given_then = _now()
+        await _claim(repository, "exp_0", at=given_then)
+        given_takeover = given_then + CLAIM_TIMEOUT * 2
+        await _claim(repository, "exp_0", at=given_takeover)
+
+        # WHEN the first request fails and releases its claim
+        await repository.release(SESSION_ID, "exp_0", started_at=given_then)
+
+        # THEN expect the other request's claim to still hold
+        assert await _claim(repository, "exp_0", at=given_takeover + timedelta(seconds=1)) is False
+
+    async def test_a_result_that_arrives_after_the_session_was_cleaned_up_is_dropped(
+            self, get_db: Awaitable[AsyncIOMotorDatabase]):
+        # GIVEN a request that claimed an experience
+        db = await get_db
+        repository = LinkedSkillsRepository(db)
+        given_linked = _linked("exp_0")
+        await _claim(repository, "exp_0", at=given_linked.started_at)
+        # AND the interview ended, which deleted the session's rows
+        await repository.delete_session(SESSION_ID)
+
+        # WHEN the request saves what it found
+        actual = await repository.save_linked(given_linked)
+
+        # THEN expect it to be dropped rather than recreate a row nothing will ever merge
+        assert actual is False
+        assert await db.get_collection(Collections.HARNESS_LINKED_SKILLS).count_documents({}) == 0

@@ -13,6 +13,7 @@ from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import ApplicationState
 from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository
 from app.conversation_flows.projection import merge_and_project_linked_skills
+from app.conversation_flows.state import HarnessSessionState
 from app.conversation_memory.conversation_memory_manager import IConversationMemoryManager
 from app.conversations.reactions.repository import IReactionRepository
 from app.conversations.types import ConversationResponse
@@ -144,6 +145,9 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
                    filter_pii: bool) -> ConversationResponse:
         if clear_memory:
             await self._application_state_metrics_recorder.delete_state(session_id)
+            # The new state hands out the same experience IDs again: skills a link request saves for the old
+            # ones must not be merged into the new ones. Without its claim, a late result is dropped.
+            await self._linked_skills_repository.delete_session(session_id)
         if filter_pii:
             user_input = await sensitive_filter.obfuscate(user_input)
 
@@ -266,12 +270,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         await self._application_state_metrics_recorder.save_state(state, user_id)
         # Only once the state holds them: until then, the rows are the only copy of those skills.
         if state.harness_session_state is not None:
-            if state.harness_session_state.finished:
-                # The closing turn linked whatever was left, so a claim a request never finished, or skills
-                # that arrive from now on, would never be merged.
-                await self._linked_skills_repository.delete_session(session_id)
-            else:
-                await self._linked_skills_repository.delete(session_id, merged_linked_skills)
+            await self._clean_up_linked_skills(state.harness_session_state, merged_linked_skills)
 
         return ConversationResponse(
             messages=response,
@@ -305,6 +304,24 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
             experiences_pending_skills=_experiences_pending_skills(state),
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
+
+    async def _clean_up_linked_skills(self, harness_state: HarnessSessionState, merged: list[str]) -> None:
+        """
+        Forget the linked skills the saved state now holds, or every row once the interview is over.
+
+        The turn is saved by now, so a failure here must not fail it: a merged row left behind is skipped and
+        reported as merged again on the next turn, and is deleted then.
+        """
+        try:
+            if harness_state.finished:
+                # The closing turn linked whatever was left, so a claim a request never finished, or skills
+                # that arrive from now on, would never be merged.
+                await self._linked_skills_repository.delete_session(harness_state.session_id)
+            else:
+                await self._linked_skills_repository.delete(harness_state.session_id, merged)
+        except Exception as error:  # pylint: disable=broad-exception-caught  # the turn is saved already
+            self._logger.error("Session %s: could not clean up the linked skills: %s",
+                               harness_state.session_id, error, exc_info=error)
 
     def _should_save_preference_vector(self, state: ApplicationState) -> bool:
         """

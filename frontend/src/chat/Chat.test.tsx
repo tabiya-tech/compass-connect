@@ -1886,8 +1886,11 @@ describe("Chat", () => {
         experiences_pending_skills: ["exp_0"],
       };
       givenAConversationThatStartsWith(givenResponse, givenActiveSessionId);
-      // AND linking the skills succeeds
-      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+      // AND linking the skills succeeds when the test lets it
+      let resolveLinkSkills!: () => void;
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockImplementation(() => new Promise<void>((resolve) => (resolveLinkSkills = resolve)));
       mockGetExperiences.mockResolvedValue([]);
 
       // WHEN the chat is rendered
@@ -1902,16 +1905,22 @@ describe("Chat", () => {
       await waitFor(() => {
         expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId);
       });
-      // AND expect the experiences to be fetched again once they are linked
-      await waitFor(() => {
-        expect(ExperienceService.prototype.getExperiences).toHaveBeenCalledWith(givenActiveSessionId);
+      // AND WHEN the linking is done
+      const fetchesBeforeLinking = mockGetExperiences.mock.calls.length;
+      await act(async () => {
+        resolveLinkSkills();
       });
+      // THEN expect the experiences to be fetched once more, to show the skills
+      await waitFor(() => {
+        expect(mockGetExperiences).toHaveBeenCalledTimes(fetchesBeforeLinking + 1);
+      });
+      expect(mockGetExperiences).toHaveBeenLastCalledWith(givenActiveSessionId);
       // AND expect no errors or warnings to have occurred
       expect(console.error).not.toHaveBeenCalled();
       expect(console.warn).not.toHaveBeenCalled();
     });
 
-    test("should not start a second link request while one is still running", async () => {
+    test("should link what a turn leaves during a running request once that request is done", async () => {
       // GIVEN a first turn that leaves an experience to the frontend to link
       const givenActiveSessionId = 123;
       const givenPendingResponse: ConversationResponse = {
@@ -1922,9 +1931,10 @@ describe("Chat", () => {
       // AND a second turn that leaves the same experience, since it is not linked yet
       jest.spyOn(ChatService.getInstance(), "sendMessage").mockResolvedValueOnce(givenPendingResponse);
       // AND linking takes longer than the next turn
+      const resolvers: Array<() => void> = [];
       const linkSkillsSpy = jest
         .spyOn(ExperienceService.prototype, "linkSkills")
-        .mockImplementation(() => new Promise<void>(() => {}));
+        .mockImplementation(() => new Promise<void>((resolve) => resolvers.push(resolve)));
 
       // WHEN the chat is rendered
       render(<Chat />);
@@ -1940,8 +1950,56 @@ describe("Chat", () => {
         expect(ChatService.getInstance().sendMessage).toHaveBeenCalledTimes(2);
       });
 
-      // THEN expect no second link request
+      // THEN expect no second link request while the first one runs
       expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
+
+      // AND WHEN the first one is done
+      await act(async () => {
+        resolvers[0]();
+      });
+      // THEN expect a follow-up request for what the second turn left
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
+      });
+      expect(linkSkillsSpy).toHaveBeenLastCalledWith(givenActiveSessionId);
+    });
+
+    test("should link the pending skills when the conversation is loaded from its history", async () => {
+      // GIVEN a logged-in user with an active session
+      const givenActiveSessionId = 123;
+      const givenUser: TabiyaUser = getMockUser();
+      AuthenticationStateService.getInstance().setUser(givenUser);
+      UserPreferencesStateService.getInstance().setUserPreferences(
+        getMockUserPreferences(givenUser, givenActiveSessionId)
+      );
+      // AND a history that still has an experience to link, e.g. after a reload while it was being linked
+      jest.spyOn(ChatService.getInstance(), "getChatHistory").mockResolvedValue({
+        ...getMockConversationResponse(
+          [
+            {
+              message_id: nanoid(),
+              message: "What work have you done for someone else for pay?",
+              sent_at: new Date().toISOString(),
+              sender: ConversationMessageSender.COMPASS,
+              reaction: null,
+            },
+          ],
+          ConversationPhase.COLLECT_EXPERIENCES,
+          10
+        ),
+        experiences_pending_skills: ["exp_0"],
+      });
+      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+
+      // WHEN the chat is rendered
+      render(<Chat />);
+      await assertChatInitialized();
+
+      // THEN expect the pending skills to be linked without the user sending a message
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId);
+      });
+      expect(ChatService.getInstance().sendMessage).not.toHaveBeenCalled();
     });
 
     test("should not link anything when a turn leaves no experiences to link", async () => {
