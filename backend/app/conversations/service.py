@@ -146,7 +146,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         if clear_memory:
             await self._application_state_metrics_recorder.delete_state(session_id)
             # The new state hands out the same experience IDs again: skills a link request saves for the old
-            # ones must not be merged into the new ones. Without its claim, a late result is dropped.
+            # ones must not be merged into the new ones: merging also checks the experience's uuid.
             await self._linked_skills_repository.delete_session(session_id)
         if filter_pii:
             user_input = await sensitive_filter.obfuscate(user_input)
@@ -314,8 +314,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         """
         try:
             if harness_state.finished:
-                # The closing turn linked whatever was left, so a claim a request never finished, or skills
-                # that arrive from now on, would never be merged.
+                # The closing turn linked whatever was left, so rows left now would never be merged.
                 await self._linked_skills_repository.delete_session(harness_state.session_id)
             else:
                 await self._linked_skills_repository.delete(harness_state.session_id, merged)

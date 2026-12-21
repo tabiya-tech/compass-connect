@@ -731,7 +731,7 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         given_linked = LinkedSkills(session_id=session_id,
                                     experience_id=given_state.harness_session_state.experiences[0].experience_id,
                                     experience_uuid=given_state.harness_session_state.experiences[0].uuid,
-                                    status="done", started_at=datetime.now(timezone.utc),
+                                    linked_at=datetime.now(timezone.utc),
                                     top_skills=[a_skill("washing vehicles")])
         mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
         mock_metrics_recorder.save_state = AsyncMock()

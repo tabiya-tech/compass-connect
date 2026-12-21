@@ -8,7 +8,7 @@ import pytest
 from app.agent.experience.work_type import WorkType
 from app.conversation_flows._test_harness_doubles import FakeLinkedSkillsRepository, FakeSkillLinker, a_skill
 from app.conversation_flows.linked_skills_repository import LinkedSkills
-from app.conversation_flows.skills import LINK_CLAIM_TIMEOUT, link_experiences, link_for_frontend, \
+from app.conversation_flows.skills import link_experiences, link_for_frontend, \
     merge_linked_skills
 from app.conversation_flows.stages._test_fixtures import SELF, UNPAID, WAGED, make_bundle, make_experience, make_state
 from app.conversation_flows.state import HarnessSessionState
@@ -146,8 +146,8 @@ class TestLinkExperiences:
 def _given_linked(state: HarnessSessionState, experience_id: str, title: str) -> LinkedSkills:
     experience = state.find_experience(experience_id)
     return LinkedSkills(session_id=state.session_id, experience_id=experience_id,
-                        experience_uuid=experience.uuid if experience is not None else None, status="done",
-                        started_at=datetime.now(timezone.utc),
+                        experience_uuid=experience.uuid if experience is not None else f"uuid of {experience_id}",
+                        linked_at=datetime.now(timezone.utc),
                         top_skills=[a_skill(f"top skill of {title}")],
                         remaining_skills=[a_skill(f"other skill of {title}")],
                         normalized_title=f"Normalized {title}")
@@ -256,41 +256,24 @@ class TestLinkForFrontend:
         assert [experience.skills_linked for experience in given_state.experiences] == [False, False]
 
     @pytest.mark.asyncio
-    async def test_an_experience_another_request_is_linking_is_skipped(self):
+    async def test_a_request_that_starts_while_another_is_linking_links_too_and_the_last_to_finish_wins(self):
         # GIVEN an experience left to the frontend
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
         given_state.experiences_awaiting_skills = ["exp_0"]
-        # AND another request that started linking it a moment ago
-        given_repository = FakeLinkedSkillsRepository([LinkedSkills(
-            session_id=given_state.session_id, experience_id="exp_0", status="linking",
-            started_at=datetime.now(timezone.utc))])
-        given_linker = FakeSkillLinker()
+        given_repository = FakeLinkedSkillsRepository()
+        # AND a linker that only answers once both requests have reached it
+        given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
 
-        # WHEN the frontend asks for it to be linked again
-        await link_for_frontend(given_state, repository=given_repository, skill_linker=given_linker,
-                                country_of_user=Country.KENYA)
+        # WHEN a second request starts before the first one has finished
+        await asyncio.gather(*(link_for_frontend(given_state, repository=given_repository, skill_linker=given_linker,
+                                                 country_of_user=Country.KENYA) for _ in range(2)))
 
-        # THEN expect it not to be linked twice
-        assert not given_linker.calls
-
-    @pytest.mark.asyncio
-    async def test_an_experience_whose_request_died_is_linked_again(self):
-        # GIVEN an experience left to the frontend
-        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
-        given_state.experiences_awaiting_skills = ["exp_0"]
-        # AND a request that started linking it too long ago to still be running
-        given_repository = FakeLinkedSkillsRepository([LinkedSkills(
-            session_id=given_state.session_id, experience_id="exp_0", status="linking",
-            started_at=datetime.now(timezone.utc) - LINK_CLAIM_TIMEOUT * 2)])
-        given_linker = FakeSkillLinker()
-
-        # WHEN the frontend asks for it to be linked
-        await link_for_frontend(given_state, repository=given_repository, skill_linker=given_linker,
-                                country_of_user=Country.KENYA)
-
-        # THEN expect it to have been linked
-        assert [call.experience_title for call in given_linker.calls] == [WASHING_CARS]
-        assert len(await given_repository.find_linked(given_state.session_id)) == 1
+        # THEN expect both to have linked it, rather than the second waiting on the first
+        assert given_linker.max_in_flight == 2
+        # AND expect one row for it, with the skills the linker found
+        actual_linked = await given_repository.find_linked(given_state.session_id)
+        assert [row.experience_id for row in actual_linked] == ["exp_0"]
+        assert [skill.preferredLabel for skill in actual_linked[0].top_skills] == [f"top skill of {WASHING_CARS}"]
 
     @pytest.mark.asyncio
     async def test_an_experience_linked_already_is_skipped(self):
@@ -307,7 +290,7 @@ class TestLinkForFrontend:
         assert not given_linker.calls
 
     @pytest.mark.asyncio
-    async def test_an_experience_whose_linking_fails_is_released_and_the_others_saved(self):
+    async def test_an_experience_whose_linking_fails_saves_nothing_and_the_others_are_saved(self):
         # GIVEN two experiences left to the frontend
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED),
                                         make_experience(SELLING_TOMATOES, SELF))
@@ -322,5 +305,5 @@ class TestLinkForFrontend:
 
         # THEN expect the other one to be saved
         assert [row.experience_id for row in await given_repository.find_linked(given_state.session_id)] == ["exp_1"]
-        # AND expect the failed one to hold no claim, so the next request can link it
+        # AND expect nothing saved for the failed one, so the next request or the closing turn links it
         assert (given_state.session_id, "exp_0") not in given_repository.rows

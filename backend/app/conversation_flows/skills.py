@@ -14,7 +14,7 @@ request of its own, which leaves the skills in an :class:`ILinkedSkillsRepositor
 """
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from app.agent.agent_types import LLMStats
 from app.agent.experience.timeline import Timeline
@@ -26,9 +26,6 @@ from app.countries import Country
 from app.vector_search.esco_entities import SkillEntity
 
 logger = logging.getLogger(__name__)
-
-LINK_CLAIM_TIMEOUT = timedelta(minutes=5)
-"""How long a link request may hold an experience before another request may link it instead."""
 
 
 def work_type_of(experience: HarnessExperience) -> WorkType | None:
@@ -189,34 +186,26 @@ async def link_for_frontend(state: HarnessSessionState,
     Link the experiences the last turn left to the frontend, and save the skills to ``repository``.
 
     ``state`` is read, never saved: a turn may be running at the same time and would overwrite it. An
-    experience another request is linking, or that is linked already, is skipped. One that fails is
-    released, so the next request or the closing turn links it.
+    experience that is linked already is skipped. Another request may be linking the same experiences: both
+    run, and the one that finishes last saves over the other. One that fails saves nothing, so the next request
+    or the closing turn links it.
 
     :param state: The session state as it was saved.
     :param repository: Where the skills are left for :func:`merge_linked_skills`.
     :param skill_linker: The linker this deployment is configured with.
     :param country_of_user: The country the skills are linked for.
     """
-    started_at = datetime.now(timezone.utc)
-    claimed: list[HarnessExperience] = []
-    for experience_id in state.experiences_awaiting_skills:
-        experience = state.find_experience(experience_id)
-        if experience is None or experience.skills_linked:
-            continue
-        if await repository.claim(state.session_id, experience_id,
-                                  started_at=started_at, stale_before=started_at - LINK_CLAIM_TIMEOUT):
-            claimed.append(experience)
-
-    await asyncio.gather(*(_link_and_save(state.session_id, experience, started_at=started_at,
-                                          repository=repository, skill_linker=skill_linker,
-                                          country_of_user=country_of_user)
-                           for experience in claimed))
+    experiences = [experience for experience in (state.find_experience(experience_id)
+                                                 for experience_id in state.experiences_awaiting_skills)
+                   if experience is not None and not experience.skills_linked]
+    await asyncio.gather(*(_link_and_save(state.session_id, experience, repository=repository,
+                                          skill_linker=skill_linker, country_of_user=country_of_user)
+                           for experience in experiences))
 
 
-async def _link_and_save(session_id: int,  # pylint: disable=too-many-arguments  # keyword-only after the first two
+async def _link_and_save(session_id: int,
                          experience: HarnessExperience,
                          *,
-                         started_at: datetime,
                          repository: ILinkedSkillsRepository,
                          skill_linker: ISkillLinker,
                          country_of_user: Country) -> None:
@@ -224,22 +213,16 @@ async def _link_and_save(session_id: int,  # pylint: disable=too-many-arguments 
         response = await _call_linker(experience, skill_linker=skill_linker, country_of_user=country_of_user)
     except Exception as error:  # pylint: disable=broad-exception-caught  # one failure must not stop the others
         logger.error("Session %s: could not link skills for experience %s ('%s'): %s. "
-                     "It is released and linked again later.",
+                     "It is linked again by the next request or the closing turn.",
                      session_id, experience.experience_id, experience.title, error, exc_info=error)
-        await repository.release(session_id, experience.experience_id, started_at=started_at)
         return
 
-    saved = await repository.save_linked(LinkedSkills(session_id=session_id,
-                                                      experience_id=experience.experience_id,
-                                                      experience_uuid=experience.uuid,
-                                                      status="done",
-                                                      started_at=started_at,
-                                                      top_skills=list(response.top_skills),
-                                                      remaining_skills=list(response.remaining_skills),
-                                                      normalized_title=_normalized_title_of(response)))
-    if not saved:
-        logger.warning("Session %s: dropped the skills found for experience %s ('%s'): its claim was taken over "
-                       "or the interview has ended since.", session_id, experience.experience_id, experience.title)
-        return
+    await repository.save_linked(LinkedSkills(session_id=session_id,
+                                              experience_id=experience.experience_id,
+                                              experience_uuid=experience.uuid,
+                                              linked_at=datetime.now(timezone.utc),
+                                              top_skills=list(response.top_skills),
+                                              remaining_skills=list(response.remaining_skills),
+                                              normalized_title=_normalized_title_of(response)))
     logger.info("Session %s: linked experience %s ('%s') to %d top skills for the frontend.",
                 session_id, experience.experience_id, experience.title, len(response.top_skills))

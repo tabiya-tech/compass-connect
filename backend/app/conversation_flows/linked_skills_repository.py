@@ -3,37 +3,41 @@ The skills the frontend's link request found for a harness session, kept apart f
 
 A turn saves the whole :class:`~app.conversation_flows.state.HarnessSessionState`. The link request runs
 alongside turns, so it never writes that state: it writes here, and whoever reads the state next (the next
-turn, ``GET /experiences``) merges the finished rows in. A row is also the lock that stops two link requests
-from linking the same experience at once.
+turn, ``GET /experiences``) merges the rows in.
+
+Link requests do not wait for one another. Linking is slow, so a second request often starts before the first
+has finished, and one that dies must not hold up the next. Each one saves what it found over what is there, and
+the last to finish wins; the linker gives the same skills for the same experience, so nothing is lost.
 """
 from abc import ABC, abstractmethod
-from datetime import datetime
-from typing import Literal
+from datetime import datetime, timedelta
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, ConfigDict, Field
-from pymongo.errors import DuplicateKeyError
 
 from app.server_dependencies.database_collections import Collections
 from app.vector_search.esco_entities import SkillEntity
 
-LinkedSkillsStatus = Literal["linking", "done"]
+LINKED_SKILLS_TTL = timedelta(days=1)
+"""
+How long a row is kept. A row is normally merged and deleted on the next turn; this only cleans up the ones
+nothing will merge, such as a result that arrives after the interview has ended.
+"""
 
 
 class LinkedSkills(BaseModel):
-    """One experience of a session: being linked, or linked and waiting to be merged into the state."""
+    """The skills found for one experience of a session, waiting to be merged into the state."""
     model_config = ConfigDict(extra="forbid")
 
     session_id: int
     experience_id: str
-    experience_uuid: str | None = None
+    experience_uuid: str
     """
-    The ``uuid`` of the experience that was linked, set with the skills. Experience IDs start again at
-    ``exp_0`` when a session is reset, so the ID alone cannot tell a reset session's experience from the old one.
+    The ``uuid`` of the experience that was linked. Experience IDs start again at ``exp_0`` when a session is
+    reset, so the ID alone cannot tell a reset session's experience from the old one.
     """
-    status: LinkedSkillsStatus
-    started_at: datetime
-    """When the link request claimed the experience."""
+    linked_at: datetime
+    """When the skills were found. The TTL index expires the row from it."""
     top_skills: list[SkillEntity] = Field(default_factory=list)
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
     normalized_title: str | None = None
@@ -43,37 +47,9 @@ class ILinkedSkillsRepository(ABC):
     """Where the link request leaves the skills it found."""
 
     @abstractmethod
-    async def claim(self, session_id: int, experience_id: str, *, started_at: datetime,
-                    stale_before: datetime) -> bool:
+    async def save_linked(self, linked: LinkedSkills) -> None:
         """
-        Mark the experience as being linked, unless another request is linking it or it is already linked.
-
-        A claim older than ``stale_before`` is taken over: the request that made it died or timed out.
-
-        :return: Whether the caller may link the experience.
-        :raises Exception: if any database error occurs
-        """
-        raise NotImplementedError()
-
-    @abstractmethod
-    async def save_linked(self, linked: LinkedSkills) -> bool:
-        """
-        Save the skills found for a claimed experience, replacing its claim.
-
-        Only the claim ``linked.started_at`` names is replaced. A claim another request took over, or one
-        deleted since (the interview closed, or the session was reset), is left alone and the skills dropped.
-
-        :return: Whether the skills were saved.
-        :raises Exception: if any database error occurs
-        """
-        raise NotImplementedError()
-
-    @abstractmethod
-    async def release(self, session_id: int, experience_id: str, *, started_at: datetime) -> None:
-        """
-        Drop the claim on an experience whose linking failed, so it can be linked again.
-
-        Only the claim ``started_at`` names is dropped, never one another request took over.
+        Save the skills found for an experience, replacing any found by an earlier request.
 
         :raises Exception: if any database error occurs
         """
@@ -99,7 +75,7 @@ class ILinkedSkillsRepository(ABC):
     @abstractmethod
     async def delete_session(self, session_id: int) -> None:
         """
-        Forget every row of a session whose interview is over: nothing will merge them any more.
+        Forget every row of a session whose interview is over, or that was reset: nothing will merge them.
 
         :raises Exception: if any database error occurs
         """
@@ -112,50 +88,15 @@ class LinkedSkillsRepository(ILinkedSkillsRepository):
     def __init__(self, db: AsyncIOMotorDatabase):
         self._collection = db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS)
 
-    async def claim(self, session_id: int, experience_id: str, *, started_at: datetime,
-                    stale_before: datetime) -> bool:
-        try:
-            # Matches only a stale claim. When there is none, the upsert inserts a new claim, which the unique
-            # index refuses if the experience has a fresh claim or is already linked.
-            await self._collection.update_one(
-                {"session_id": {"$eq": session_id},
-                 "experience_id": {"$eq": experience_id},
-                 "status": {"$eq": "linking"},
-                 "started_at": {"$lt": stale_before}},
-                {"$set": {"started_at": started_at},
-                 "$setOnInsert": {"top_skills": [], "remaining_skills": [], "normalized_title": None}},
-                upsert=True,
-            )
-        except DuplicateKeyError:
-            return False
-        return True
-
-    async def save_linked(self, linked: LinkedSkills) -> bool:
-        # No upsert: a claim that is gone must stay gone, or a late result would outlive the session's cleanup.
-        result = await self._collection.update_one(
-            self._own_claim(linked.session_id, linked.experience_id, linked.started_at),
-            {"$set": {"status": "done",
-                      "experience_uuid": linked.experience_uuid,
-                      "top_skills": [skill.model_dump() for skill in linked.top_skills],
-                      "remaining_skills": [skill.model_dump() for skill in linked.remaining_skills],
-                      "normalized_title": linked.normalized_title}},
+    async def save_linked(self, linked: LinkedSkills) -> None:
+        await self._collection.replace_one(
+            {"session_id": {"$eq": linked.session_id}, "experience_id": {"$eq": linked.experience_id}},
+            linked.model_dump(),
+            upsert=True,
         )
-        return result.modified_count == 1
-
-    async def release(self, session_id: int, experience_id: str, *, started_at: datetime) -> None:
-        await self._collection.delete_one(self._own_claim(session_id, experience_id, started_at))
-
-    @staticmethod
-    def _own_claim(session_id: int, experience_id: str, started_at: datetime) -> dict:
-        """The claim a request made, and only while it still holds it."""
-        return {"session_id": {"$eq": session_id},
-                "experience_id": {"$eq": experience_id},
-                "status": {"$eq": "linking"},
-                "started_at": {"$eq": started_at}}
 
     async def find_linked(self, session_id: int) -> list[LinkedSkills]:
-        cursor = self._collection.find({"session_id": {"$eq": session_id}, "status": {"$eq": "done"}},
-                                       {"_id": False})
+        cursor = self._collection.find({"session_id": {"$eq": session_id}}, {"_id": False})
         return [LinkedSkills.model_validate(document) async for document in cursor]
 
     async def delete(self, session_id: int, experience_ids: list[str]) -> None:
