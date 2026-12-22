@@ -73,6 +73,10 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
         self._country_of_user = country_of_user
         self._logger = logger or logging.getLogger(__name__)
 
+    @property
+    def _links_in_background(self) -> bool:
+        return self._flow.milestones.link_skills.execution == "background"
+
     async def run_turn(self, *,
                        state: HarnessSessionState,
                        user_input: AgentInput,
@@ -96,10 +100,15 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
         trace.directive = plan.directive
 
         # The link_skills milestone (spec section 4.2). The planner names the experiences; the call is here,
-        # because the planner is pure and this is I/O.
-        llm_calls += await link_experiences(state, plan.experiences_to_link,
-                                            skill_linker=self._skill_linker,
-                                            country_of_user=self._country_of_user)
+        # because the planner is pure and this is I/O. In the background, the frontend links them with a
+        # request of its own, so the reply does not wait; the closing turn still links them here.
+        if self._links_in_background and plan.finish_reason is None:
+            state.experiences_awaiting_skills = list(plan.experiences_to_link)
+        else:
+            llm_calls += await link_experiences(state, plan.experiences_to_link,
+                                                skill_linker=self._skill_linker,
+                                                country_of_user=self._country_of_user)
+            state.experiences_awaiting_skills = []
 
         # Stages 5 and 6
         guardrail_result, compose_stats, interviewer_failed = await self._compose_and_verify(
@@ -118,6 +127,7 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
             # because Stage 6 or the circuit breaker is what closed the turn, and one whose linking
             # failed earlier in this very turn.
             llm_calls += await self._link_whatever_is_left(state)
+            state.experiences_awaiting_skills = []
 
         # Stage 7
         commit(state, directive=plan.directive, guardrail_result=guardrail_result, finish_reason=finish_reason)

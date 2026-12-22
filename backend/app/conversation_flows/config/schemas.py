@@ -62,6 +62,7 @@ TopicPolicy = Literal["skip_if_answered", "adapt_if_partial", "always_ask"]
 DepthOrder = Literal["order_found", "priority_types", "most_tasks_first"]
 BreadthEndCondition = Literal["all_experiences_have_tasks", "all_experiences_asked", "all_topics_asked", "agent_done"]
 LinkSkillsTrigger = Literal["on_experience_complete", "on_interview_end", "never"]
+LinkSkillsExecution = Literal["blocking", "background"]
 OnViolation = Literal["retry_once_then_fallback", "repair"]
 ModelEffort = Literal["low", "medium", "high"]
 
@@ -257,6 +258,12 @@ class LinkSkillsConfig(_StrictConfig):
     trigger: LinkSkillsTrigger
     surface_to_user: bool
     """``True`` emits a UI event to show the linked skills. ``False`` links silently."""
+    execution: LinkSkillsExecution = "blocking"
+    """
+    ``blocking`` links during the turn, so the reply waits for the skills. ``background`` leaves the
+    experiences to the frontend, which links them with a request of its own while the conversation goes on.
+    The turn that closes the interview always links whatever is left, whichever this is.
+    """
 
 
 class MilestonesConfig(_StrictConfig):

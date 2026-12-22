@@ -621,6 +621,27 @@ class TestFlowConfig:
         assert DEFAULT_GUARDRAILS.prevent_repeat_questions is True
         assert DEFAULT_GUARDRAILS.on_violation == "retry_once_then_fallback"
 
+    def test_skills_are_linked_during_the_turn_unless_the_flow_says_otherwise(self):
+        # GIVEN a flow whose link_skills milestone does not say how to link
+        given_data = _valid_flow()
+
+        # WHEN it is validated
+        actual_flow = FlowConfig.model_validate(given_data)
+
+        # THEN expect the skills to be linked during the turn, as before the option existed
+        assert actual_flow.milestones.link_skills.execution == "blocking"
+
+    def test_skills_can_be_linked_in_the_background(self):
+        # GIVEN a flow that links skills in the background
+        given_data = _valid_flow()
+        given_data["milestones"]["link_skills"]["execution"] = "background"
+
+        # WHEN it is validated
+        actual_flow = FlowConfig.model_validate(given_data)
+
+        # THEN expect it to be kept
+        assert actual_flow.milestones.link_skills.execution == given_data["milestones"]["link_skills"]["execution"]
+
     def test_guardrails_override_the_harness_defaults(self):
         # GIVEN a flow that overrides some guardrails and leaves others out
         given_data = _valid_flow()
@@ -639,9 +660,11 @@ class TestFlowConfig:
         (("topics", 0, "policy"), "sometimes"),
         (("topics", 0, "ask_mode"), "free"),
         (("milestones", "link_skills", "trigger"), "always"),
+        (("milestones", "link_skills", "execution"), "later"),
         (("depth", "order"), "random"),
         (("opener", "ask_mode"), "verbatim"),
-    ], ids=["topic_policy", "topic_ask_mode", "link_skills_trigger", "depth_order", "opener_ask_mode"])
+    ], ids=["topic_policy", "topic_ask_mode", "link_skills_trigger", "link_skills_execution", "depth_order",
+            "opener_ask_mode"])
     def test_unknown_enum_value_is_rejected(self, given_path: tuple, given_bad_value: str):
         # GIVEN a valid flow with an enum-like value the harness does not know
         given_data = _valid_flow()

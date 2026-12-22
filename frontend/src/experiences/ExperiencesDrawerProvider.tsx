@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import ExperiencesDrawer from "src/experiences/experiencesDrawer/ExperiencesDrawer";
 import ExperienceService from "src/experiences/experienceService/experienceService";
 import UserPreferencesStateService from "src/userPreferences/UserPreferencesStateService";
@@ -38,28 +38,34 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
   const [experiences, setExperiences] = useState<Experience[]>([]);
   const [conversationConductedAt, setConversationConductedAt] = useState<string | null>(null);
 
+  // Fetches can overlap, e.g. the one on load and the one after skills are linked. Only the latest one may
+  // write, or an older response that arrives late would hide newer experiences.
+  const latestFetchRef = useRef(0);
   const fetchExperiences = useCallback(async () => {
     const activeSessionId = UserPreferencesStateService.getInstance().getActiveSessionId();
     if (!activeSessionId) {
       throw new ChatError("Session id is not available");
     }
+    const thisFetch = ++latestFetchRef.current;
+    const isLatest = () => thisFetch === latestFetchRef.current;
     setIsLoading(true);
     try {
       const experienceService = ExperienceService.getInstance();
       const data = await experienceService.getExperiences(activeSessionId);
+      if (!isLatest()) return;
       setExperiences(data);
 
       try {
         const history = await ChatService.getInstance().getChatHistory(activeSessionId);
-        setConversationConductedAt(history.conversation_conducted_at ?? null);
+        if (isLatest()) setConversationConductedAt(history.conversation_conducted_at ?? null);
       } catch {
-        setConversationConductedAt(null);
+        if (isLatest()) setConversationConductedAt(null);
       }
     } catch (error) {
       console.error(new ChatError("Failed to retrieve experiences", error));
-      enqueueSnackbar(t("chat.chat.notifications.experiencesFetchFailed"), { variant: "error" });
+      if (isLatest()) enqueueSnackbar(t("chat.chat.notifications.experiencesFetchFailed"), { variant: "error" });
     } finally {
-      setIsLoading(false);
+      if (isLatest()) setIsLoading(false);
     }
   }, [enqueueSnackbar, t]);
 

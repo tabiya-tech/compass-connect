@@ -86,6 +86,7 @@ milestones:
   link_skills:
     trigger: on_experience_complete # on_experience_complete | on_interview_end | never
     surface_to_user: true           # true = emit UI event to display skills; false = silent
+    execution: background           # blocking | background (default: blocking)
 
 # ==============================================================================
 # 6. Guardrails (Optional Overrides — Stage 6)

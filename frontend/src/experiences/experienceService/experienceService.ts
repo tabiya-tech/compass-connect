@@ -163,6 +163,21 @@ export default class ExperienceService {
     });
   }
 
+  /**
+   * Link the skills of the experiences the last conversation turn left to the frontend
+   * (`experiences_pending_skills`). The request lasts as long as the linking does; fetch the
+   * experiences afterwards to see the skills.
+   */
+  async linkSkills(sessionId: number): Promise<void> {
+    await customFetch(`${this.experiencesEndpointUrl}/${sessionId}/experiences/link-skills`, {
+      method: "POST",
+      expectedStatusCode: StatusCodes.NO_CONTENT,
+      serviceName: "ExperienceService",
+      serviceFunction: "linkSkills",
+      failureMessage: "Failed to link the skills of the experiences",
+    });
+  }
+
   async restoreDeletedExperience(sessionId: number, experienceId: string): Promise<Experience> {
     const url = `${this.experiencesEndpointUrl}/${sessionId}/experiences/${experienceId}/restore`;
     const errorFactory = getRestAPIErrorFactory("ExperienceService", "restoreDeletedExperience", "POST", url);

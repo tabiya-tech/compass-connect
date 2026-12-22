@@ -106,6 +106,7 @@ milestones:
   link_skills:
     trigger: on_experience_complete
     surface_to_user: true
+    execution: background
 
 # ==============================================================================
 # 6. Guardrails (Optional Overrides — Stage 6)

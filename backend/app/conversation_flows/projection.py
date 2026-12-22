@@ -23,10 +23,31 @@ from app.agent.explore_experiences_agent_director import (
     ExperienceState,
     ExploreExperiencesAgentDirectorState,
 )
-from app.conversation_flows.skills import timeline_of, work_type_of
+from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository
+from app.conversation_flows.skills import merge_linked_skills, timeline_of, work_type_of
 from app.conversation_flows.state import HarnessExperience, HarnessSessionState
 
 logger = logging.getLogger(__name__)
+
+
+async def merge_and_project_linked_skills(harness: HarnessSessionState,
+                                         target: ExploreExperiencesAgentDirectorState,
+                                         repository: ILinkedSkillsRepository) -> list[str]:
+    """
+    Take in the skills the frontend's link request found, and project them so every reader of ``target`` sees them.
+
+    Both states are only changed in memory. A caller that saves them deletes the returned rows afterwards;
+    one that does not (``GET /experiences``) leaves them for the next turn.
+
+    Only skills that were applied trigger the projection. A row that was not applied, such as one that arrived
+    after the interview ended, must not rewrite ``target``, or it would hide edits the user has saved since.
+
+    :return: The ``experience_id`` of every row ``harness`` no longer needs, to delete once it is saved.
+    """
+    merged = merge_linked_skills(harness, await repository.find_linked(harness.session_id))
+    if merged.applied:
+        project_to_explore_state(harness, target)
+    return merged.done_with
 
 
 def project_to_explore_state(harness: HarnessSessionState,

@@ -4,14 +4,17 @@ from typing import List, Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
+from app.agent.skill_linker.linker import ISkillLinker
 from app.constants.errors import HTTPErrorResponse
-from app.context_vars import session_id_ctx_var, user_id_ctx_var, client_id_ctx_var
+from app.app_config import get_application_config
+from app.context_vars import session_id_ctx_var, user_id_ctx_var, client_id_ctx_var, user_language_ctx_var
 from app.conversations.constants import UNEXPECTED_FAILURE_MESSAGE
 from app.conversations.experience._types import ExperienceResponse, UpdateExperienceRequest
 from app.conversations.experience.get_experience_service import get_experience_service
 from app.conversations.experience.service import ExperienceNotFoundError, ExperienceService, IExperienceService
 from app.errors.constants import NO_PERMISSION_FOR_SESSION
 from app.errors.errors import UnauthorizedSessionAccessError
+from app.server_dependencies.agent_director_dependencies import get_configured_skill_linker
 from app.users.auth import Authentication, UserInfo
 from app.users.get_user_preferences_repository import get_user_preferences_repository
 
@@ -81,6 +84,42 @@ def add_experience_routes(conversation_router: APIRouter, authentication: Authen
         except Exception as e:
             logger.exception(e)
             raise HTTPException(status_code=HTTPStatus.INTERNAL_SERVER_ERROR, detail=UNEXPECTED_FAILURE_MESSAGE)
+
+    @experience_router.post(path="/link-skills", status_code=HTTPStatus.NO_CONTENT, response_model=None,
+                            responses={HTTPStatus.FORBIDDEN: {"model": HTTPErrorResponse},
+                                       HTTPStatus.INTERNAL_SERVER_ERROR: {"model": HTTPErrorResponse}},
+                            description="""Link the skills of the experiences the conversation left to the frontend
+                            (``experiences_pending_skills`` of a conversation response). Runs for as long as the
+                            linking takes; get the experiences afterwards to see the skills.""")
+    async def _link_skills(session_id: Annotated[
+        int, Path(description="The session id for the conversation history.", examples=[123])],
+                           user_info: UserInfo = Depends(authentication.get_user_info()),
+                           user_preferences_repository=Depends(get_user_preferences_repository),
+                           skill_linker: ISkillLinker = Depends(get_configured_skill_linker),
+                           service: IExperienceService = Depends(get_experience_service)) -> None:
+        user_id = user_info.user_id
+
+        session_id_ctx_var.set(session_id)
+        user_id_ctx_var.set(user_info.user_id)
+
+        try:
+            current_user_preferences = await user_preferences_repository.get_user_preference_by_user_id(user_id)
+            if current_user_preferences is None or session_id not in current_user_preferences.sessions:
+                raise UnauthorizedSessionAccessError(user_id, session_id)
+            client_id_ctx_var.set(current_user_preferences.client_id)
+            # The linker's prompts are localized, and this request is not a conversation turn, which is what
+            # sets the language otherwise (CORE-458). Without it, every LLM step of the linker fails and the
+            # experience is linked to no skills.
+            user_language_ctx_var.set(get_application_config().language_config.default_locale)
+
+            await service.link_pending_skills(session_id, skill_linker)
+        except UnauthorizedSessionAccessError as e:
+            logger.warning(str(e))
+            raise HTTPException(status_code=HTTPStatus.FORBIDDEN, detail=NO_PERMISSION_FOR_SESSION) from e
+        except Exception as e:
+            logger.exception(e)
+            raise HTTPException(status_code=HTTPStatus.INTERNAL_SERVER_ERROR,
+                                detail=UNEXPECTED_FAILURE_MESSAGE) from e
 
     @experience_router.patch(path="/{experience_uuid}", response_model=ExperienceResponse,
                              responses={HTTPStatus.FORBIDDEN: {"model": HTTPErrorResponse},

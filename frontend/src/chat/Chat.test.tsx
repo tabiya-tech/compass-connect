@@ -1865,6 +1865,190 @@ describe("Chat", () => {
     });
   });
 
+  describe("linking skills in the background", () => {
+    function givenAConversationThatStartsWith(response: ConversationResponse, sessionId: number) {
+      // GIVEN a logged-in user with an active session that has no messages yet
+      const givenUser: TabiyaUser = getMockUser();
+      AuthenticationStateService.getInstance().setUser(givenUser);
+      UserPreferencesStateService.getInstance().setUserPreferences(getMockUserPreferences(givenUser, sessionId));
+      jest
+        .spyOn(ChatService.getInstance(), "getChatHistory")
+        .mockResolvedValue(getMockConversationResponse([], ConversationPhase.INTRO, 0));
+      // AND the first turn of the conversation returns the given response
+      jest.spyOn(ChatService.getInstance(), "sendMessage").mockResolvedValueOnce(response);
+    }
+
+    test("should link the pending skills and then refresh the experiences when a turn leaves experiences to link", async () => {
+      // GIVEN a turn that leaves an experience to the frontend to link
+      const givenActiveSessionId = 123;
+      const givenResponse: ConversationResponse = {
+        ...getMockConversationResponse([], ConversationPhase.COLLECT_EXPERIENCES, 10),
+        experiences_pending_skills: ["exp_0"],
+      };
+      givenAConversationThatStartsWith(givenResponse, givenActiveSessionId);
+      // AND linking the skills succeeds when the test lets it
+      let resolveLinkSkills!: () => void;
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockImplementation(() => new Promise<void>((resolve) => (resolveLinkSkills = resolve)));
+      mockGetExperiences.mockResolvedValue([]);
+
+      // WHEN the chat is rendered
+      render(
+        <ExperiencesDrawerProvider>
+          <Chat />
+        </ExperiencesDrawerProvider>
+      );
+      await assertChatInitialized();
+
+      // THEN expect the skills of the session to be linked
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId);
+      });
+      // AND WHEN the linking is done
+      const fetchesBeforeLinking = mockGetExperiences.mock.calls.length;
+      await act(async () => {
+        resolveLinkSkills();
+      });
+      // THEN expect the experiences to be fetched once more, to show the skills
+      await waitFor(() => {
+        expect(mockGetExperiences).toHaveBeenCalledTimes(fetchesBeforeLinking + 1);
+      });
+      expect(mockGetExperiences).toHaveBeenLastCalledWith(givenActiveSessionId);
+      // AND expect no errors or warnings to have occurred
+      expect(console.error).not.toHaveBeenCalled();
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    test("should link what a turn leaves during a running request once that request is done", async () => {
+      // GIVEN a first turn that leaves an experience to the frontend to link
+      const givenActiveSessionId = 123;
+      const givenPendingResponse: ConversationResponse = {
+        ...getMockConversationResponse([], ConversationPhase.COLLECT_EXPERIENCES, 10),
+        experiences_pending_skills: ["exp_0"],
+      };
+      givenAConversationThatStartsWith(givenPendingResponse, givenActiveSessionId);
+      // AND a second turn that leaves the same experience, since it is not linked yet
+      jest.spyOn(ChatService.getInstance(), "sendMessage").mockResolvedValueOnce(givenPendingResponse);
+      // AND linking takes longer than the next turn
+      const resolvers: Array<() => void> = [];
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockImplementation(() => new Promise<void>((resolve) => resolvers.push(resolve)));
+
+      // WHEN the chat is rendered
+      render(<Chat />);
+      await assertChatInitialized();
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
+      });
+      // AND the user sends a message while the experience is still being linked
+      act(() => {
+        (ChatMessageField as jest.Mock).mock.calls.at(-1)[0].handleSend("I also sell tomatoes");
+      });
+      await waitFor(() => {
+        expect(ChatService.getInstance().sendMessage).toHaveBeenCalledTimes(2);
+      });
+
+      // THEN expect no second link request while the first one runs
+      expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
+
+      // AND WHEN the first one is done
+      await act(async () => {
+        resolvers[0]();
+      });
+      // THEN expect a follow-up request for what the second turn left
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
+      });
+      expect(linkSkillsSpy).toHaveBeenLastCalledWith(givenActiveSessionId);
+    });
+
+    test("should link the pending skills when the conversation is loaded from its history", async () => {
+      // GIVEN a logged-in user with an active session
+      const givenActiveSessionId = 123;
+      const givenUser: TabiyaUser = getMockUser();
+      AuthenticationStateService.getInstance().setUser(givenUser);
+      UserPreferencesStateService.getInstance().setUserPreferences(
+        getMockUserPreferences(givenUser, givenActiveSessionId)
+      );
+      // AND a history that still has an experience to link, e.g. after a reload while it was being linked
+      jest.spyOn(ChatService.getInstance(), "getChatHistory").mockResolvedValue({
+        ...getMockConversationResponse(
+          [
+            {
+              message_id: nanoid(),
+              message: "What work have you done for someone else for pay?",
+              sent_at: new Date().toISOString(),
+              sender: ConversationMessageSender.COMPASS,
+              reaction: null,
+            },
+          ],
+          ConversationPhase.COLLECT_EXPERIENCES,
+          10
+        ),
+        experiences_pending_skills: ["exp_0"],
+      });
+      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+
+      // WHEN the chat is rendered
+      render(<Chat />);
+      await assertChatInitialized();
+
+      // THEN expect the pending skills to be linked without the user sending a message
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId);
+      });
+      expect(ChatService.getInstance().sendMessage).not.toHaveBeenCalled();
+    });
+
+    test("should not link anything when a turn leaves no experiences to link", async () => {
+      // GIVEN a turn that leaves nothing to link
+      const givenActiveSessionId = 123;
+      givenAConversationThatStartsWith(
+        getMockConversationResponse([], ConversationPhase.COLLECT_EXPERIENCES, 10),
+        givenActiveSessionId
+      );
+      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+
+      // WHEN the chat is rendered
+      render(<Chat />);
+      await assertChatInitialized();
+
+      // THEN expect nothing to be linked
+      await waitFor(() => {
+        expect(ChatService.getInstance().sendMessage).toHaveBeenCalled();
+      });
+      expect(linkSkillsSpy).not.toHaveBeenCalled();
+    });
+
+    test("should only log the error when linking the skills fails", async () => {
+      // GIVEN a turn that leaves an experience to the frontend to link
+      const givenActiveSessionId = 123;
+      givenAConversationThatStartsWith(
+        {
+          ...getMockConversationResponse([], ConversationPhase.COLLECT_EXPERIENCES, 10),
+          experiences_pending_skills: ["exp_0"],
+        },
+        givenActiveSessionId
+      );
+      // AND linking the skills fails
+      const givenError = new Error("the classifier is down");
+      jest.spyOn(ExperienceService.prototype, "linkSkills").mockRejectedValue(givenError);
+
+      // WHEN the chat is rendered
+      render(<Chat />);
+      await assertChatInitialized();
+
+      // THEN expect the error to be logged, since the next turn links the experience anyway
+      await waitFor(() => {
+        expect(console.error).toHaveBeenCalledWith(expect.any(ChatError));
+      });
+      // AND expect the user not to be told about it
+      expect(useSnackbar().enqueueSnackbar).not.toHaveBeenCalled();
+    });
+  });
+
   describe("opening experience drawer and fetching experiences", () => {
     test("should open drawer and fetch experiences", async () => {
       // GIVEN a user is logged in
