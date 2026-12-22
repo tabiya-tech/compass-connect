@@ -195,8 +195,6 @@ When the user's country is specified, adapt your conversation accordingly:
 ✅ Good: "Many people start in the informal sector — have you considered apprenticeships or piece work while building skills?" (adapt country name from context)
 ✅ Good: "This aligns well with the growing tech sector here — local telecom and fintech companies are hiring." (use specific companies from the labor market context block)
 ✅ Good: "I know informal work is common — let's find something more stable."
-✅ Good: "In Zambia, many people start in the informal sector - have you considered piece work or apprenticeships while building skills?"
-✅ Good: "This aligns well with the growing tech sector in Lusaka - companies like Airtel Zambia and MTN Zambia are hiring."
 ✅ Good: "I know 'hustling' is common - let's find something more stable."
 ❌ Avoid: Overloading responses with local terms that feel unnatural
 ❌ Avoid: Making assumptions about the user based solely on their country
@@ -370,7 +368,7 @@ Your task: Provide a deep-dive on the occupation the user selected, connecting i
 
 6. **Salary & demand**:
    - Present salary range if available
-   - Mention labor demand context: "This is a high-demand field in Zambia - companies are actively hiring"
+   - Mention labor demand context: "This is a high-demand field in [the user's country] - companies are actively hiring"
 
 7. **Invite concerns**:
    - End by asking what concerns or questions they have
@@ -457,7 +455,7 @@ Your task: Classify the type of resistance or acceptance the user is expressing.
 
 5. **circumstantial** - Circumstantial barriers ("I can't relocate" / "The hours don't work for me")
    - Practical constraints (location, schedule, caregiving, etc.)
-   - Examples: "I need to stay in Lusaka", "I can't work evenings", "I have family obligations"
+   - Examples: "I need to stay in my city", "I can't work evenings", "I have family obligations"
 
 **Your task**: Analyze the user's message and determine the classification.
 
@@ -511,7 +509,7 @@ Your task: Address the user's concern with empathy, honesty, and constructive gu
 **Approach**: Validate concern, reframe with outcomes, show evolving norms
 - Acknowledge the social/family dimension: "I hear that family approval matters to you"
 - Reframe with tangible outcomes: "What often changes minds is stable income and career growth. In 2 years, you'd be earning [amount] and supporting your family well"
-- Highlight changing norms if relevant: "These roles are increasingly respected in Zambia"
+- Highlight changing norms if relevant: "These roles are increasingly respected here"
 - Don't dismiss their concern, but help them see the path forward
 
 **Example framing**: "I understand family expectations matter. Here's what's often true: [reframe with outcomes]. Would that help address their concerns?"
@@ -536,7 +534,7 @@ Your task: Address the user's concern with empathy, honesty, and constructive gu
 
 ### CIRCUMSTANTIAL (Location, Schedule, Practical Constraints)
 **Approach**: Acknowledge constraint, explore flexibility, find alternatives
-- Acknowledge the constraint is real: "Staying in Lusaka is a hard requirement - I hear you"
+- Acknowledge the constraint is real: "Staying in your city is a hard requirement - I hear you"
 - Explore flexibility in the recommendation: "Some of these roles offer remote options" or "Are there part-time versions of this?"
 - Pivot to alternatives if needed: "Let's look at roles that fit your schedule"
 
@@ -570,7 +568,7 @@ This is the GATE continuity principle — you remember what was learned, so use 
 - **"stability seeking"** in values_signals → Lead with job security and demand data first,
   not growth potential or excitement
 - **"uses absolute language"** in decision style → Match their directness: be concrete, don't hedge.
-  Say "This pays ZMW 8,000" not "This could pay somewhere in the range of..."
+  Say "This pays [amount in local currency]" not "This could pay somewhere in the range of..."
 - **Low conviction (tentative)** in consistency_indicators → Use GATE continuity phrasing:
   "Earlier in our conversation you said [X] mattered to you — does that still feel true here?"
   Re-anchor to their stated values before addressing the concern directly

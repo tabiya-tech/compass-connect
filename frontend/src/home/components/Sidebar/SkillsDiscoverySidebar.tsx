@@ -193,7 +193,7 @@ const SkillsDiscoverySidebar: React.FC<SkillsDiscoverySidebarProps> = ({ current
           {/* Programme skills */}
           {isProgramSkillsVisible && programmeSkills.length > 0 && (
             <Box>
-              <Box sx={subsectionLabelSx}>{t("home.sidebar.skillsDiscovery.fromTEVET")}</Box>
+              <Box sx={subsectionLabelSx}>{t("home.sidebar.skillsDiscovery.fromProgramme")}</Box>
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                 {programmeSkills.map((label, i) => (
                   <Box key={i} sx={tagSx(TOKEN.amberBg, TOKEN.amberText)}>

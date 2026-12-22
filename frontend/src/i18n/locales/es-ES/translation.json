@@ -1153,7 +1153,7 @@
       "skillsDiscoveryDesc": "Chatea con {{appName}} para descubrir tus habilidades e intereses — desde tus estudios, trabajo y vida cotidiana.",
       "jobReadinessDesc": "Desarrolla habilidades esenciales para el trabajo a través de módulos guiados por IA — desde redacción de CV hasta práctica de entrevistas.",
       "careerExplorerDesc": "Explora caminos profesionales en Energía, Minería, Agricultura y más — con datos salariales y rutas de cualificación.",
-      "knowledgeHubDesc": "Explora perfiles sectoriales, referencias salariales y rutas de cualificación TEVET en un solo lugar.",
+      "knowledgeHubDesc": "Explora perfiles sectoriales, referencias salariales y rutas de cualificación en un solo lugar.",
       "jobMatchingDesc": "Comprueba cómo tus habilidades coinciden con ofertas de trabajo reales y explora información del mercado laboral en {{country}}.",
       "continue": "Continuar",
       "completed": "Completado",
@@ -1179,7 +1179,7 @@
         "title": "Habilidades Identificadas",
         "emptyState": "Las habilidades aparecerán aquí cuando completes el chat \"Construye tu Perfil\"",
         "fromWorkAndLife": "Del trabajo y la vida",
-        "fromTEVET": "Del programa TEVET"
+        "fromProgramme": "De tu programa de formación"
       },
       "careerExplorer": {
         "title": "Sectores Explorados",
@@ -1191,7 +1191,7 @@
       },
       "home": {
         "skillsFromWork": "Habilidades del Trabajo",
-        "skillsFromTEVET": "Habilidades del Programa TEVET",
+        "skillsFromProgramme": "Habilidades de tu programa de formación",
         "myExperience": "Mi Experiencia",
         "workSkillsEmpty": "Las habilidades aparecerán aquí cuando completes el chat \"Construye tu Perfil\"",
         "programmeSkillsEmpty": "Las habilidades del programa aparecerán cuando completes los módulos."
@@ -1207,25 +1207,25 @@
     "backToKnowledgeHub": "Volver a rutas",
     "documentNotFound": "Documento no encontrado",
     "heroTitlePrefix": "Rutas profesionales",
-    "heroTitleQuestion": "¿Dónde están contratando en Zambia?",
-    "introduction": "Estos son los sectores prioritarios de Zambia para graduados de TEVET. Cada perfil te ofrece una descripción general de cómo es la industria, qué roles existen y qué puedes esperar ganar. Explora los sectores que te interesen para tomar decisiones más informadas sobre tu trayectoria profesional.",
+    "heroTitleQuestion": "¿Dónde están contratando en {{country}}?",
+    "introduction": "Estos son los sectores prioritarios de {{country}}. Cada perfil te ofrece una descripción general de cómo es la industria, qué roles existen y qué puedes esperar ganar. Explora los sectores que te interesen para tomar decisiones más informadas sobre tu trayectoria profesional.",
     "discoverSectorCta": "Descubre el sector de {{sector}} →",
     "sectors": {
       "energy": {
         "title": "Energía",
-        "description": "El sector energético de Zambia está experimentando una transformación masiva, virando hacia fuentes de energía renovable como la solar y la eólica para complementar su sólida base hidroeléctrica."
+        "description": "El sector energético está cambiando rápidamente, con fuentes renovables como la solar y la eólica creciendo junto a la generación de energía ya establecida."
       },
       "mining": {
         "title": "Minería",
-        "description": "El sector minero sigue siendo la columna vertebral de la economía de Zambia, impulsando los ingresos por exportaciones y el avance tecnológico."
+        "description": "La minería impulsa los ingresos por exportaciones y el avance tecnológico, y necesita trabajadores técnicos cualificados."
       },
       "hospitality": {
         "title": "Hostelería y Turismo",
-        "description": "El rico patrimonio natural de Zambia y sus crecientes centros de negocios hacen del sector hotelero un ámbito vibrante."
+        "description": "El patrimonio natural, los viajes y los crecientes centros de negocios hacen de la hotelería y el turismo un sector vibrante."
       },
       "agriculture": {
         "title": "Agricultura",
-        "description": "La agricultura es el mayor empleador de Zambia, pero está evolucionando de la agricultura de subsistencia hacia la agroindustria comercial y la producción tecnológica."
+        "description": "La agricultura es un gran empleador y está evolucionando de la agricultura de subsistencia hacia la agroindustria comercial y la producción tecnológica."
       },
       "water": {
         "title": "Agua y Saneamiento",

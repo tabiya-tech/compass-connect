@@ -19,6 +19,12 @@
 
 Each sector name is saved as a `SectorEngagementEvent` for analytics. Sectors mentioned but not yet discussed are kept as *pending sectors* and brought up in later turns.
 
+## Country
+
+- `CAREER_EXPLORER_CONFIG.country` names the country in the welcome message and the explorer prompts. Set it for every deployment.
+- When it is missing, the welcome message uses a neutral phrase in the user's language (`careerExplorer.defaultCountry`, e.g. "your country", "tu país").
+- The recommender's curated Zambian training courses are used only when `CAREER_EXPLORER_CONFIG.country` is `Zambia` or `DEFAULT_COUNTRY_OF_USER=Zambia`. A Zambian deployment that sets neither gets the generic training suggestions.
+
 ## Filtering in Langfuse
 
 Filter by `module:Career Explorer`, then by `sub_module:*`, `treatment_group:*` or the `sector_name` metadata field.

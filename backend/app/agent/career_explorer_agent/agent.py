@@ -4,6 +4,7 @@ import time
 from app.agent.agent import Agent
 from app.agent.agent_types import AgentInput, AgentOutput, AgentType, LLMStats, AgentOutputWithReasoning
 from app.app_config import get_application_config
+from app.career_explorer.config import DEFAULT_COUNTRY
 from app.i18n.translation_service import t
 from app.observability.module_types import TraceSubModule
 from common_libs.observability.tracing import annotate_trace, record_score
@@ -35,10 +36,12 @@ def _get_welcome_message() -> str:
     sectors = config.career_explorer_config.sectors
     sectors_list = _get_sectors_list()
     country_name = config.career_explorer_config.country
+    if country_name == DEFAULT_COUNTRY:
+        country_name = t("messages", "careerExplorer.defaultCountry", DEFAULT_COUNTRY)
     return t(
         "messages",
         "careerExplorer.welcomeMessage",
-        "Welcome to the Career Explorer! Based on {country}'s development priorities, there are {sector_count} key sectors where TEVET graduates are in high demand:\n\n{sectors_list}\n\nBesides these priority sectors, we can also discuss any careers you want to explore. Which sector interests you most?",
+        "Welcome to the Career Explorer! Based on {country}'s development priorities, there are {sector_count} key sectors where skilled workers are in high demand:\n\n{sectors_list}\n\nBesides these priority sectors, we can also discuss any careers you want to explore. Which sector interests you most?",
         country=country_name,
         sector_count=len(sectors) if sectors else 0,
         sectors_list=sectors_list,

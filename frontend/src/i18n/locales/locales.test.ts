@@ -59,3 +59,38 @@ describe("Feature: i18n locales consistency", () => {
     expect(fs.existsSync(expectedFile)).toBe(true);
   });
 });
+
+describe("Feature: no partner's country is hardcoded in the shared texts (CORE-937)", () => {
+  // The country goes in through the {{country}} placeholder, and partner-specific terms through
+  // FRONTEND_LOCALE_TEXT_OVERRIDES, so every deployment only shows its own country's information.
+  const partnerSpecificTerms = /\bZambia\b|\bZambian\b|\bTEVETA?\b/;
+  const sharedTextKeyPrefixes = [
+    "home.",
+    "knowledgeHub.heroTitleQuestion",
+    "knowledgeHub.introduction",
+    "jobMatching.",
+  ];
+
+  const flatten = (value: TranslationObject, prefix = ""): [string, string][] =>
+    Object.entries(value).flatMap(([key, child]) =>
+      typeof child === "object" ? flatten(child, `${prefix}${key}.`) : [[`${prefix}${key}`, String(child)]]
+    );
+
+  const languageDirs = fs
+    .readdirSync(localesDir)
+    .filter((dir) => fs.statSync(path.join(localesDir, dir)).isDirectory());
+
+  test.each(languageDirs)("Scenario: %s home, Knowledge Hub intro and Job Matching texts name no partner", (lang) => {
+    // GIVEN the translations of a language
+    const translations = JSON.parse(fs.readFileSync(path.join(localesDir, lang, "translation.json"), "utf8"));
+
+    // WHEN looking at the texts that every deployment shows
+    const actualSharedTexts = flatten(translations).filter(([key]) =>
+      sharedTextKeyPrefixes.some((prefix) => key.startsWith(prefix))
+    );
+
+    // THEN none of them names a partner's country or its training authority
+    const actualTextsWithPartnerTerms = actualSharedTexts.filter(([, text]) => partnerSpecificTerms.test(text));
+    expect(actualTextsWithPartnerTerms).toEqual([]);
+  });
+});
