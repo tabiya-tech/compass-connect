@@ -8,7 +8,6 @@ import UserPreferencesStateService from "src/userPreferences/UserPreferencesStat
 import UserPreferencesService from "src/userPreferences/UserPreferencesService/userPreferences.service";
 import ChatService from "src/chat/ChatService/ChatService";
 import ExperienceService from "src/experiences/experienceService/experienceService";
-import { SkillsRankingService } from "src/features/skillsRanking/skillsRankingService/skillsRankingService";
 import cvService from "src/CV/CVService/CVService";
 import {
   Language,
@@ -290,13 +289,6 @@ const meta: Meta<typeof Chat> = {
       const mockExperienceService = ExperienceService.getInstance();
       // @ts-ignore
       mockExperienceService.getExperiences = async () => [];
-
-      // Mock SkillsRankingService
-      const mockSkillsRankingService = SkillsRankingService.getInstance();
-      // @ts-ignore
-      mockSkillsRankingService.isSkillsRankingFeatureEnabled = () => false;
-      // @ts-ignore
-      mockSkillsRankingService.getSkillsRankingState = async () => null;
 
       // Mock CVService
       const mockCvService = cvService.getInstance();
