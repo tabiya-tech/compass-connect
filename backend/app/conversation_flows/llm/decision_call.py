@@ -15,11 +15,10 @@ from typing import Callable
 
 from app.agent.agent_types import LLMStats
 from common_libs.llm.decision_models import (
-    ChoiceQuestion,
     DecisionLLM,
     DecisionLLMConfig,
+    DecisionQuestion,
     DecisionResponse,
-    YesNoQuestion,
 )
 from common_libs.observability.tracing import traced_observation, update_observation
 
@@ -35,7 +34,7 @@ async def call_decisions(*,  # pylint: disable=too-many-arguments  # keyword-onl
                          llm_config: DecisionLLMConfig,
                          system_prompt: str,
                          context: str,
-                         questions: Sequence[YesNoQuestion | ChoiceQuestion],
+                         questions: Sequence[DecisionQuestion],
                          timeout_seconds: float,
                          name: str,
                          logger: logging.Logger) -> tuple[DecisionResponse | None, list[LLMStats]]:

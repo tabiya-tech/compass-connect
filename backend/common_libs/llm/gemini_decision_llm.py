@@ -14,10 +14,10 @@ from typing import Any
 from common_libs.llm.decision_models import (
     NO,
     YES,
-    ChoiceQuestion,
     DecisionAnswer,
     DecisionLLM,
     DecisionLLMConfig,
+    DecisionQuestion,
     DecisionResponse,
     YesNoQuestion,
     resolve_decision_model_name,
@@ -46,7 +46,7 @@ class GeminiDecisionLLM(DecisionLLM):
 
     async def decide(self, *,
                      context: str,
-                     questions: Sequence[YesNoQuestion | ChoiceQuestion]) -> DecisionResponse:
+                     questions: Sequence[DecisionQuestion]) -> DecisionResponse:
         response = await get_genai_client(self._location).aio.decisions.create(
             model=self._model_name,
             input=build_input(self._system_instructions, context),
@@ -67,7 +67,7 @@ def build_input(system_instructions: str | None, context: str) -> list[dict[str,
     return [{"type": "text", "text": text} for text in texts]
 
 
-def to_api_question(question: YesNoQuestion | ChoiceQuestion) -> dict[str, Any]:
+def to_api_question(question: DecisionQuestion) -> dict[str, Any]:
     """``question`` as the API takes it."""
     if isinstance(question, YesNoQuestion):
         return {"type": "noul", "instructions": question.question}

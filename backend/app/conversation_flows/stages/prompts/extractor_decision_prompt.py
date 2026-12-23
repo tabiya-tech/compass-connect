@@ -12,6 +12,7 @@ followed by the latest answer.
 from textwrap import dedent
 
 from app.conversation_flows.config.loader import FlowBundle
+from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE
 from app.conversation_flows.state import HarnessSessionState
 from app.conversation_flows.stages.prompts import cached_by_bundle, extractor_prompt, ledger, transcript
 from common_libs.llm.decision_models import ChoiceQuestion, YesNoQuestion
@@ -83,9 +84,15 @@ def type_question(*, question_id: str, title: str, bundle: FlowBundle) -> Choice
     :param question_id: Names the question in its batch.
     :param title: How the experience is called, so the model knows which work is meant.
     :param bundle: The pinned specs, whose experience types are the options.
+
+    ``UNKNOWN`` is an option too, as the system prompt tells the model to use it when the answers do not say
+    which type it is. Without it, an answer with no cue would still have to put all its probability on the
+    concrete types, and a bias towards one of them could carry it over the threshold.
     """
     types = bundle.experience_types.config.types
+    descriptions = {experience_type.id: experience_type.description for experience_type in types}
+    descriptions[UNKNOWN_EXPERIENCE_TYPE] = "what was said does not settle which of the other types it is."
     return ChoiceQuestion(id=question_id,
                           question=f'Which experience type is the work "{title}"?',
-                          options=tuple(experience_type.id for experience_type in types),
-                          descriptions={experience_type.id: experience_type.description for experience_type in types})
+                          options=tuple(descriptions),
+                          descriptions=descriptions)

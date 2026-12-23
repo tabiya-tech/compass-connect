@@ -14,7 +14,7 @@ from app.conversation_flows._test_doubles import (
 )
 from app.conversation_flows._test_harness_doubles import ScriptedExtractor
 from app.conversation_flows.config.loader import FlowBundle
-from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE
+from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE, ClarifyUnknownTypeConfig
 from app.conversation_flows.protocols import Extractor
 from app.conversation_flows.stages._test_fixtures import (
     PAID_TOPIC,
@@ -32,7 +32,7 @@ from app.conversation_flows.stages.decision_gated_extractor import (
     TYPE_THRESHOLD,
     DecisionGatedExtractor,
 )
-from app.conversation_flows.stages.prompts.decision_prompt import (
+from app.conversation_flows.stages.prompts.extractor_decision_prompt import (
     INTENT_QUESTION_ID,
     RECORDS_WORK_QUESTION_ID,
     gate_questions,
@@ -46,7 +46,7 @@ from app.conversation_flows.state import (
     MarkTopicCoveredCall,
     UpdateExperienceCall,
 )
-from common_libs.llm.decision_models import ChoiceQuestion, DecisionResponse, YesNoQuestion
+from common_libs.llm.decision_models import DecisionQuestion, DecisionResponse
 
 A_TITLE = "Selling tomatoes at the market"
 CONFIDENT = (1 + GATE_THRESHOLD) / 2
@@ -71,7 +71,7 @@ A_GATE_THAT_LETS_THROUGH = _gate("PROVIDED_TARGET_INFO", records_work="yes")
 
 def _every_type_answered(experience_type: str, probability: float):
     """What the decision model answers to every type question."""
-    def answer(questions: Sequence[YesNoQuestion | ChoiceQuestion]) -> DecisionResponse:
+    def answer(questions: Sequence[DecisionQuestion]) -> DecisionResponse:
         return DecisionResponse(answers=tuple(answer_favouring(question, experience_type, probability)
                                               for question in questions),
                                 prompt_token_count=FAKE_PROMPT_TOKENS)
@@ -286,6 +286,43 @@ class TestTheTypeCheck:
         assert actual_result.decisions.types_left_unknown == []
         # AND expect the decision model to have been asked only the gate
         assert given_decisions.call_count == 1
+
+    @pytest.mark.asyncio
+    async def test_keeps_a_doubted_type_when_unknown_would_merge_it_into_another_experience(self):
+        # GIVEN a recorded experience of one type
+        given_bundle = make_bundle()
+        given_state = _state(given_bundle, experiences=[make_experience(A_TITLE, WAGED)])
+        # AND an extraction that adds an experience with the same title and another type, which keeps them apart
+        given_call = added(A_TITLE, SELF, "I sold my own tomatoes")
+        # AND a decision model that is not confident in that type
+        given_decisions = FakeDecisionLLMFactory(A_GATE_THAT_LETS_THROUGH, _every_type_answered(SELF, UNSURE))
+
+        # WHEN the answer is extracted
+        actual_result, _ = await _extract(given_bundle, given_state, decisions=given_decisions,
+                                          inner=ScriptedExtractor(fake_extraction(given_call)))
+
+        # THEN expect the type to be kept, as UNKNOWN would merge it into the recorded experience
+        assert actual_result.tool_calls == [given_call]
+        assert actual_result.decisions.types_left_unknown == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("given_clarify", [None, ClarifyUnknownTypeConfig(enabled=False)],
+                             ids=["unset", "disabled"])
+    async def test_skips_the_type_check_when_the_flow_does_not_clarify_unknown_types(self, given_clarify):
+        # GIVEN a flow that never asks about an UNKNOWN type
+        given_strategy = make_bundle().flow.config.strategy.model_copy(update={"clarify_unknown_type": given_clarify})
+        given_bundle = make_bundle(strategy=given_strategy)
+        # AND an extraction that adds a typed experience
+        given_extraction = fake_extraction(added(A_TITLE, WAGED))
+        given_decisions = FakeDecisionLLMFactory(A_GATE_THAT_LETS_THROUGH)
+
+        # WHEN the answer is extracted
+        actual_result, _ = await _extract(given_bundle, _state(given_bundle), decisions=given_decisions,
+                                          inner=ScriptedExtractor(given_extraction))
+
+        # THEN expect only the gate to have been asked, and the type to be kept
+        assert given_decisions.call_count == 1
+        assert actual_result.tool_calls == given_extraction.tool_calls
 
     @pytest.mark.asyncio
     async def test_asks_only_about_the_calls_that_set_a_type(self):

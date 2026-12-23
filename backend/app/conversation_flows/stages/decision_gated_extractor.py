@@ -12,13 +12,17 @@ either side of it:
    person said.
 2. **The type check.** After the generative call, one batched decision call asks the type of each experience
    it added. A type the decision model is not confident in is left ``UNKNOWN``, so the planner asks about it
-   (``CLARIFY_TYPE``) instead of the session keeping a guess. A type set by an update is not checked: it is
-   the person's answer to that question, or their correction.
+   (``CLARIFY_TYPE``) instead of the session keeping a guess. It runs only when the flow clarifies unknown
+   types, since otherwise nothing would ask about it. A type set by an update is not checked: it is the
+   person's answer to that question, or their correction. A type is also kept when leaving it ``UNKNOWN``
+   would merge the experience into a different one already recorded, because ``UNKNOWN`` merges with any
+   type.
 
 A failed decision call never fails the turn: the gate falls through to the generative Extractor, and the type
 check keeps the generative types.
 """
 import logging
+from collections.abc import Sequence
 from typing import get_args
 
 from app.agent.agent_types import LLMStats
@@ -26,7 +30,7 @@ from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE
 from app.conversation_flows.llm.decision_call import DecisionLLMFactory, call_decisions
 from app.conversation_flows.protocols import Extractor, Transcript
-from app.conversation_flows.stages.prompts import decision_prompt
+from app.conversation_flows.stages.prompts import extractor_decision_prompt
 from app.conversation_flows.state import (
     AddExperienceCall,
     ExtractionDecisions,
@@ -36,7 +40,8 @@ from app.conversation_flows.state import (
     MarkTopicCoveredCall,
     ToolCall,
 )
-from common_libs.llm.decision_models import NO, ChoiceQuestion, DecisionLLMConfig, DecisionResponse, YesNoQuestion
+from app.conversation_flows.tools.experiences import find_merge_target
+from common_libs.llm.decision_models import NO, DecisionLLMConfig, DecisionQuestion, DecisionResponse
 from common_libs.llm.factory import get_decision_llm
 
 INFORMATIVE_INTENTS: frozenset[ExtractionIntent] = frozenset({"PROVIDED_TARGET_INFO", "PROVIDED_OTHER_TOPIC_INFO"})
@@ -85,7 +90,11 @@ class DecisionGatedExtractor:
         self._inner = inner
         self._decision_llm_factory = decision_llm_factory
         self._logger = logger or logging.getLogger(__name__)
-        self._system_prompt = decision_prompt.build_system_prompt(bundle)
+        self._system_prompt = extractor_decision_prompt.build_system_prompt(bundle)
+        clarify = bundle.flow.config.strategy.clarify_unknown_type
+        # An UNKNOWN type is only worth leaving when the planner asks about it, and when there is a choice to make.
+        self._checks_types = (clarify is not None and clarify.enabled
+                              and len(bundle.experience_types.config.type_ids) >= 2)
 
     async def extract(self,
                       *,
@@ -100,9 +109,9 @@ class DecisionGatedExtractor:
         :param user_message: The answer to extract from.
         :return: What was read, and the stats of every call, decision calls included.
         """
-        context = decision_prompt.build_context(state=state, conversation=transcript, user_message=user_message)
+        context = extractor_decision_prompt.build_context(state=state, conversation=transcript, user_message=user_message)
 
-        gate, stats = await self._decide(context=context, questions=decision_prompt.gate_questions(), name="gate")
+        gate, stats = await self._decide(context=context, questions=extractor_decision_prompt.gate_questions(), name="gate")
         settled = self._settle_without_extraction(state, gate) if gate is not None else None
         if settled is not None:
             return settled, stats
@@ -114,7 +123,7 @@ class DecisionGatedExtractor:
         if extraction.is_error_turn:
             return extraction, stats
 
-        extraction, type_stats = await self._check_types(context=context, extraction=extraction)
+        extraction, type_stats = await self._check_types(state=state, context=context, extraction=extraction)
         return extraction, stats + type_stats
 
     # ==========================================================================
@@ -125,8 +134,8 @@ class DecisionGatedExtractor:
                                    state: HarnessSessionState,
                                    gate: DecisionResponse) -> ExtractionResult | None:
         """The result of an answer the gate is confident records nothing, or ``None`` to run the Extractor."""
-        intent_answer = gate.answer_to(decision_prompt.INTENT_QUESTION_ID)
-        records_work_answer = gate.answer_to(decision_prompt.RECORDS_WORK_QUESTION_ID)
+        intent_answer = gate.answer_to(extractor_decision_prompt.INTENT_QUESTION_ID)
+        records_work_answer = gate.answer_to(extractor_decision_prompt.RECORDS_WORK_QUESTION_ID)
         if intent_answer is None or records_work_answer is None:
             return None
 
@@ -172,20 +181,18 @@ class DecisionGatedExtractor:
     # ==========================================================================
 
     async def _check_types(self, *,
+                           state: HarnessSessionState,
                            context: str,
                            extraction: ExtractionResult) -> tuple[ExtractionResult, list[LLMStats]]:
-        """``extraction`` with every new experience whose type the decision model is not confident in left ``UNKNOWN``."""
+        """``extraction`` with each new experience whose type the decision model doubts left ``UNKNOWN``."""
         typed_calls = {f"{_TYPE_QUESTION_PREFIX}{index}": (index, call)
                        for index, call in enumerate(extraction.tool_calls)
-                       if _typed(call)}
+                       if _needs_type_check(call)}
         not_checked = extraction.model_copy(update={"decisions": ExtractionDecisions(fast_path=False)})
-        if not typed_calls or len(self._bundle.experience_types.config.type_ids) < 2:
-            # Nothing was typed, or there is only one type to choose from, so there is nothing to check.
+        if not typed_calls or not self._checks_types:
             return not_checked, []
 
-        questions = [decision_prompt.type_question(question_id=question_id,
-                                                   title=call.title,
-                                                   bundle=self._bundle)
+        questions = [extractor_decision_prompt.type_question(question_id=question_id, title=call.title, bundle=self._bundle)
                      for question_id, (_, call) in typed_calls.items()]
         response, stats = await self._decide(context=context, questions=questions, name="experience_types")
         if response is None:
@@ -197,6 +204,8 @@ class DecisionGatedExtractor:
             answer = response.answer_to(question_id)
             if answer is not None and answer.probability_of(call.experience_type) >= TYPE_THRESHOLD:
                 continue
+            if _unknown_would_merge_elsewhere(state, call):
+                continue
             types_left_unknown.append(call.title)
             tool_calls[index] = call.model_copy(update={"experience_type": UNKNOWN_EXPERIENCE_TYPE})
 
@@ -207,7 +216,7 @@ class DecisionGatedExtractor:
 
     async def _decide(self, *,
                       context: str,
-                      questions: list[ChoiceQuestion] | tuple[ChoiceQuestion | YesNoQuestion, ...],
+                      questions: Sequence[DecisionQuestion],
                       name: str) -> tuple[DecisionResponse | None, list[LLMStats]]:
         return await call_decisions(decision_llm_factory=self._decision_llm_factory,
                                     llm_config=DecisionLLMConfig(),
@@ -219,7 +228,7 @@ class DecisionGatedExtractor:
                                     logger=self._logger)
 
 
-def _typed(call: ToolCall) -> bool:
+def _needs_type_check(call: ToolCall) -> bool:
     """
     Whether ``call`` adds an experience with a type, other than ``UNKNOWN``, that the decision model checks.
 
@@ -227,3 +236,14 @@ def _typed(call: ToolCall) -> bool:
     or correcting a type, so it is what they said, and the decision model must not override it.
     """
     return isinstance(call, AddExperienceCall) and call.experience_type != UNKNOWN_EXPERIENCE_TYPE
+
+
+def _unknown_would_merge_elsewhere(state: HarnessSessionState, call: AddExperienceCall) -> bool:
+    """
+    Whether leaving the type of ``call`` ``UNKNOWN`` would merge it into an experience its own type keeps it apart
+    from. ``UNKNOWN`` merges with any type, so a new experience whose title matches one of another type would be
+    folded into it, and the experience the person described would be lost.
+    """
+    as_typed = find_merge_target(state, call.title, call.experience_type)
+    as_unknown = find_merge_target(state, call.title, UNKNOWN_EXPERIENCE_TYPE)
+    return as_unknown is not None and as_unknown is not as_typed

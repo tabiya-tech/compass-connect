@@ -2,6 +2,7 @@
 Tests for the classification of the errors worth retrying.
 """
 import httpx
+import httpx2
 import pytest
 from google.api_core.exceptions import TooManyRequests, ServiceUnavailable, BadRequest
 from google.genai.errors import ClientError, ServerError
@@ -32,8 +33,10 @@ class TestIsRetryableError:
         _StatusCodeError(504),
         APIConnectionError("foo"),
         httpx.ConnectError("foo"),
+        httpx2.ConnectError("foo"),
     ], ids=["api_core 429", "api_core 503", "genai 429", "genai 503", "interactions 429", "interactions 500",
-            "interactions 504", "interactions connection", "httpx connection"])
+            "interactions 504", "interactions connection", "httpx connection",
+            "httpx2 connection"])
     def test_transient_errors_are_retryable(self, given_error: BaseException):
         # GIVEN a transient error
         # WHEN it is classified

@@ -52,7 +52,7 @@ def _words_subset(a: str, b: str) -> bool:
     return words_a <= words_b or words_b <= words_a
 
 
-def _find_merge_target(state: HarnessSessionState, new_title: str, new_type: str) -> HarnessExperience | None:
+def find_merge_target(state: HarnessSessionState, new_title: str, new_type: str) -> HarnessExperience | None:
     """
     The existing experience ``add_experience`` should merge into, or ``None`` when it should create a new one.
 
@@ -110,7 +110,7 @@ def add_experience(state: HarnessSessionState,
             error=f"unknown experience_type {call.experience_type!r}; must be one of {list(types.type_ids)} or 'UNKNOWN'",
         )
 
-    merge_target = _find_merge_target(state, call.title, call.experience_type)
+    merge_target = find_merge_target(state, call.title, call.experience_type)
     if merge_target is not None:
         added = dedupe_responsibilities(merge_target.responsibilities, call.responsibilities)
         merge_target.responsibilities.extend(added)

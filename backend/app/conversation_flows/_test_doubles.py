@@ -25,12 +25,11 @@ from app.conversation_flows.state import (
     NextDirective,
 )
 from common_libs.llm.decision_models import (
-    ChoiceQuestion,
     DecisionAnswer,
     DecisionLLM,
     DecisionLLMConfig,
+    DecisionQuestion,
     DecisionResponse,
-    YesNoQuestion,
 )
 from common_libs.llm.models_utils import LLM, LLMConfig, LLMInput, LLMResponse
 
@@ -118,12 +117,11 @@ class FakeLLMFactory:
         return answer if isinstance(answer, (str, Exception)) else answer.model_dump_json()
 
 
-Question = YesNoQuestion | ChoiceQuestion
-DecisionAnswerer = Callable[[Sequence[Question]], DecisionResponse]
+DecisionAnswerer = Callable[[Sequence[DecisionQuestion]], DecisionResponse]
 """Answers a batch of questions, so a test can answer the questions a stage built without knowing them up front."""
 
 
-def answer_favouring(question: Question, option: str, probability: float) -> DecisionAnswer:
+def answer_favouring(question: DecisionQuestion, option: str, probability: float) -> DecisionAnswer:
     """An answer to ``question`` that gives ``option`` ``probability`` and shares the rest among the other options."""
     others = [other for other in question.options if other != option]
     return DecisionAnswer(question_id=question.id,
@@ -136,7 +134,7 @@ def answering(choices: dict[str, tuple[str, float]], *, otherwise: tuple[int, fl
     Answer each question named in ``choices`` with its ``(option, probability)``, and every other question
     with its option at index ``otherwise[0]`` and probability ``otherwise[1]``.
     """
-    def answer(questions: Sequence[Question]) -> DecisionResponse:
+    def answer(questions: Sequence[DecisionQuestion]) -> DecisionResponse:
         answers = []
         for question in questions:
             option, probability = choices.get(question.id,
@@ -153,7 +151,7 @@ class FakeDecisionLLM(DecisionLLM):
     def __init__(self, factory: "FakeDecisionLLMFactory") -> None:
         self._factory = factory
 
-    async def decide(self, *, context: str, questions: Sequence[Question]) -> DecisionResponse:
+    async def decide(self, *, context: str, questions: Sequence[DecisionQuestion]) -> DecisionResponse:
         self._factory.contexts.append(context)
         self._factory.questions.append(list(questions))
         if self._factory.delay_seconds:
@@ -178,7 +176,7 @@ class FakeDecisionLLMFactory:
         self.system_instructions: list[str | None] = []
         self.configs: list[DecisionLLMConfig] = []
         self.contexts: list[str] = []
-        self.questions: list[list[Question]] = []
+        self.questions: list[list[DecisionQuestion]] = []
 
     def __call__(self, *,
                  system_instructions: str | None = None,

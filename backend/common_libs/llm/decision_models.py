@@ -8,7 +8,7 @@ stage can threshold on, so it acts only on the answers it is confident about.
 
 This module is the provider-neutral contract, in the same shape as :class:`~common_libs.llm.models_utils.LLM`:
 
-- A :class:`YesNoQuestion` or a :class:`ChoiceQuestion` is what is asked.
+- :data:`DecisionQuestion` (a :class:`YesNoQuestion` or a :class:`ChoiceQuestion`) is what is asked.
 - :class:`DecisionLLM` answers a batch of them about one context with a :class:`DecisionResponse`.
 - :func:`~common_libs.llm.factory.get_decision_llm` builds the one the deployment is configured with.
 """
@@ -26,11 +26,11 @@ YES = "yes"
 NO = "no"
 
 
-class _DecisionModel(BaseModel):
+class _StrictBase(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class YesNoQuestion(_DecisionModel):
+class YesNoQuestion(_StrictBase):
     """A question answered with ``yes`` or ``no``."""
     id: str = Field(min_length=1)
     """Names the question in the batch, so its answer can be found in the response."""
@@ -42,7 +42,7 @@ class YesNoQuestion(_DecisionModel):
         return YES, NO
 
 
-class ChoiceQuestion(_DecisionModel):
+class ChoiceQuestion(_StrictBase):
     """A question answered with exactly one of ``options``."""
     id: str = Field(min_length=1)
     """Names the question in the batch, so its answer can be found in the response."""
@@ -64,7 +64,11 @@ class ChoiceQuestion(_DecisionModel):
         return self.descriptions.get(option) or option
 
 
-class DecisionAnswer(_DecisionModel):
+DecisionQuestion = YesNoQuestion | ChoiceQuestion
+"""One closed-set question."""
+
+
+class DecisionAnswer(_StrictBase):
     """The model's answer to one question: a probability for each of its options."""
     question_id: str
     probabilities: dict[str, float]
@@ -81,7 +85,7 @@ class DecisionAnswer(_DecisionModel):
         return self.probabilities.get(option, 0.0)
 
 
-class DecisionResponse(_DecisionModel):
+class DecisionResponse(_StrictBase):
     """The answers to one batch of questions."""
     answers: tuple[DecisionAnswer, ...]
     prompt_token_count: int
@@ -91,7 +95,7 @@ class DecisionResponse(_DecisionModel):
         """The answer to the question named ``question_id``, or ``None`` when it is missing."""
         return next((answer for answer in self.answers if answer.question_id == question_id), None)
 
-    def answers_all_of(self, questions: Sequence[YesNoQuestion | ChoiceQuestion]) -> bool:
+    def answers_all_of(self, questions: Sequence[DecisionQuestion]) -> bool:
         """Whether every question has an answer over exactly its own options."""
         for question in questions:
             answer = self.answer_to(question.id)
@@ -100,7 +104,7 @@ class DecisionResponse(_DecisionModel):
         return True
 
 
-class DecisionLLMConfig(_DecisionModel):
+class DecisionLLMConfig(_StrictBase):
     """Configuration for a decision model."""
     language_model_name: str | None = None
     """An explicit model name. When unset, the deployment's ``LLM_DECISION_MODEL`` is used."""
@@ -113,7 +117,7 @@ class DecisionLLM(ABC):
     @abstractmethod
     async def decide(self, *,
                      context: str,
-                     questions: Sequence[YesNoQuestion | ChoiceQuestion]) -> DecisionResponse:
+                     questions: Sequence[DecisionQuestion]) -> DecisionResponse:
         """
         Answer every question in ``questions`` about ``context``, in one call.
 
