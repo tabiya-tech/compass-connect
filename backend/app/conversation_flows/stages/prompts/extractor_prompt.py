@@ -84,12 +84,12 @@ INTENT_DESCRIPTIONS: dict[ExtractionIntent, str] = {
 """What each ``intent`` means. Shared with the decision model, so both classify an answer the same way."""
 
 
-def render_intents() -> str:
+def _render_intents() -> str:
     """The meaning of each intent, as a list."""
     return "\n".join(f"- `{intent}`: {description}" for intent, description in INTENT_DESCRIPTIONS.items())
 
 
-_ROLE_AND_CORE_RULES = f"{_ROLE_AND_CORE_RULES_HEAD}{render_intents()}\n\n{_TOOLS_AND_TYPE_RULES}"
+_ROLE_AND_CORE_RULES = f"{_ROLE_AND_CORE_RULES_HEAD}{_render_intents()}\n\n{_TOOLS_AND_TYPE_RULES}"
 
 
 @cached_by_bundle
@@ -102,7 +102,7 @@ def build_system_prompt(bundle: FlowBundle) -> str:
     """
     sections = [
         _ROLE_AND_CORE_RULES,
-        render_experience_types(bundle.experience_types.config),
+        _render_experience_types(bundle.experience_types.config),
         _render_topics(bundle.flow.config),
         _render_extraction_rules(bundle.flow.config),
         render_region(bundle.region_context.config),
@@ -167,16 +167,19 @@ def _describe_target(state: HarnessSessionState, target: CurrentTarget) -> str:
     return ""
 
 
-def render_experience_types(types_config: ExperienceTypesConfig) -> str:
-    """The experience types and how to tell them apart, as a section. Shared with the decision model."""
+def _render_experience_types(types_config: ExperienceTypesConfig) -> str:
     lines = ["# Experience types", ""]
     lines.extend(f"- `{experience_type.id}`: {experience_type.description}"
                  for experience_type in types_config.types)
     lines.append(f"- `{UNKNOWN_EXPERIENCE_TYPE}`: it is not yet clear which of the above this is.")
     if types_config.disambiguation_rules:
-        lines.extend(["", "## Telling them apart", ""])
-        lines.extend(f"- {rule}" for rule in types_config.disambiguation_rules)
+        lines.extend(["", "## Telling them apart", "", render_disambiguation_rules(types_config)])
     return "\n".join(lines)
+
+
+def render_disambiguation_rules(types_config: ExperienceTypesConfig) -> str:
+    """How to tell the experience types apart, as a list. Shared with the decision model."""
+    return "\n".join(f"- {rule}" for rule in types_config.disambiguation_rules)
 
 
 def _render_topics(flow: FlowConfig) -> str:

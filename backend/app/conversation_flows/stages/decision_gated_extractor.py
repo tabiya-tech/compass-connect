@@ -15,8 +15,8 @@ either side of it:
    (``CLARIFY_TYPE``) instead of the session keeping a guess. It runs only when the flow clarifies unknown
    types, since otherwise nothing would ask about it. A type set by an update is not checked: it is the
    person's answer to that question, or their correction. A type is also kept when leaving it ``UNKNOWN``
-   would merge the experience into a different one already recorded, because ``UNKNOWN`` merges with any
-   type.
+   would merge the experience into a different one, recorded earlier or added by the same answer, because
+   ``UNKNOWN`` merges with any type.
 
 A failed decision call never fails the turn: the gate falls through to the generative Extractor, and the type
 check keeps the generative types.
@@ -40,8 +40,14 @@ from app.conversation_flows.state import (
     MarkTopicCoveredCall,
     ToolCall,
 )
-from app.conversation_flows.tools.experiences import find_merge_target
-from common_libs.llm.decision_models import NO, DecisionLLMConfig, DecisionQuestion, DecisionResponse
+from app.conversation_flows.tools.executor import execute_tool_calls
+from common_libs.llm.decision_models import (
+    NO,
+    DecisionAnswer,
+    DecisionLLMConfig,
+    DecisionQuestion,
+    DecisionResponse,
+)
 from common_libs.llm.factory import get_decision_llm
 
 INFORMATIVE_INTENTS: frozenset[ExtractionIntent] = frozenset({"PROVIDED_TARGET_INFO", "PROVIDED_OTHER_TOPIC_INFO"})
@@ -90,7 +96,7 @@ class DecisionGatedExtractor:
         self._inner = inner
         self._decision_llm_factory = decision_llm_factory
         self._logger = logger or logging.getLogger(__name__)
-        self._system_prompt = extractor_decision_prompt.build_system_prompt(bundle)
+        self._preamble = extractor_decision_prompt.build_preamble(bundle)
         clarify = bundle.flow.config.strategy.clarify_unknown_type
         # An UNKNOWN type is only worth leaving when the planner asks about it, and when there is a choice to make.
         self._checks_types = (clarify is not None and clarify.enabled
@@ -141,8 +147,8 @@ class DecisionGatedExtractor:
 
         intent, intent_probability = intent_answer.top
         no_work_probability = records_work_answer.probability_of(NO)
-        threshold = GATE_THRESHOLD
-        if intent not in NO_OP_INTENTS or intent_probability < threshold or no_work_probability < threshold:
+        if (intent not in NO_OP_INTENTS
+                or intent_probability < GATE_THRESHOLD or no_work_probability < GATE_THRESHOLD):
             return None
 
         tool_calls = self._topic_calls(state, intent)
@@ -198,21 +204,47 @@ class DecisionGatedExtractor:
         if response is None:
             return not_checked, stats
 
+        doubted = [(index, call) for question_id, (index, call) in typed_calls.items()
+                   if not _confident_in_type(response.answer_to(question_id), call)]
+        return self._leave_types_unknown(state, extraction, doubted), stats
+
+    def _leave_types_unknown(self,
+                             state: HarnessSessionState,
+                             extraction: ExtractionResult,
+                             doubted: list[tuple[int, AddExperienceCall]]) -> ExtractionResult:
+        """
+        ``extraction`` with each of the ``doubted`` calls, by index, left ``UNKNOWN``, unless that would merge
+        its experience into another one.
+        """
         tool_calls: list[ToolCall] = list(extraction.tool_calls)
         types_left_unknown: list[str] = []
-        for question_id, (index, call) in typed_calls.items():
-            answer = response.answer_to(question_id)
-            if answer is not None and answer.probability_of(call.experience_type) >= TYPE_THRESHOLD:
-                continue
-            if _unknown_would_merge_elsewhere(state, call):
+        recorded_as_extracted = self._experiences_recorded(state, tool_calls) if doubted else []
+        for index, call in doubted:
+            with_unknown = [*tool_calls[:index],
+                            call.model_copy(update={"experience_type": UNKNOWN_EXPERIENCE_TYPE}),
+                            *tool_calls[index + 1:]]
+            if self._experiences_recorded(state, with_unknown) != recorded_as_extracted:
                 continue
             types_left_unknown.append(call.title)
-            tool_calls[index] = call.model_copy(update={"experience_type": UNKNOWN_EXPERIENCE_TYPE})
+            tool_calls = with_unknown
 
         return extraction.model_copy(update={
             "tool_calls": tool_calls,
             "decisions": ExtractionDecisions(fast_path=False, types_left_unknown=types_left_unknown),
-        }), stats
+        })
+
+    def _experiences_recorded(self, state: HarnessSessionState, tool_calls: Sequence[ToolCall]) -> list[str | None]:
+        """
+        The experience each of ``tool_calls`` would land on, found by recording them on a copy of ``state``.
+
+        ``UNKNOWN`` merges with any type, so leaving a type ``UNKNOWN`` can fold the experience into another one,
+        recorded on an earlier turn or added by this same answer, that its own type keeps it apart from. Comparing
+        where every call lands, with and without the change, catches both.
+        """
+        result = execute_tool_calls(state.model_copy(deep=True), list(tool_calls),
+                                    types=self._bundle.experience_types.config,
+                                    flow=self._bundle.flow.config)
+        return [tool_result.experience_id for tool_result in result.tool_results]
 
     async def _decide(self, *,
                       context: str,
@@ -220,7 +252,7 @@ class DecisionGatedExtractor:
                       name: str) -> tuple[DecisionResponse | None, list[LLMStats]]:
         return await call_decisions(decision_llm_factory=self._decision_llm_factory,
                                     llm_config=DecisionLLMConfig(),
-                                    system_prompt=self._system_prompt,
+                                    preamble=self._preamble,
                                     context=context,
                                     questions=questions,
                                     timeout_seconds=DECISION_TIMEOUT_SECONDS,
@@ -238,12 +270,6 @@ def _needs_type_check(call: ToolCall) -> bool:
     return isinstance(call, AddExperienceCall) and call.experience_type != UNKNOWN_EXPERIENCE_TYPE
 
 
-def _unknown_would_merge_elsewhere(state: HarnessSessionState, call: AddExperienceCall) -> bool:
-    """
-    Whether leaving the type of ``call`` ``UNKNOWN`` would merge it into an experience its own type keeps it apart
-    from. ``UNKNOWN`` merges with any type, so a new experience whose title matches one of another type would be
-    folded into it, and the experience the person described would be lost.
-    """
-    as_typed = find_merge_target(state, call.title, call.experience_type)
-    as_unknown = find_merge_target(state, call.title, UNKNOWN_EXPERIENCE_TYPE)
-    return as_unknown is not None and as_unknown is not as_typed
+def _confident_in_type(answer: DecisionAnswer | None, call: AddExperienceCall) -> bool:
+    """Whether the decision model gives the type of ``call`` enough probability to keep it."""
+    return answer is not None and answer.probability_of(call.experience_type) >= TYPE_THRESHOLD

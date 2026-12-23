@@ -27,8 +27,8 @@ def _patch_client(given_response) -> tuple:
     return patch("common_libs.llm.gemini_decision_llm.get_genai_client", return_value=mock_client), mock_create
 
 
-def _decision_llm(system_instructions: str | None = "the instructions") -> GeminiDecisionLLM:
-    return GeminiDecisionLLM(system_instructions=system_instructions,
+def _decision_llm(preamble: str | None = "the preamble") -> GeminiDecisionLLM:
+    return GeminiDecisionLLM(preamble=preamble,
                              config=DecisionLLMConfig(language_model_name=A_MODEL))
 
 
@@ -36,23 +36,23 @@ class TestGeminiDecisionLLM:
     """Tests for `GeminiDecisionLLM.decide`."""
 
     @pytest.mark.asyncio
-    async def test_sends_the_instructions_then_the_context_and_every_question(self):
+    async def test_sends_the_preamble_then_the_context_and_every_question(self):
         # GIVEN the API answers
         given_patcher, given_create = _patch_client(_response({}))
-        given_instructions = "the instructions"
+        given_preamble = "the preamble"
         given_context = "the context"
 
         # WHEN the decision model is asked both questions
         with given_patcher:
-            await _decision_llm(given_instructions).decide(context=given_context,
+            await _decision_llm(given_preamble).decide(context=given_context,
                                                            questions=[A_YES_NO_QUESTION, A_CHOICE_QUESTION])
 
         # THEN expect one call to the named model
         given_create.assert_awaited_once()
         actual_request = given_create.await_args.kwargs
         assert actual_request["model"] == A_MODEL
-        # AND expect the instructions to lead the shared input, followed by the context
-        assert actual_request["input"] == [{"type": "text", "text": given_instructions},
+        # AND expect the preamble to lead the shared input, followed by the context
+        assert actual_request["input"] == [{"type": "text", "text": given_preamble},
                                            {"type": "text", "text": given_context}]
         # AND expect a yes/no question to be asked as a noul question
         assert actual_request["questions"][A_YES_NO_QUESTION.id] == {"type": "noul",
@@ -65,11 +65,11 @@ class TestGeminiDecisionLLM:
         }
 
     @pytest.mark.asyncio
-    async def test_sends_only_the_context_when_there_are_no_instructions(self):
+    async def test_sends_only_the_context_when_there_is_no_preamble(self):
         # GIVEN the API answers
         given_patcher, given_create = _patch_client(_response({}))
 
-        # WHEN a decision model without instructions is asked
+        # WHEN a decision model without a preamble is asked
         with given_patcher:
             await _decision_llm(None).decide(context="the context", questions=[A_YES_NO_QUESTION])
 

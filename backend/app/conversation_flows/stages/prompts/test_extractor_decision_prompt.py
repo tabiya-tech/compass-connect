@@ -16,35 +16,49 @@ from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE
 from app.conversation_flows.stages.prompts import extractor_decision_prompt, extractor_prompt
 from app.conversation_flows.state import CurrentTarget
 
-SNAPSHOT_PATH = Path(__file__).parent / SNAPSHOTS_DIR_NAME / "extractor_decision_system_prompt_compass_lite_kenya_en.txt"
+SNAPSHOT_PATH = Path(__file__).parent / SNAPSHOTS_DIR_NAME / "extractor_decision_preamble_compass_lite_kenya_en.txt"
 
 
-class TestBuildSystemPrompt:
-    """Tests for the decision model's session-static system prompt."""
+class TestBuildPreamble:
+    """Tests for the session-static text sent ahead of every decision call's context."""
 
-    def test_builds_the_approved_prompt_for_the_bundled_flow_and_region(self):
+    def test_builds_the_approved_preamble_for_the_bundled_flow_and_region(self):
         # GIVEN the bundled lite flow for Kenya
         given_bundle = load_bundle()
 
-        # WHEN the system prompt is built
-        actual_prompt = extractor_decision_prompt.build_system_prompt(given_bundle)
+        # WHEN the preamble is built
+        actual_preamble = extractor_decision_prompt.build_preamble(given_bundle)
 
-        # THEN expect the approved prompt
-        assert_matches_snapshot(actual_prompt, snapshot_path=SNAPSHOT_PATH)
+        # THEN expect the approved preamble
+        assert_matches_snapshot(actual_preamble, snapshot_path=SNAPSHOT_PATH)
 
-    def test_defines_the_intents_and_the_types_as_the_extractor_does(self):
+    def test_tells_the_types_apart_and_explains_local_terms_as_the_extractor_does(self):
         # GIVEN the bundled lite flow
         given_bundle = load_bundle()
 
-        # WHEN the system prompts of the decision model and of the Extractor are built
-        actual_prompt = extractor_decision_prompt.build_system_prompt(given_bundle)
+        # WHEN the preamble and the Extractor's system prompt are built
+        actual_preamble = extractor_decision_prompt.build_preamble(given_bundle)
         extractor_system_prompt = extractor_prompt.build_system_prompt(given_bundle)
 
-        # THEN expect both to define the intents and the types with the very same text
-        for shared_section in (extractor_prompt.render_intents(),
-                               extractor_prompt.render_experience_types(given_bundle.experience_types.config)):
-            assert shared_section in actual_prompt
+        # THEN expect both to hold the type rules and the local terms with the very same text
+        for shared_section in (extractor_prompt.render_disambiguation_rules(given_bundle.experience_types.config),
+                               extractor_prompt.render_region(given_bundle.region_context.config)):
+            assert shared_section in actual_preamble
             assert shared_section in extractor_system_prompt
+
+    def test_leaves_what_each_option_means_to_its_question(self):
+        # GIVEN the bundled lite flow
+        given_bundle = load_bundle()
+
+        # WHEN the preamble is built
+        actual_preamble = extractor_decision_prompt.build_preamble(given_bundle)
+
+        # THEN expect no intent or type description in it, as each question carries them
+        given_descriptions = [*extractor_prompt.INTENT_DESCRIPTIONS.values(),
+                              *(experience_type.description
+                                for experience_type in given_bundle.experience_types.config.types)]
+        for given_description in given_descriptions:
+            assert given_description not in actual_preamble
 
 
 class TestBuildContext:
@@ -81,7 +95,7 @@ class TestQuestions:
         # AND expect a yes/no question about work to record
         assert actual_records_work_question.id == extractor_decision_prompt.RECORDS_WORK_QUESTION_ID
 
-    def test_a_type_question_offers_the_types_of_the_pinned_specs(self):
+    def test_a_type_question_offers_the_types_of_the_pinned_specs_and_unknown(self):
         # GIVEN the bundled lite flow
         given_bundle = load_bundle()
 

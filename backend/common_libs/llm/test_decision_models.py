@@ -133,7 +133,7 @@ class TestGetDecisionLLM:
         given_config = DecisionLLMConfig(language_model_name="given-decision-model")
 
         # WHEN a decision model is asked for
-        actual_decision_llm = get_decision_llm(system_instructions="the instructions", config=given_config)
+        actual_decision_llm = get_decision_llm(preamble="the preamble", config=given_config)
 
         # THEN expect the Gemini decision model, on the configured model
         assert isinstance(actual_decision_llm, GeminiDecisionLLM)

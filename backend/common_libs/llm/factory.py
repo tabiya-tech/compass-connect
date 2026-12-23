@@ -71,7 +71,7 @@ def get_llm(*,
 
 
 def get_decision_llm(*,
-                     system_instructions: str | None = None,
+                     preamble: str | None = None,
                      config: DecisionLLMConfig = DecisionLLMConfig()) -> DecisionLLM:
     """
     Return the decision model (see :mod:`common_libs.llm.decision_models`) the deployment is configured with.
@@ -88,4 +88,4 @@ def get_decision_llm(*,
     if provider != "gemini":
         raise ValueError(f"The LLM provider '{provider}' has no decision model; only 'gemini' has one.")
 
-    return GeminiDecisionLLM(system_instructions=system_instructions, config=config)
+    return GeminiDecisionLLM(preamble=preamble, config=config)

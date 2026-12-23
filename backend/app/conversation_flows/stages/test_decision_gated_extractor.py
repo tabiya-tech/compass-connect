@@ -79,6 +79,16 @@ def _every_type_answered(experience_type: str, probability: float):
     return answer
 
 
+def _types_answered_in_order(*answers: tuple[str, float]):
+    """What the decision model answers to the type questions, one ``(type, probability)`` per question in order."""
+    def answer(questions: Sequence[DecisionQuestion]) -> DecisionResponse:
+        return DecisionResponse(answers=tuple(answer_favouring(question, experience_type, probability)
+                                              for question, (experience_type, probability) in zip(questions, answers)),
+                                prompt_token_count=FAKE_PROMPT_TOKENS)
+
+    return answer
+
+
 async def _extract(bundle: FlowBundle, state: HarnessSessionState, *,
                    decisions: FakeDecisionLLMFactory,
                    inner: ScriptedExtractor) -> tuple[ExtractionResult, list]:
@@ -303,6 +313,29 @@ class TestTheTypeCheck:
 
         # THEN expect the type to be kept, as UNKNOWN would merge it into the recorded experience
         assert actual_result.tool_calls == [given_call]
+        assert actual_result.decisions.types_left_unknown == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("given_doubted_first", [False, True], ids=["doubted_added_later", "doubted_added_first"])
+    async def test_keeps_a_doubted_type_when_unknown_would_merge_it_into_an_experience_of_the_same_answer(
+            self, given_doubted_first):
+        # GIVEN nothing recorded yet
+        given_bundle = make_bundle()
+        given_state = _state(given_bundle)
+        # AND an extraction that adds two experiences with the same title and different types, which keeps them apart
+        given_doubted = added(A_TITLE, SELF, "I sold my own tomatoes")
+        given_confident = added(A_TITLE, WAGED, "I sold tomatoes for my employer")
+        given_calls = [given_doubted, given_confident] if given_doubted_first else [given_confident, given_doubted]
+        # AND a decision model that is confident in one type and not the other
+        given_type_answers = [(SELF, UNSURE) if call is given_doubted else (WAGED, CONFIDENT) for call in given_calls]
+        given_decisions = FakeDecisionLLMFactory(A_GATE_THAT_LETS_THROUGH, _types_answered_in_order(*given_type_answers))
+
+        # WHEN the answer is extracted
+        actual_result, _ = await _extract(given_bundle, given_state, decisions=given_decisions,
+                                          inner=ScriptedExtractor(fake_extraction(*given_calls)))
+
+        # THEN expect both types to be kept, as UNKNOWN would merge the two experiences into one
+        assert actual_result.tool_calls == given_calls
         assert actual_result.decisions.types_left_unknown == []
 
     @pytest.mark.asyncio

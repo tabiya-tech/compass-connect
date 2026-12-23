@@ -1,10 +1,10 @@
 """
 The decision model's prompt for the Extractor (Stage 2).
 
-The decision model answers closed-set questions about the same answer the Extractor reads, so it is given the
-same definitions: what each intent means, the experience types and how to tell them apart, and the region's
-local terms. These come from :mod:`extractor_prompt`, so the two models can never classify an answer by two
-different sets of rules.
+The decision model answers closed-set questions about the same answer the Extractor reads. What each option
+means (each intent, each experience type) is sent with its question, so the preamble holds only what no single
+option says: how to tell the experience types apart, and the region's local terms. These come from
+:mod:`extractor_prompt`, so the two models can never classify an answer by two different sets of rules.
 
 The context is the transcript, the ledger and what the last question asked about, as the Extractor sees them,
 followed by the latest answer.
@@ -24,21 +24,20 @@ _ROLE = dedent("""\
     # Your role
 
     You read one answer from a conversation in which a person describes the work they have done, and you
-    answer questions about that answer. Judge only the latest answer; the earlier turns are context.
-
-    # What each intent means""")
+    answer questions about that answer. Judge only the latest answer; the earlier turns are context.""")
 
 
 @cached_by_bundle
-def build_system_prompt(bundle: FlowBundle) -> str:
-    """The decision model's session-static instructions for ``bundle``, memoized on the bundle's content hashes."""
+def build_preamble(bundle: FlowBundle) -> str:
+    """The session-static text put before every decision call's context, memoized on the bundle's content hashes."""
+    types_config = bundle.experience_types.config
     sections = [
         _ROLE,
-        extractor_prompt.render_intents(),
-        extractor_prompt.render_experience_types(bundle.experience_types.config),
+        "# Telling the experience types apart" if types_config.disambiguation_rules else "",
+        extractor_prompt.render_disambiguation_rules(types_config),
         extractor_prompt.render_region(bundle.region_context.config),
     ]
-    return "\n\n".join(sections)
+    return "\n\n".join(section for section in sections if section)
 
 
 def build_context(*,
@@ -85,9 +84,9 @@ def type_question(*, question_id: str, title: str, bundle: FlowBundle) -> Choice
     :param title: How the experience is called, so the model knows which work is meant.
     :param bundle: The pinned specs, whose experience types are the options.
 
-    ``UNKNOWN`` is an option too, as the system prompt tells the model to use it when the answers do not say
-    which type it is. Without it, an answer with no cue would still have to put all its probability on the
-    concrete types, and a bias towards one of them could carry it over the threshold.
+    ``UNKNOWN`` is an option too, for when the answers do not say which type it is. Without it, an answer with
+    no cue would still have to put all its probability on the concrete types, and a bias towards one of them
+    could carry it over the threshold.
     """
     types = bundle.experience_types.config.types
     descriptions = {experience_type.id: experience_type.description for experience_type in types}

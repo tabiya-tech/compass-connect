@@ -5,8 +5,9 @@ The API answers closed-set questions about a shared input with calibrated probab
 (see https://aistudio.google.com/api-reference/decisions). It is called through the same google-genai client as
 the generative models, on Vertex AI, so it uses the deployment's service account like every other Gemini call.
 
-The API has no system instructions. They are sent as the first block of the shared input instead, which is
-evaluated once for every question, and which stays the same across the turns of a session.
+The API has no system instructions. A caller's preamble, the session-static text that frames every call, is sent
+as the first block of the shared input instead. It is evaluated once for every question, and it stays the same
+across the turns of a session.
 """
 from collections.abc import Sequence
 from typing import Any
@@ -29,13 +30,13 @@ class GeminiDecisionLLM(DecisionLLM):
     """A Gemini decision model, such as ``gemini-decision-2``."""
 
     def __init__(self, *,
-                 system_instructions: str | None = None,
+                 preamble: str | None = None,
                  config: DecisionLLMConfig = DecisionLLMConfig()) -> None:
         """
-        :param system_instructions: Sent ahead of every context, see the module docstring.
+        :param preamble: Sent ahead of every context, see the module docstring.
         :param config: Which model to call, and where. The model name is resolved here, once.
         """
-        self._system_instructions = system_instructions
+        self._preamble = preamble
         self._model_name = resolve_decision_model_name(config)
         self._location = config.location
 
@@ -49,7 +50,7 @@ class GeminiDecisionLLM(DecisionLLM):
                      questions: Sequence[DecisionQuestion]) -> DecisionResponse:
         response = await get_genai_client(self._location).aio.decisions.create(
             model=self._model_name,
-            input=build_input(self._system_instructions, context),
+            input=build_input(self._preamble, context),
             questions={question.id: to_api_question(question) for question in questions},
         )
         usage = getattr(response, "usage", None)
@@ -61,9 +62,9 @@ class GeminiDecisionLLM(DecisionLLM):
         )
 
 
-def build_input(system_instructions: str | None, context: str) -> list[dict[str, str]]:
-    """The shared input: the instructions first, so the stable part leads, then the context."""
-    texts = [system_instructions, context] if system_instructions else [context]
+def build_input(preamble: str | None, context: str) -> list[dict[str, str]]:
+    """The shared input: the preamble first, so the stable part leads, then the context."""
+    texts = [preamble, context] if preamble else [context]
     return [{"type": "text", "text": text} for text in texts]
 
 

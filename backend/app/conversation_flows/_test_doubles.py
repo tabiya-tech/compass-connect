@@ -173,15 +173,15 @@ class FakeDecisionLLMFactory:
     def __init__(self, *answers: DecisionResponse | DecisionAnswerer | Exception, delay_seconds: float = 0.0) -> None:
         self.answers = list(answers)
         self.delay_seconds = delay_seconds
-        self.system_instructions: list[str | None] = []
+        self.preambles: list[str | None] = []
         self.configs: list[DecisionLLMConfig] = []
         self.contexts: list[str] = []
         self.questions: list[list[DecisionQuestion]] = []
 
     def __call__(self, *,
-                 system_instructions: str | None = None,
+                 preamble: str | None = None,
                  config: DecisionLLMConfig = DecisionLLMConfig()) -> FakeDecisionLLM:
-        self.system_instructions.append(system_instructions)
+        self.preambles.append(preamble)
         self.configs.append(config)
         return FakeDecisionLLM(self)
 

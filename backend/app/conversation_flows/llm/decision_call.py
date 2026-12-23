@@ -25,14 +25,14 @@ from common_libs.observability.tracing import traced_observation, update_observa
 DecisionLLMFactory = Callable[..., DecisionLLM]
 """
 Builds the decision model for a call, with the signature of :func:`common_libs.llm.factory.get_decision_llm`:
-``(*, system_instructions, config) -> DecisionLLM``. Tests pass a stub so no call leaves the process.
+``(*, preamble, config) -> DecisionLLM``. Tests pass a stub so no call leaves the process.
 """
 
 
 async def call_decisions(*,  # pylint: disable=too-many-arguments  # keyword-only: one per input of a call
                          decision_llm_factory: DecisionLLMFactory,
                          llm_config: DecisionLLMConfig,
-                         system_prompt: str,
+                         preamble: str,
                          context: str,
                          questions: Sequence[DecisionQuestion],
                          timeout_seconds: float,
@@ -46,7 +46,7 @@ async def call_decisions(*,  # pylint: disable=too-many-arguments  # keyword-onl
 
     :param decision_llm_factory: Builds the decision model, see :data:`DecisionLLMFactory`.
     :param llm_config: Which decision model to call.
-    :param system_prompt: The session-static instructions, handed to the model as its system instructions.
+    :param preamble: The session-static text sent ahead of ``context``. The API has no system instructions.
     :param context: What the questions are about.
     :param questions: The questions, each with a distinct ``id``.
     :param timeout_seconds: How long the call may take before it is abandoned.
@@ -62,7 +62,7 @@ async def call_decisions(*,  # pylint: disable=too-many-arguments  # keyword-onl
     ) as observation:
         started_at = time.time()
         try:
-            decision_llm = decision_llm_factory(system_instructions=system_prompt, config=llm_config)
+            decision_llm = decision_llm_factory(preamble=preamble, config=llm_config)
             response = await asyncio.wait_for(decision_llm.decide(context=context, questions=questions),
                                               timeout=timeout_seconds)
         except Exception as e:  # pylint: disable=broad-exception-caught  # the stage falls back to its generative path

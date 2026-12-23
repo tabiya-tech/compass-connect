@@ -27,12 +27,12 @@ THE_QUESTIONS = (A_YES_NO_QUESTION, A_CHOICE_QUESTION)
 
 async def _call(factory: FakeDecisionLLMFactory, *,
                 llm_config: DecisionLLMConfig = DecisionLLMConfig(),
-                system_prompt: str = "the system prompt",
+                preamble: str = "the preamble",
                 context: str = "the context",
                 timeout_seconds: float = 1.0):
     return await call_decisions(decision_llm_factory=factory,
                                 llm_config=llm_config,
-                                system_prompt=system_prompt,
+                                preamble=preamble,
                                 context=context,
                                 questions=THE_QUESTIONS,
                                 timeout_seconds=timeout_seconds,
@@ -62,17 +62,17 @@ class TestCallDecisions:
         assert actual_stats[0].response_token_count == 0
 
     @pytest.mark.asyncio
-    async def test_hands_the_prompt_the_context_the_questions_and_the_config_to_the_model(self):
+    async def test_hands_the_preamble_the_context_the_questions_and_the_config_to_the_model(self):
         # GIVEN a decision model that answers every question
         given_factory = FakeDecisionLLMFactory(answering({}))
         given_config = DecisionLLMConfig(language_model_name="given-decision-model")
 
         # WHEN the call is made
-        await _call(given_factory, llm_config=given_config, system_prompt="given instructions",
+        await _call(given_factory, llm_config=given_config, preamble="the given preamble",
                     context="given context")
 
-        # THEN expect the model to be built with the system prompt and the config
-        assert given_factory.system_instructions == ["given instructions"]
+        # THEN expect the model to be built with the preamble and the config
+        assert given_factory.preambles == ["the given preamble"]
         assert given_factory.configs == [given_config]
         # AND expect it to be asked every question about the context, in one call
         assert given_factory.contexts == ["given context"]
@@ -103,7 +103,7 @@ class TestCallDecisions:
         # WHEN the call is made
         actual_response, actual_stats = await call_decisions(decision_llm_factory=given_factory,
                                                              llm_config=DecisionLLMConfig(),
-                                                             system_prompt="the system prompt",
+                                                             preamble="the preamble",
                                                              context="the context",
                                                              questions=THE_QUESTIONS,
                                                              timeout_seconds=1.0,
