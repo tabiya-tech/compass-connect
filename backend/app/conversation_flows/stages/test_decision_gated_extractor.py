@@ -267,40 +267,25 @@ class TestTheTypeCheck:
         assert actual_result.decisions.types_left_unknown == [given_call.title]
 
     @pytest.mark.asyncio
-    async def test_drops_an_unconfident_type_change_without_overwriting_the_recorded_type(self):
-        # GIVEN a recorded experience, and an extraction that only changes its type
+    async def test_keeps_the_type_an_update_sets_without_checking_it(self):
+        # GIVEN a recorded experience of unknown type, and an extraction that sets its type, as when the person
+        # answers the question about its type
         given_bundle = make_bundle()
-        given_state = _state(given_bundle, experiences=[make_experience(A_TITLE, SELF)])
-        given_experience_id = given_state.experiences[0].experience_id
-        given_type_change = UpdateExperienceCall(experience_id=given_experience_id, experience_type=WAGED)
-        # AND the decision model is not confident in the new type
+        given_state = _state(given_bundle, experiences=[make_experience(A_TITLE, UNKNOWN_EXPERIENCE_TYPE)])
+        given_type_change = UpdateExperienceCall(experience_id=given_state.experiences[0].experience_id,
+                                                 experience_type=WAGED)
+        # AND a decision model that would not be confident in that type
         given_decisions = FakeDecisionLLMFactory(A_GATE_THAT_LETS_THROUGH, _every_type_answered(WAGED, UNSURE))
 
         # WHEN the answer is extracted
         actual_result, _ = await _extract(given_bundle, given_state, decisions=given_decisions,
                                           inner=ScriptedExtractor(fake_extraction(given_type_change)))
 
-        # THEN expect the type change to be dropped, so the recorded type stays as it is
-        assert actual_result.tool_calls == []
-        # AND expect the trace to name the experience by its recorded title
-        assert actual_result.decisions.types_left_unknown == [given_state.experiences[0].title]
-
-    @pytest.mark.asyncio
-    async def test_keeps_the_rest_of_an_update_when_only_its_type_is_dropped(self):
-        # GIVEN a recorded experience, and an extraction that renames it and changes its type
-        given_bundle = make_bundle()
-        given_state = _state(given_bundle, experiences=[make_experience(A_TITLE, SELF)])
-        given_update = UpdateExperienceCall(experience_id=given_state.experiences[0].experience_id,
-                                            title="Selling vegetables", experience_type=WAGED)
-        # AND the decision model is not confident in the new type
-        given_decisions = FakeDecisionLLMFactory(A_GATE_THAT_LETS_THROUGH, _every_type_answered(WAGED, UNSURE))
-
-        # WHEN the answer is extracted
-        actual_result, _ = await _extract(given_bundle, given_state, decisions=given_decisions,
-                                          inner=ScriptedExtractor(fake_extraction(given_update)))
-
-        # THEN expect the rename to be kept without the type change
-        assert actual_result.tool_calls == [given_update.model_copy(update={"experience_type": None})]
+        # THEN expect the type the person gave to be kept
+        assert actual_result.tool_calls == [given_type_change]
+        assert actual_result.decisions.types_left_unknown == []
+        # AND expect the decision model to have been asked only the gate
+        assert given_decisions.call_count == 1
 
     @pytest.mark.asyncio
     async def test_asks_only_about_the_calls_that_set_a_type(self):
