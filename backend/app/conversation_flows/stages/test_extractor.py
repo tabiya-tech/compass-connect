@@ -26,7 +26,7 @@ from common_libs.llm.anthropic_llm import _json_schema_for_tool
 from common_libs.llm.factory import get_llm
 from common_libs.llm.generative_models import response_format_for
 
-PROMPT_MODULES = ("extractor_prompt.py", "interviewer_prompt.py", "transcript.py", "ledger.py")
+PROMPT_MODULES = ("extractor_prompt.py", "interviewer_prompt.py", "extractor_decision_input.py", "transcript.py", "ledger.py")
 """The prompt builders. None of them may contain text that belongs in a spec file."""
 
 

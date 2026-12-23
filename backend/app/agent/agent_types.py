@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime, timezone
 from bson import ObjectId
 
@@ -84,6 +84,12 @@ class LLMStats(BaseModel):
 
     response_time_in_sec: float
     """The time it took to generate the response, it may include multiple retries"""
+
+    model_kind: Literal["generative", "decision"] | None = None
+    """
+    Which kind of model was called: a generative one, or a decision model that answers closed-set questions.
+    Unset for the calls of the agents that only ever use a generative model.
+    """
 
     class Config:
         extra = "forbid"

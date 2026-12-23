@@ -19,10 +19,10 @@ from app.conversation_flows.config.schemas import (
     FlowConfig,
     RegionContextConfig,
 )
-from app.conversation_flows.state import CurrentTarget, HarnessSessionState
+from app.conversation_flows.state import CurrentTarget, ExtractionIntent, HarnessSessionState
 from app.conversation_flows.stages.prompts import cached_by_bundle, ledger, transcript
 
-_ROLE_AND_CORE_RULES = dedent(f"""\
+_ROLE_AND_CORE_RULES_HEAD = dedent("""\
     # Your role
 
     You read one answer from a conversation and record what it says. You never speak to the person and
@@ -48,14 +48,9 @@ _ROLE_AND_CORE_RULES = dedent(f"""\
 
     # Classifying the answer (`intent`)
 
-    - `PROVIDED_TARGET_INFO`: they answered the question that was just asked.
-    - `PROVIDED_OTHER_TOPIC_INFO`: they gave information about work, but not what was asked about.
-    - `RULED_OUT_TOPIC`: they said they have not done the kind of work that was asked about.
-    - `NO_MORE_INFO`: they said they have nothing more to add.
-    - `ASKED_CLARIFICATION`: they did not answer, they asked what the question means.
-    - `VAGUE_OR_OFF_TOPIC`: the answer is unrelated, or too vague to record anything from.
-    - `USER_REQUESTED_STOP`: they asked to end the conversation.
+    """)
 
+_TOOLS_AND_TYPE_RULES = dedent(f"""\
     # The tools
 
     - `add_experience(title, experience_type, responsibilities)`: the person mentioned a piece of work
@@ -77,6 +72,25 @@ _ROLE_AND_CORE_RULES = dedent(f"""\
     Every experience needs a type from the list below. Use `{UNKNOWN_EXPERIENCE_TYPE}` when what they
     said does not settle which one it is. Never guess a type to avoid `{UNKNOWN_EXPERIENCE_TYPE}`.""")
 
+INTENT_DESCRIPTIONS: dict[ExtractionIntent, str] = {
+    "PROVIDED_TARGET_INFO": "they answered the question that was just asked.",
+    "PROVIDED_OTHER_TOPIC_INFO": "they gave information about work, but not what was asked about.",
+    "RULED_OUT_TOPIC": "they said they have not done the kind of work that was asked about.",
+    "NO_MORE_INFO": "they said they have nothing more to add.",
+    "ASKED_CLARIFICATION": "they did not answer, they asked what the question means.",
+    "VAGUE_OR_OFF_TOPIC": "the answer is unrelated, or too vague to record anything from.",
+    "USER_REQUESTED_STOP": "they asked to end the conversation.",
+}
+"""What each ``intent`` means. Shared with the decision model, so both classify an answer the same way."""
+
+
+def _render_intents() -> str:
+    """The meaning of each intent, as a list."""
+    return "\n".join(f"- `{intent}`: {description}" for intent, description in INTENT_DESCRIPTIONS.items())
+
+
+_ROLE_AND_CORE_RULES = f"{_ROLE_AND_CORE_RULES_HEAD}{_render_intents()}\n\n{_TOOLS_AND_TYPE_RULES}"
+
 
 @cached_by_bundle
 def build_system_prompt(bundle: FlowBundle) -> str:
@@ -91,7 +105,7 @@ def build_system_prompt(bundle: FlowBundle) -> str:
         _render_experience_types(bundle.experience_types.config),
         _render_topics(bundle.flow.config),
         _render_extraction_rules(bundle.flow.config),
-        _render_region(bundle.region_context.config),
+        render_region(bundle.region_context.config),
     ]
     return "\n\n".join(section for section in sections if section)
 
@@ -117,7 +131,7 @@ def build_user_message(*,
         transcript.render(conversation),
         "# What has been recorded so far",
         ledger.render(state),
-        _render_current_target(state),
+        render_current_target(state),
         "# Your task",
         f"Extract only from `{answer_label}`, the latest answer:",
         user_message,
@@ -125,7 +139,7 @@ def build_user_message(*,
     return "\n\n".join(block for block in blocks if block)
 
 
-def _render_current_target(state: HarnessSessionState) -> str:
+def render_current_target(state: HarnessSessionState) -> str:
     """
     What the question the latest answer replies to asked about, so the model does not have to work out
     from the wording which topic a "no, none" rules out or which experience a list of tasks belongs to.
@@ -159,9 +173,13 @@ def _render_experience_types(types_config: ExperienceTypesConfig) -> str:
                  for experience_type in types_config.types)
     lines.append(f"- `{UNKNOWN_EXPERIENCE_TYPE}`: it is not yet clear which of the above this is.")
     if types_config.disambiguation_rules:
-        lines.extend(["", "## Telling them apart", ""])
-        lines.extend(f"- {rule}" for rule in types_config.disambiguation_rules)
+        lines.extend(["", "## Telling them apart", "", render_disambiguation_rules(types_config)])
     return "\n".join(lines)
+
+
+def render_disambiguation_rules(types_config: ExperienceTypesConfig) -> str:
+    """How to tell the experience types apart, as a list. Shared with the decision model."""
+    return "\n".join(f"- {rule}" for rule in types_config.disambiguation_rules)
 
 
 def _render_topics(flow: FlowConfig) -> str:
@@ -182,7 +200,8 @@ def _render_extraction_rules(flow: FlowConfig) -> str:
     return "\n".join(lines)
 
 
-def _render_region(region: RegionContextConfig) -> str:
+def render_region(region: RegionContextConfig) -> str:
+    """Where the person is and the local terms they may use, as a section. Shared with the decision model."""
     lines = ["# Local terms", "", f"The person is in {region.region}."]
     if region.glossary:
         lines.extend(["", "These local terms may appear in their answers:", ""])

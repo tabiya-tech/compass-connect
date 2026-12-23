@@ -86,6 +86,7 @@ def main():
         llm_default_model=getenv("LLM_DEFAULT_MODEL", False, False),
         llm_reasoning_model=getenv("LLM_REASONING_MODEL", False, False),
         llm_deep_reasoning_model=getenv("LLM_DEEP_REASONING_MODEL", False, False),
+        llm_decision_model=getenv("LLM_DECISION_MODEL", False, False),
         anthropic_api_key=getenv("ANTHROPIC_API_KEY", True, False),
 
         enable_metrics=getenv("BACKEND_ENABLE_METRICS"),

@@ -98,6 +98,7 @@ def _eval_application_config(language_config: LanguageConfig) -> ApplicationConf
         llm_default_model=os.getenv("LLM_DEFAULT_MODEL") or None,
         llm_reasoning_model=os.getenv("LLM_REASONING_MODEL") or None,
         llm_deep_reasoning_model=os.getenv("LLM_DEEP_REASONING_MODEL") or None,
+        llm_decision_model=os.getenv("LLM_DECISION_MODEL") or None,
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY") or None,
         ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
     )

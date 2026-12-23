@@ -4,6 +4,7 @@ import random
 from typing import TypeVar, Generic, Callable, Awaitable, Tuple, Optional
 
 import httpx
+import httpx2
 from google.api_core.exceptions import ServerError, TooManyRequests, ResourceExhausted
 from pydantic import BaseModel
 
@@ -61,7 +62,10 @@ def is_retryable_error(e: BaseException) -> bool:
         (`code` for the models API, `status_code` for the Interactions API).
       - connection failures and timeouts.
     """
-    if isinstance(e, (TooManyRequests, ResourceExhausted, ServerError, httpx.TransportError)):
+    # google-genai 3.x sends requests with httpx2, a fork of httpx whose errors do not subclass httpx's. Its
+    # Interactions and Decisions clients wrap them in APIConnectionError, but its models client (embeddings,
+    # text-to-speech) raises them as they are.
+    if isinstance(e, (TooManyRequests, ResourceExhausted, ServerError, httpx.TransportError, httpx2.TransportError)):
         return True
     if type(e).__name__ in _RETRYABLE_ERROR_NAMES:
         return True

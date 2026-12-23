@@ -245,6 +245,14 @@ ToolCall = Annotated[
 ]
 
 
+class ExtractionDecisions(_StateModel):
+    """What the Extractor's decision model did on a turn, for the trace."""
+    fast_path: bool
+    """``True`` when the decision model settled the turn and the generative Extractor was not called."""
+    types_left_unknown: list[str] = Field(default_factory=list)
+    """The titles or experience IDs whose type the decision model was not confident enough to keep."""
+
+
 class ExtractionResult(_StateModel):
     """What the Extractor (Stage 2) read from the latest user message."""
     reasoning: str
@@ -253,6 +261,8 @@ class ExtractionResult(_StateModel):
     tool_calls: list[ToolCall] = Field(default_factory=list)
     is_error_turn: bool = False
     """``True`` when the Extractor failed and this is an empty fallback."""
+    decisions: ExtractionDecisions | None = None
+    """What the decision model did, or ``None`` when the Extractor did not use one."""
 
 
 class ToolResult(_StateModel):

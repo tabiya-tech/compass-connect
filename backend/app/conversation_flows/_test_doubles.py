@@ -6,8 +6,10 @@ An overridden bundle is re-hashed from the config it carries, the way the loader
 read. Without that, two bundles that differ would share a prompt-cache entry, and a test that changes a
 spec would silently assert against the prompt of the unchanged one.
 """
+import asyncio
 import hashlib
 import os
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,13 @@ from app.conversation_flows.state import (
     HarnessExperience,
     HarnessSessionState,
     NextDirective,
+)
+from common_libs.llm.decision_models import (
+    DecisionAnswer,
+    DecisionLLM,
+    DecisionLLMConfig,
+    DecisionQuestion,
+    DecisionResponse,
 )
 from common_libs.llm.models_utils import LLM, LLMConfig, LLMInput, LLMResponse
 
@@ -106,6 +115,86 @@ class FakeLLMFactory:
             raise AssertionError("The fake LLM was called more times than the test queued answers for")
         answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         return answer if isinstance(answer, (str, Exception)) else answer.model_dump_json()
+
+
+DecisionAnswerer = Callable[[Sequence[DecisionQuestion]], DecisionResponse]
+"""Answers a batch of questions, so a test can answer the questions a stage built without knowing them up front."""
+
+
+def answer_favouring(question: DecisionQuestion, option: str, probability: float) -> DecisionAnswer:
+    """An answer to ``question`` that gives ``option`` ``probability`` and shares the rest among the other options."""
+    others = [other for other in question.options if other != option]
+    return DecisionAnswer(question_id=question.id,
+                          probabilities={option: probability, **{other: (1 - probability) / len(others)
+                                                                 for other in others}})
+
+
+def answering(choices: dict[str, tuple[str, float]], *, otherwise: tuple[int, float] = (0, 1.0)) -> DecisionAnswerer:
+    """
+    Answer each question named in ``choices`` with its ``(option, probability)``, and every other question
+    with its option at index ``otherwise[0]`` and probability ``otherwise[1]``.
+    """
+    def answer(questions: Sequence[DecisionQuestion]) -> DecisionResponse:
+        answers = []
+        for question in questions:
+            option, probability = choices.get(question.id,
+                                              (question.options[otherwise[0]], otherwise[1]))
+            answers.append(answer_favouring(question, option, probability))
+        return DecisionResponse(answers=tuple(answers), prompt_token_count=FAKE_PROMPT_TOKENS)
+
+    return answer
+
+
+class FakeDecisionLLM(DecisionLLM):
+    """One decision model handed out by :class:`FakeDecisionLLMFactory`. It answers from the factory's queue."""
+
+    def __init__(self, factory: "FakeDecisionLLMFactory") -> None:
+        self._factory = factory
+
+    async def decide(self, *, context: str, questions: Sequence[DecisionQuestion]) -> DecisionResponse:
+        self._factory.contexts.append(context)
+        self._factory.questions.append(list(questions))
+        if self._factory.delay_seconds:
+            await asyncio.sleep(self._factory.delay_seconds)
+        answer = self._factory.next_answer()
+        if isinstance(answer, Exception):
+            raise answer
+        return answer if isinstance(answer, DecisionResponse) else answer(questions)
+
+
+class FakeDecisionLLMFactory:
+    """
+    Stands in for :func:`common_libs.llm.factory.get_decision_llm`.
+
+    It hands out the queued answers in order (the last one repeats), and records how it was built and what it
+    was asked. An answer is a :class:`DecisionResponse`, a :data:`DecisionAnswerer` or an exception to raise.
+    """
+
+    def __init__(self, *answers: DecisionResponse | DecisionAnswerer | Exception, delay_seconds: float = 0.0) -> None:
+        self.answers = list(answers)
+        self.delay_seconds = delay_seconds
+        self.preambles: list[str | None] = []
+        self.configs: list[DecisionLLMConfig] = []
+        self.contexts: list[str] = []
+        self.questions: list[list[DecisionQuestion]] = []
+
+    def __call__(self, *,
+                 preamble: str | None = None,
+                 config: DecisionLLMConfig = DecisionLLMConfig()) -> FakeDecisionLLM:
+        self.preambles.append(preamble)
+        self.configs.append(config)
+        return FakeDecisionLLM(self)
+
+    @property
+    def call_count(self) -> int:
+        """How many times the fake decision model was actually asked something."""
+        return len(self.questions)
+
+    def next_answer(self) -> DecisionResponse | DecisionAnswerer | Exception:
+        """The next queued answer. The last one repeats."""
+        if not self.answers:
+            raise AssertionError("The fake decision model was called more times than the test queued answers for")
+        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
 
 
 SNAPSHOTS_DIR_NAME = "__snapshots__"
