@@ -1,5 +1,5 @@
 """
-The decision model's prompt for the Extractor (Stage 2).
+What the decision model of the Extractor (Stage 2) is sent: the preamble, the context and the questions.
 
 The decision model answers closed-set questions about the same answer the Extractor reads. What each option
 means (each intent, each experience type) is sent with its question, so the preamble holds only what no single

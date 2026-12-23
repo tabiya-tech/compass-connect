@@ -30,7 +30,7 @@ from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE
 from app.conversation_flows.llm.decision_call import DecisionLLMFactory, call_decisions
 from app.conversation_flows.protocols import Extractor, Transcript
-from app.conversation_flows.stages.prompts import extractor_decision_prompt
+from app.conversation_flows.stages.prompts import extractor_decision_input
 from app.conversation_flows.state import (
     AddExperienceCall,
     ExtractionDecisions,
@@ -96,7 +96,7 @@ class DecisionGatedExtractor:
         self._inner = inner
         self._decision_llm_factory = decision_llm_factory
         self._logger = logger or logging.getLogger(__name__)
-        self._preamble = extractor_decision_prompt.build_preamble(bundle)
+        self._preamble = extractor_decision_input.build_preamble(bundle)
         clarify = bundle.flow.config.strategy.clarify_unknown_type
         # An UNKNOWN type is only worth leaving when the planner asks about it, and when there is a choice to make.
         self._checks_types = (clarify is not None and clarify.enabled
@@ -115,9 +115,9 @@ class DecisionGatedExtractor:
         :param user_message: The answer to extract from.
         :return: What was read, and the stats of every call, decision calls included.
         """
-        context = extractor_decision_prompt.build_context(state=state, conversation=transcript, user_message=user_message)
+        context = extractor_decision_input.build_context(state=state, conversation=transcript, user_message=user_message)
 
-        gate, stats = await self._decide(context=context, questions=extractor_decision_prompt.gate_questions(), name="gate")
+        gate, stats = await self._decide(context=context, questions=extractor_decision_input.gate_questions(), name="gate")
         settled = self._settle_without_extraction(state, gate) if gate is not None else None
         if settled is not None:
             return settled, stats
@@ -140,8 +140,8 @@ class DecisionGatedExtractor:
                                    state: HarnessSessionState,
                                    gate: DecisionResponse) -> ExtractionResult | None:
         """The result of an answer the gate is confident records nothing, or ``None`` to run the Extractor."""
-        intent_answer = gate.answer_to(extractor_decision_prompt.INTENT_QUESTION_ID)
-        records_work_answer = gate.answer_to(extractor_decision_prompt.RECORDS_WORK_QUESTION_ID)
+        intent_answer = gate.answer_to(extractor_decision_input.INTENT_QUESTION_ID)
+        records_work_answer = gate.answer_to(extractor_decision_input.RECORDS_WORK_QUESTION_ID)
         if intent_answer is None or records_work_answer is None:
             return None
 
@@ -198,7 +198,7 @@ class DecisionGatedExtractor:
         if not typed_calls or not self._checks_types:
             return not_checked, []
 
-        questions = [extractor_decision_prompt.type_question(question_id=question_id, title=call.title, bundle=self._bundle)
+        questions = [extractor_decision_input.type_question(question_id=question_id, title=call.title, bundle=self._bundle)
                      for question_id, (_, call) in typed_calls.items()]
         response, stats = await self._decide(context=context, questions=questions, name="experience_types")
         if response is None:

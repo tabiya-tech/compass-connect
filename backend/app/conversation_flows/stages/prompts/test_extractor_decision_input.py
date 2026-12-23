@@ -1,5 +1,5 @@
 # pylint: disable=missing-function-docstring  # test names describe each test
-"""Tests for the decision model's prompt and questions of the Extractor (Stage 2)."""
+"""Tests for what the decision model of the Extractor (Stage 2) is sent."""
 from pathlib import Path
 
 from app.conversation_flows._test_doubles import (
@@ -13,7 +13,7 @@ from app.conversation_flows._test_doubles import (
     state_with_one_experience,
 )
 from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE
-from app.conversation_flows.stages.prompts import extractor_decision_prompt, extractor_prompt
+from app.conversation_flows.stages.prompts import extractor_decision_input, extractor_prompt
 from app.conversation_flows.state import CurrentTarget
 
 SNAPSHOT_PATH = Path(__file__).parent / SNAPSHOTS_DIR_NAME / "extractor_decision_preamble_compass_lite_kenya_en.txt"
@@ -27,7 +27,7 @@ class TestBuildPreamble:
         given_bundle = load_bundle()
 
         # WHEN the preamble is built
-        actual_preamble = extractor_decision_prompt.build_preamble(given_bundle)
+        actual_preamble = extractor_decision_input.build_preamble(given_bundle)
 
         # THEN expect the approved preamble
         assert_matches_snapshot(actual_preamble, snapshot_path=SNAPSHOT_PATH)
@@ -37,7 +37,7 @@ class TestBuildPreamble:
         given_bundle = load_bundle()
 
         # WHEN the preamble and the Extractor's system prompt are built
-        actual_preamble = extractor_decision_prompt.build_preamble(given_bundle)
+        actual_preamble = extractor_decision_input.build_preamble(given_bundle)
         extractor_system_prompt = extractor_prompt.build_system_prompt(given_bundle)
 
         # THEN expect both to hold the type rules and the local terms with the very same text
@@ -51,7 +51,7 @@ class TestBuildPreamble:
         given_bundle = load_bundle()
 
         # WHEN the preamble is built
-        actual_preamble = extractor_decision_prompt.build_preamble(given_bundle)
+        actual_preamble = extractor_decision_input.build_preamble(given_bundle)
 
         # THEN expect no intent or type description in it, as each question carries them
         given_descriptions = [*extractor_prompt.INTENT_DESCRIPTIONS.values(),
@@ -71,7 +71,7 @@ class TestBuildContext:
         given_state.turn_tracking.current_target = CurrentTarget(kind="topic", id=given_topic_id)
 
         # WHEN the context is built
-        actual_context = extractor_decision_prompt.build_context(state=given_state, conversation=A_TRANSCRIPT,
+        actual_context = extractor_decision_input.build_context(state=given_state, conversation=A_TRANSCRIPT,
                                                                  user_message=AN_ANSWER)
 
         # THEN expect the recorded experience and its task
@@ -88,19 +88,19 @@ class TestQuestions:
 
     def test_the_gate_asks_for_every_intent_and_whether_there_is_work_to_record(self):
         # WHEN the gate questions are built
-        actual_intent_question, actual_records_work_question = extractor_decision_prompt.gate_questions()
+        actual_intent_question, actual_records_work_question = extractor_decision_input.gate_questions()
 
         # THEN expect every intent the Extractor knows to be an option
         assert actual_intent_question.options == tuple(extractor_prompt.INTENT_DESCRIPTIONS)
         # AND expect a yes/no question about work to record
-        assert actual_records_work_question.id == extractor_decision_prompt.RECORDS_WORK_QUESTION_ID
+        assert actual_records_work_question.id == extractor_decision_input.RECORDS_WORK_QUESTION_ID
 
     def test_a_type_question_offers_the_types_of_the_pinned_specs_and_unknown(self):
         # GIVEN the bundled lite flow
         given_bundle = load_bundle()
 
         # WHEN the type question for an experience is built
-        actual_question = extractor_decision_prompt.type_question(question_id="given_id", title=AN_EXPERIENCE_TITLE,
+        actual_question = extractor_decision_input.type_question(question_id="given_id", title=AN_EXPERIENCE_TITLE,
                                                                   bundle=given_bundle)
 
         # THEN expect the declared types as the options, then UNKNOWN for an answer that does not say which

@@ -32,7 +32,7 @@ from app.conversation_flows.stages.decision_gated_extractor import (
     TYPE_THRESHOLD,
     DecisionGatedExtractor,
 )
-from app.conversation_flows.stages.prompts.extractor_decision_prompt import (
+from app.conversation_flows.stages.prompts.extractor_decision_input import (
     INTENT_QUESTION_ID,
     RECORDS_WORK_QUESTION_ID,
     gate_questions,
