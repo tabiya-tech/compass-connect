@@ -197,6 +197,13 @@ class ApplicationConfig(BaseModel):
     Set via LLM_DEEP_REASONING_MODEL environment variable.
     """
 
+    llm_decision_model: Optional[str] = None
+    """
+    The decision model (closed-set questions answered with probabilities) the harness Extractor (Stage 2) uses
+    to skip needless generative calls and to check experience types. When unset, gemini-decision-2 is used.
+    Set via LLM_DECISION_MODEL environment variable.
+    """
+
     anthropic_api_key: Optional[str] = None
     """
     API key for the Anthropic Claude API. Required when llm_provider is "anthropic".

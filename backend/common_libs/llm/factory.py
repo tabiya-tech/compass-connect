@@ -1,5 +1,6 @@
 import logging
 
+from common_libs.llm.decision_models import DecisionLLM, DecisionLLMConfig
 from common_libs.llm.models_utils import LLM, LLMConfig, resolve_model_name
 
 logger = logging.getLogger(__name__)
@@ -67,3 +68,24 @@ def get_llm(*,
         system_instructions=system_instructions,
         config=config,
     )
+
+
+def get_decision_llm(*,
+                     system_instructions: str | None = None,
+                     config: DecisionLLMConfig = DecisionLLMConfig()) -> DecisionLLM:
+    """
+    Return the decision model (see :mod:`common_libs.llm.decision_models`) the deployment is configured with.
+
+    Decision models are Gemini only (:class:`~common_libs.llm.gemini_decision_llm.GeminiDecisionLLM`). The model
+    name is resolved by :func:`~common_libs.llm.decision_models.resolve_decision_model_name`.
+
+    :raises ValueError: When the configured LLM provider has no decision model.
+    """
+    from app.app_config import get_application_config  # pylint: disable=import-outside-toplevel  # read at call time
+    from common_libs.llm.gemini_decision_llm import GeminiDecisionLLM  # pylint: disable=import-outside-toplevel  # as get_llm does
+
+    provider = get_application_config().llm_provider
+    if provider != "gemini":
+        raise ValueError(f"The LLM provider '{provider}' has no decision model; only 'gemini' has one.")
+
+    return GeminiDecisionLLM(system_instructions=system_instructions, config=config)

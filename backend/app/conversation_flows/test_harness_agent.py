@@ -34,6 +34,7 @@ def _given_offline_stages(monkeypatch) -> ScriptedExtractor:
     """Make the agent's two LLM stages answer from doubles instead of a model."""
     extractor = ScriptedExtractor()
     monkeypatch.setattr(harness_agent_module, "LLMExtractor", lambda bundle, logger=None: extractor)
+    monkeypatch.setattr(harness_agent_module, "DecisionGatedExtractor", lambda bundle, inner, logger=None: inner)
     monkeypatch.setattr(harness_agent_module, "LLMInterviewer",
                         lambda bundle, logger=None: LLMInterviewer(bundle, llm_factory=InterviewerLLMFactory()))
     return extractor

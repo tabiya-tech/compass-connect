@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from app.conversation_flows.config.loader import load_flow_bundle
+from app.conversation_flows.config.loader import FlowBundle, load_flow_bundle
+from app.conversation_flows.stages.decision_gated_extractor import DecisionGatedExtractor
 from app.conversation_flows.stages.extractor import LLMExtractor
 from app.conversation_flows.state import (
     AddExperienceCall,
@@ -159,6 +160,11 @@ CASES: list[ExtractionCase] = [
 ]
 
 
+def _the_extractor(bundle: FlowBundle) -> DecisionGatedExtractor:
+    """Stage 2 as the harness runs it: the decision model around the generative Extractor."""
+    return DecisionGatedExtractor(bundle, inner=LLMExtractor(bundle))
+
+
 def _a_state(case: ExtractionCase) -> HarnessSessionState:
     """The session state the Extractor would have had when that answer arrived."""
     state = HarnessSessionState.new(SESSION_ID, load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID))
@@ -196,7 +202,7 @@ async def test_the_extractor_reads_an_answer_the_way_the_spec_asks(given_case: E
     """
     # GIVEN the Extractor of the bundled lite flow, and the state that answer arrived in
     given_bundle = load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID)
-    given_extractor = LLMExtractor(given_bundle)
+    given_extractor = _the_extractor(given_bundle)
     given_state = _a_state(given_case)
 
     # WHEN it reads the answer
@@ -247,7 +253,7 @@ async def test_the_extractor_captures_what_the_person_said_they_do(given_case: E
     THEN expect every one of those things in the ledger, in whatever words it chose.
     """
     # GIVEN the Extractor of the bundled lite flow
-    given_extractor = LLMExtractor(load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID))
+    given_extractor = _the_extractor(load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID))
 
     # WHEN it reads the answer
     actual_result, _ = await given_extractor.extract(state=_a_state(given_case),

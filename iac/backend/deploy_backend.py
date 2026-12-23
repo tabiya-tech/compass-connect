@@ -60,6 +60,7 @@ class BackendServiceConfig:
     llm_default_model: Optional[str]
     llm_reasoning_model: Optional[str]
     llm_deep_reasoning_model: Optional[str]
+    llm_decision_model: Optional[str]
     anthropic_api_key: Optional[str | pulumi.Output[str]]
     enable_metrics: str
     default_country_of_user: str
@@ -532,6 +533,9 @@ def _deploy_cloud_run_service(
                         gcp.cloudrunv2.ServiceTemplateContainerEnvArgs(
                             name="LLM_DEEP_REASONING_MODEL",
                             value=backend_service_cfg.llm_deep_reasoning_model),
+                        gcp.cloudrunv2.ServiceTemplateContainerEnvArgs(
+                            name="LLM_DECISION_MODEL",
+                            value=backend_service_cfg.llm_decision_model),
                         gcp.cloudrunv2.ServiceTemplateContainerEnvArgs(
                             name="ANTHROPIC_API_KEY",
                             value=backend_service_cfg.anthropic_api_key),

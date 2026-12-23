@@ -15,6 +15,7 @@ from app.agent.skill_linker.linker import ISkillLinker
 from app.conversation_flows.config.loader import FlowBundle, load_flow_bundle
 from app.conversation_flows.orchestrator import HarnessOrchestrator
 from app.conversation_flows.projection import project_to_explore_state
+from app.conversation_flows.stages.decision_gated_extractor import DecisionGatedExtractor
 from app.conversation_flows.stages.extractor import LLMExtractor
 from app.conversation_flows.stages.interviewer import LLMInterviewer
 from app.conversation_flows.stages.planner import YamlFlowPlanner
@@ -68,7 +69,7 @@ class HarnessAgent(Agent):
         self._state.align_topic_coverage(bundle.flow.config)
         orchestrator = HarnessOrchestrator(
             bundle=bundle,
-            extractor=LLMExtractor(bundle, logger=self.logger),
+            extractor=DecisionGatedExtractor(bundle, inner=LLMExtractor(bundle, logger=self.logger), logger=self.logger),
             interviewer=LLMInterviewer(bundle, logger=self.logger),
             planner=YamlFlowPlanner(bundle),
             skill_linker=self._skill_linker,
