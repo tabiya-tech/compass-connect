@@ -12,14 +12,14 @@ from dataclasses import dataclass, field
 from statistics import mean
 
 from evaluation_tests.conversation_flows import thresholds
-from evaluation_tests.conversation_flows.harness_chat_executor import ConversationRun
+from evaluation_tests.conversation_flows.chat_executor import ConversationRun
 from evaluation_tests.conversation_libs.evaluators.evaluation_result import Actor
 from evaluation_tests.conversation_libs.fake_conversation_context import FakeConversationContext, save_conversation
 
 TRANSCRIPT_TITLE = "Harness conversation evaluation"
 
 METRICS_FILE = "metrics.json"
-TRACE_FILE = "harness_turns.json"
+TRACE_FILE = "turn_traces.json"
 REPORT_JSON = "report.json"
 REPORT_MARKDOWN = "report.md"
 
@@ -73,12 +73,12 @@ def save_run(run: ConversationRun, *, metrics: dict[str, float], folder: str) ->
                  "repeat": run.repeat,
                  "completed": run.completed,
                  "agent_types": run.agent_types,
-                 "finish_reason": run.harness_state.finish_reason if run.harness_state else None,
-                 "questions_used": (run.harness_state.turn_tracking.questions_used
-                                    if run.harness_state else None),
+                 "finish_reason": run.flow_state.finish_reason if run.flow_state else None,
+                 "questions_used": (run.flow_state.turn_tracking.questions_used
+                                    if run.flow_state else None),
                  "turns": [trace.model_dump(mode="json") for trace in run.traces],
                  "experiences": [experience.model_dump(mode="json")
-                                 for experience in (run.harness_state.experiences if run.harness_state else [])]})
+                                 for experience in (run.flow_state.experiences if run.flow_state else [])]})
     _write_json(os.path.join(folder, METRICS_FILE), metrics)
 
 
@@ -212,7 +212,7 @@ def _change_text(value: float, baseline_value: float | None) -> str:
 
 def summarize(run: ConversationRun) -> dict[str, object]:
     """One row of the report's conversation table."""
-    state = run.harness_state
+    state = run.flow_state
     return {
         "persona": run.persona.id,
         "repeat": run.repeat,

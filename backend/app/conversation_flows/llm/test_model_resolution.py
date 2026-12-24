@@ -9,7 +9,7 @@ from app.conversation_flows.llm.model_resolution import (
     DEFAULT_TEMPERATURE_BY_AGENT,
     EFFORT_TO_MODEL_TIER,
     MAX_OUTPUT_TOKENS,
-    HarnessAgent,
+    ConversationFlowAgent,
     resolve_llm_config,
 )
 from app.conversation_flows.config.schemas import ModelEffort
@@ -24,7 +24,7 @@ class TestResolveLLMConfig:
     """Tests for `resolve_llm_config`."""
 
     @pytest.mark.parametrize("given_agent", ["extractor", "interviewer"])
-    def test_falls_back_to_the_deployment_defaults_when_the_flow_overrides_nothing(self, given_agent: HarnessAgent):
+    def test_falls_back_to_the_deployment_defaults_when_the_flow_overrides_nothing(self, given_agent: ConversationFlowAgent):
         # GIVEN a flow that declares no model overrides at all
         given_flow = _flow_with_models(None)
 
@@ -39,7 +39,7 @@ class TestResolveLLMConfig:
 
     @pytest.mark.parametrize("given_agent", ["extractor", "interviewer"])
     def test_falls_back_to_the_deployment_defaults_when_the_flow_overrides_only_the_other_agent(
-            self, given_agent: HarnessAgent):
+            self, given_agent: ConversationFlowAgent):
         # GIVEN a flow that overrides the model of the other agent only
         other_agent = "interviewer" if given_agent == "extractor" else "extractor"
         given_flow = _flow_with_models({other_agent: {"model": "some-other-model"}})
@@ -52,7 +52,7 @@ class TestResolveLLMConfig:
         assert actual_config.model_tier == DEFAULT_MODEL_TIER_BY_AGENT[given_agent]
 
     @pytest.mark.parametrize("given_agent", ["extractor", "interviewer"])
-    def test_uses_the_model_the_flow_names(self, given_agent: HarnessAgent):
+    def test_uses_the_model_the_flow_names(self, given_agent: ConversationFlowAgent):
         # GIVEN a flow that names a model for the agent
         given_flow = _flow_with_models({given_agent: {"model": "given-model"}})
 
@@ -63,7 +63,7 @@ class TestResolveLLMConfig:
         assert actual_config.language_model_name == "given-model"
 
     @pytest.mark.parametrize("given_agent", ["extractor", "interviewer"])
-    def test_uses_the_temperature_the_flow_sets(self, given_agent: HarnessAgent):
+    def test_uses_the_temperature_the_flow_sets(self, given_agent: ConversationFlowAgent):
         # GIVEN a flow that sets a temperature for the agent
         given_flow = _flow_with_models({given_agent: {"temperature": 0.7}})
 
@@ -80,7 +80,7 @@ class TestResolveLLMConfig:
         ("high", ModelTier.DEEP_REASONING),
     ])
     @pytest.mark.parametrize("given_agent", ["extractor", "interviewer"])
-    def test_maps_the_effort_the_flow_sets_to_a_capability_tier(self, given_agent: HarnessAgent,
+    def test_maps_the_effort_the_flow_sets_to_a_capability_tier(self, given_agent: ConversationFlowAgent,
                                                                 given_effort: ModelEffort, expected_tier: ModelTier):
         # GIVEN a flow that asks for a given effort from the agent
         given_flow = _flow_with_models({given_agent: {"effort": given_effort}})
@@ -93,7 +93,7 @@ class TestResolveLLMConfig:
         assert EFFORT_TO_MODEL_TIER[given_effort] == expected_tier
 
     @pytest.mark.parametrize("given_agent", ["extractor", "interviewer"])
-    def test_always_asks_for_json(self, given_agent: HarnessAgent):
+    def test_always_asks_for_json(self, given_agent: ConversationFlowAgent):
         # GIVEN the bundled flow
         given_flow = load_bundle().flow.config
 

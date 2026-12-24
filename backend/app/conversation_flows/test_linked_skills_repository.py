@@ -7,7 +7,7 @@ from typing import Awaitable
 import pytest
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
-from app.conversation_flows._test_harness_doubles import a_skill
+from app.conversation_flows._test_agent_doubles import a_skill
 from app.conversation_flows.linked_skills_repository import LINKED_SKILLS_TTL, LinkedSkills, \
     LinkedSkillsRepository
 from app.server_dependencies.database_collections import Collections
@@ -101,7 +101,7 @@ class TestDelete:
         # THEN expect only it to be gone
         assert [row.experience_id for row in await repository.find_linked(SESSION_ID)] == ["exp_1"]
         assert len(await repository.find_linked(OTHER_SESSION_ID)) == 1
-        assert await db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS).count_documents({}) == 2
+        assert await db.get_collection(Collections.CONVERSATION_FLOW_LINKED_SKILLS).count_documents({}) == 2
 
     async def test_every_row_of_a_finished_session_is_deleted(self, get_db: Awaitable[AsyncIOMotorDatabase]):
         # GIVEN two linked experiences of a session, and a row of another session
@@ -128,7 +128,7 @@ class TestIndexes:
         db = await get_db
 
         # WHEN its indexes on the linked skills are read
-        actual_indexes = await db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS).index_information()
+        actual_indexes = await db.get_collection(Collections.CONVERSATION_FLOW_LINKED_SKILLS).index_information()
 
         # THEN expect the rows to expire from when they were linked
         actual_ttl = [index for index in actual_indexes.values() if index["key"] == [("linked_at", 1)]]

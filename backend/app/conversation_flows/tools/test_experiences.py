@@ -6,7 +6,7 @@ from app.conversation_flows.stages._test_fixtures import make_bundle, make_exper
 from app.conversation_flows.state import (
     AddExperienceCall,
     CurrentTarget,
-    HarnessSessionState,
+    ConversationFlowState,
     UpdateExperienceCall,
 )
 from app.conversation_flows.tools.experiences import (
@@ -25,7 +25,7 @@ def _given_bundle() -> FlowBundle:
     return make_bundle()
 
 
-def _call(state: HarnessSessionState, bundle: FlowBundle, call):
+def _call(state: ConversationFlowState, bundle: FlowBundle, call):
     """Run one tool call with the bundle's pinned types and flow."""
     handlers = {
         AddExperienceCall: add_experience,

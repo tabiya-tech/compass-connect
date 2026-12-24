@@ -150,7 +150,7 @@ class TestTheThresholds:
         # AND expect it to say why its limits are what they are
         assert given_profile.rationale.strip()
 
-    def test_the_deterministic_properties_of_the_harness_must_hold_every_time(self):
+    def test_the_deterministic_properties_of_the_orchestrator_must_hold_every_time(self):
         # GIVEN the bundled threshold profile
         given_profile = thresholds.load_profile()
 
@@ -231,4 +231,4 @@ class TestTheRoutingTheMetricsAssume:
     def test_the_agents_a_flow_may_use_are_the_three_the_director_routes_to(self):
         # GIVEN the agents a session pinned to a flow is allowed to reach
         # THEN expect exactly the welcome, the flow and the farewell, as the director's routing says
-        assert AGENTS_A_FLOW_MAY_USE == {"WELCOME_AGENT", "FLOW_HARNESS_AGENT", "FAREWELL_AGENT"}
+        assert AGENTS_A_FLOW_MAY_USE == {"WELCOME_AGENT", "CONVERSATION_FLOW_AGENT", "FAREWELL_AGENT"}

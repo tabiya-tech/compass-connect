@@ -6,7 +6,7 @@ from app.conversation_flows.stages._test_fixtures import make_bundle, make_exper
 from app.conversation_flows.state import (
     AddExperienceCall,
     AddResponsibilitiesCall,
-    HarnessSessionState,
+    ConversationFlowState,
     MarkTopicCoveredCall,
     ToolCall,
     UpdateExperienceCall,
@@ -22,7 +22,7 @@ def _given_bundle() -> FlowBundle:
     return make_bundle()
 
 
-def _execute(state: HarnessSessionState, bundle: FlowBundle, *calls: ToolCall):
+def _execute(state: ConversationFlowState, bundle: FlowBundle, *calls: ToolCall):
     return execute_tool_calls(state, list(calls),
                               types=bundle.experience_types.config, flow=bundle.flow.config)
 

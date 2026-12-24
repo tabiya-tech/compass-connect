@@ -7,7 +7,7 @@ import re
 from app.conversation_flows.config.schemas import ExperienceTypesConfig, FlowConfig
 from app.conversation_flows.state import (
     AddResponsibilitiesCall,
-    HarnessSessionState,
+    ConversationFlowState,
     ToolResult,
 )
 
@@ -40,7 +40,7 @@ def dedupe_responsibilities(existing: list[str], incoming: list[str]) -> list[st
     return added
 
 
-def add_responsibilities(state: HarnessSessionState,
+def add_responsibilities(state: ConversationFlowState,
                          call: AddResponsibilitiesCall,
                          *,
                          types: ExperienceTypesConfig,  # noqa: ARG001 — kept for the uniform tool signature

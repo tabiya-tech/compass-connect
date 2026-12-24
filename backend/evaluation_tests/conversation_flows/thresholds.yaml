@@ -7,7 +7,7 @@
 # `min` means "must be at least"; `max` means "must be at most". A metric with neither is reported
 # but never fails a run; that is how the cost figures are treated, because they belong in the report
 # but should not block a change on their own.
-harness_lite:
+compass_lite:
   rationale: >
     Untuned starting values. topics_resolved_rate, within_budget, skills_report_buildable and
     no_recommendations are set to 1.0 because they are deterministic properties of the harness, not

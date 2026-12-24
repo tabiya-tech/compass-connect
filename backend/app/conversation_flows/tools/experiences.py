@@ -14,8 +14,8 @@ from app.conversation_flows.config.schemas import (
 )
 from app.conversation_flows.state import (
     AddExperienceCall,
-    HarnessExperience,
-    HarnessSessionState,
+    ConversationFlowExperience,
+    ConversationFlowState,
     ToolResult,
     UpdateExperienceCall,
     next_experience_id,
@@ -52,7 +52,7 @@ def _words_subset(a: str, b: str) -> bool:
     return words_a <= words_b or words_b <= words_a
 
 
-def _find_merge_target(state: HarnessSessionState, new_title: str, new_type: str) -> HarnessExperience | None:
+def _find_merge_target(state: ConversationFlowState, new_title: str, new_type: str) -> ConversationFlowExperience | None:
     """
     The existing experience ``add_experience`` should merge into, or ``None`` when it should create a new one.
 
@@ -72,7 +72,7 @@ def _find_merge_target(state: HarnessSessionState, new_title: str, new_type: str
     return next((experience for experience, normalized in compatible if _words_subset(normalized, normalized_new)), None)
 
 
-def _reported_under_topic_id(state: HarnessSessionState) -> str | None:
+def _reported_under_topic_id(state: ConversationFlowState) -> str | None:
     """
     The topic the question being answered was about, or ``None`` when it named none.
 
@@ -92,7 +92,7 @@ def _reported_under_topic_id(state: HarnessSessionState) -> str | None:
     return None
 
 
-def add_experience(state: HarnessSessionState,
+def add_experience(state: ConversationFlowState,
                    call: AddExperienceCall,
                    *,
                    types: ExperienceTypesConfig,
@@ -119,7 +119,7 @@ def add_experience(state: HarnessSessionState,
             merge_target.experience_type = call.experience_type
         return ToolResult(ok=True, tool=call.tool, experience_id=merge_target.experience_id)
 
-    experience = HarnessExperience(
+    experience = ConversationFlowExperience(
         experience_id=next_experience_id(state),
         title=call.title.strip(),
         normalized_title=normalize_title(call.title),
@@ -132,7 +132,7 @@ def add_experience(state: HarnessSessionState,
     return ToolResult(ok=True, tool=call.tool, experience_id=experience.experience_id)
 
 
-def update_experience(state: HarnessSessionState,
+def update_experience(state: ConversationFlowState,
                       call: UpdateExperienceCall,
                       *,
                       types: ExperienceTypesConfig,

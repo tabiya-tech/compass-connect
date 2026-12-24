@@ -599,7 +599,7 @@ class TestFlowConfig:
         # THEN expect depth_active to match the block
         assert actual_flow.depth_active is expected_depth_active
 
-    def test_optional_blocks_default_to_none_and_harness_defaults(self):
+    def test_optional_blocks_default_to_none_and_orchestrator_defaults(self):
         # GIVEN a flow without the optional blocks or the experience_types reference
         given_data = _valid_flow()
         for given_key in ("experience_types", "depth"):
@@ -642,7 +642,7 @@ class TestFlowConfig:
         # THEN expect it to be kept
         assert actual_flow.milestones.link_skills.execution == given_data["milestones"]["link_skills"]["execution"]
 
-    def test_guardrails_override_the_harness_defaults(self):
+    def test_guardrails_override_the_orchestrator_defaults(self):
         # GIVEN a flow that overrides some guardrails and leaves others out
         given_data = _valid_flow()
         given_data["guardrails"] = {"max_questions_per_message": None, "on_violation": "repair"}

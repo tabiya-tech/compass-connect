@@ -92,16 +92,16 @@ class TestNewStateWithAConversationFlow:
     keeps every running deployment on the legacy flow.
     """
 
-    def test_a_session_with_no_flow_configured_has_no_harness_state(self):
+    def test_a_session_with_no_flow_configured_has_no_flow_state(self):
         # GIVEN a deployment that configures no conversation flow
         # WHEN a session is created
         actual_state = ApplicationState.new_state(session_id=generate_new_session_id())
 
         # THEN expect a legacy session
-        assert actual_state.harness_session_state is None
+        assert actual_state.conversation_flow_state is None
         assert actual_state.agent_director_state.conversation_flow_id is None
 
-    def test_a_session_with_a_flow_pins_it_and_starts_the_harness_on_it(self):
+    def test_a_session_with_a_flow_pins_it_and_starts_the_flow_state_on_it(self):
         # GIVEN a deployment that runs the lite flow
         given_session_id = generate_new_session_id()
 
@@ -111,10 +111,10 @@ class TestNewStateWithAConversationFlow:
 
         # THEN expect the flow to be pinned on the session, so a later config change does not move it
         assert actual_state.agent_director_state.conversation_flow_id == A_CONVERSATION_FLOW_ID
-        assert actual_state.harness_session_state is not None
-        assert actual_state.harness_session_state.session_id == given_session_id
-        assert actual_state.harness_session_state.pinned.flow_id == A_CONVERSATION_FLOW_ID
-        assert actual_state.harness_session_state.pinned.flow_hash
+        assert actual_state.conversation_flow_state is not None
+        assert actual_state.conversation_flow_state.session_id == given_session_id
+        assert actual_state.conversation_flow_state.pinned.flow_id == A_CONVERSATION_FLOW_ID
+        assert actual_state.conversation_flow_state.pinned.flow_hash
 
     @pytest.mark.asyncio
     async def test_the_manager_creates_new_sessions_on_the_configured_flow(self):
@@ -130,4 +130,4 @@ class TestNewStateWithAConversationFlow:
 
         # THEN expect the new session to run the configured flow
         assert actual_state.agent_director_state.conversation_flow_id == A_CONVERSATION_FLOW_ID
-        assert actual_state.harness_session_state is not None
+        assert actual_state.conversation_flow_state is not None

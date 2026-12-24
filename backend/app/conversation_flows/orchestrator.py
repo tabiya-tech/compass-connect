@@ -1,7 +1,7 @@
 """
-The harness orchestrator: one turn, seven stages (spec section 3).
+The conversation flow orchestrator: one turn, seven stages (spec section 3).
 
-:class:`HarnessOrchestrator` is the only place that knows the order of the stages. Each stage stays
+:class:`ConversationFlowOrchestrator` is the only place that knows the order of the stages. Each stage stays
 unaware of the others: Stage 2 extracts, Stage 4 plans, Stage 5 phrases, Stage 6 checks, and none of
 them call each other. That is what lets every one of them be unit-tested on its own, and it is why
 this file has no flow knowledge of its own: everything it decides comes from the pinned bundle.
@@ -23,8 +23,8 @@ from app.conversation_flows.stages.record import record
 from app.conversation_flows.state import (
     FinishReason,
     GuardrailResult,
-    HarnessSessionState,
-    HarnessTurnTrace,
+    ConversationFlowState,
+    TurnTrace,
     NextDirective,
     PlanResult,
 )
@@ -44,7 +44,7 @@ RETRY_FEEDBACK: dict[str, str] = {
 """What the Interviewer is told on a retry, per violation Stage 6 found."""
 
 
-class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # one attribute per stage it wires
+class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attributes  # one attribute per stage it wires
     """Runs one turn of a flow-driven interview."""
 
     def __init__(self, *,  # pylint: disable=too-many-arguments  # keyword-only: one per stage it wires
@@ -78,9 +78,9 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
         return self._flow.milestones.link_skills.execution == "background"
 
     async def run_turn(self, *,
-                       state: HarnessSessionState,
+                       state: ConversationFlowState,
                        user_input: AgentInput,
-                       context: ConversationContext) -> tuple[str, HarnessTurnTrace]:
+                       context: ConversationContext) -> tuple[str, TurnTrace]:
         """
         Run one turn and return the message for the person.
 
@@ -89,7 +89,7 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
         :param context: The conversation so far.
         :return: The message to send, and the turn's trace.
         """
-        trace = HarnessTurnTrace()
+        trace = TurnTrace()
 
         # Stage 1
         turn = gather_context(state=state, user_input=user_input, context=context)
@@ -141,9 +141,9 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
     # ==========================================================================
 
     async def _understand_and_plan(self, *,
-                                   state: HarnessSessionState,
+                                   state: ConversationFlowState,
                                    turn: TurnContext,
-                                   trace: HarnessTurnTrace) -> tuple[PlanResult, list[LLMStats]]:
+                                   trace: TurnTrace) -> tuple[PlanResult, list[LLMStats]]:
         """
         Read the answer, record it and choose the next move.
 
@@ -165,7 +165,7 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
                                        user_message=turn.user_message)
         return plan, stats
 
-    async def _link_whatever_is_left(self, state: HarnessSessionState) -> list[LLMStats]:
+    async def _link_whatever_is_left(self, state: ConversationFlowState) -> list[LLMStats]:
         """Link every experience that has no skills yet, on the turn that ends the interview."""
         if self._flow.milestones.link_skills.trigger == "never":
             return []
@@ -179,7 +179,7 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
     # ==========================================================================
 
     async def _compose_and_verify(self, *,
-                                  state: HarnessSessionState,
+                                  state: ConversationFlowState,
                                   directive: NextDirective,
                                   transcript: Transcript) -> tuple[GuardrailResult, list[LLMStats], bool]:
         """
@@ -225,7 +225,7 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
         return fallback, stats, failed
 
     async def _compose_once(self, *,
-                            state: HarnessSessionState,
+                            state: ConversationFlowState,
                             directive: NextDirective,
                             transcript: Transcript,
                             retry_feedback: str | None) -> tuple[GuardrailResult, bool, list[LLMStats]]:
@@ -246,7 +246,7 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
     # ==========================================================================
 
     def _apply_circuit_breaker(self, *,
-                               state: HarnessSessionState,
+                               state: ConversationFlowState,
                                is_error_turn: bool,
                                guardrail_result: GuardrailResult,
                                finish_reason: FinishReason | None
@@ -278,11 +278,11 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
     # Trace
     # ==========================================================================
 
-    def _log_turn(self, state: HarnessSessionState, trace: HarnessTurnTrace) -> None:
+    def _log_turn(self, state: ConversationFlowState, trace: TurnTrace) -> None:
         """Log one structured line per turn, so a conversation can be followed and replayed from the logs."""
         directive = trace.directive
         self._logger.info(
-            "Harness turn: flow=%s action=%s reason=%s questions=%d/%d experiences=%d finished=%s",
+            "Conversation flow turn: flow=%s action=%s reason=%s questions=%d/%d experiences=%d finished=%s",
             self._flow.id,
             directive.action if directive else None,
             directive.reason if directive else None,
@@ -294,10 +294,10 @@ class HarnessOrchestrator:  # pylint: disable=too-many-instance-attributes  # on
                 "session_id": state.session_id,
                 # The app's SessionIdLogFilter overwrites session_id with the request's context variable,
                 # so the session the trace belongs to is also logged under a key that nothing rewrites.
-                "harness_session_id": state.session_id,
+                "trace_session_id": state.session_id,
                 "flow_id": self._flow.id,
                 "flow_version": self._flow.version,
-                "harness_turn": trace.model_dump(mode="json"),
+                "turn_trace": trace.model_dump(mode="json"),
             },
         )
 

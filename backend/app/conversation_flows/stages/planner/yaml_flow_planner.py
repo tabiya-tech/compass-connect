@@ -9,7 +9,7 @@ from app.conversation_flows.stages.planner.settle import settle_previous_target
 from app.conversation_flows.state import (
     CurrentTarget,
     ExtractionResult,
-    HarnessSessionState,
+    ConversationFlowState,
     NextDirective,
     PlanResult,
 )
@@ -22,7 +22,7 @@ class YamlFlowPlanner:
         self._bundle = bundle
         self._flow: FlowConfig = bundle.flow.config
 
-    def plan_opener(self, state: HarnessSessionState) -> NextDirective:
+    def plan_opener(self, state: ConversationFlowState) -> NextDirective:
         """The first move of the session (spec section 5.2). Does not use the question budget."""
         opener = self._flow.opener
         state.turn_tracking.phase = "opener"
@@ -54,8 +54,8 @@ class YamlFlowPlanner:
 
     def plan_turn(self,
                   *,
-                  state_before: HarnessSessionState,
-                  state_after: HarnessSessionState,
+                  state_before: ConversationFlowState,
+                  state_after: ConversationFlowState,
                   extraction: ExtractionResult,
                   user_message: str) -> PlanResult:
         """Decide the next move (spec section 5.3). ``state_after`` is updated in place."""

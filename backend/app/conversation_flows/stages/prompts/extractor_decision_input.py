@@ -13,7 +13,7 @@ from textwrap import dedent
 
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE
-from app.conversation_flows.state import HarnessSessionState
+from app.conversation_flows.state import ConversationFlowState
 from app.conversation_flows.stages.prompts import cached_by_bundle, extractor_prompt, ledger, transcript
 from common_libs.llm.decision_models import ChoiceQuestion, YesNoQuestion
 
@@ -41,7 +41,7 @@ def build_preamble(bundle: FlowBundle) -> str:
 
 
 def build_context(*,
-                  state: HarnessSessionState,
+                  state: ConversationFlowState,
                   conversation: list[tuple[str, str]],
                   user_message: str) -> str:
     """

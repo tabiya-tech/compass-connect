@@ -153,7 +153,7 @@ def get_total_explored_experiences(state: ApplicationState, with_skills: Optiona
     return experiences_explored
 
 
-def get_harness_conversation_phase_response(state: ApplicationState) -> ConversationPhaseResponse:
+def get_conversation_flow_phase_response(state: ApplicationState) -> ConversationPhaseResponse:
     """
     The progress of a session that runs a conversation flow.
 
@@ -161,10 +161,10 @@ def get_harness_conversation_phase_response(state: ApplicationState) -> Conversa
     budget has been used rather than how many experiences of an unknown total have been explored.
     The counters below the bar stay on experiences, because that is what the person sees being collected.
 
-    :param state: ApplicationState the application state. Its `harness_session_state` must be set.
+    :param state: ApplicationState the application state. Its `conversation_flow_state` must be set.
     :return: The phase, the percentage and the experience counters.
     """
-    harness = state.harness_session_state
+    harness = state.conversation_flow_state
     tracking = harness.turn_tracking
     gap = FINISHED_CONVERSATION_PERCENTAGE - COLLECT_EXPERIENCES_PERCENTAGE
     used_ratio = min(1.0, tracking.questions_used / tracking.max_questions) if tracking.max_questions else 0.0
@@ -204,11 +204,11 @@ def get_current_conversation_phase_response(state: ApplicationState, logger: Log
         current_phase = CurrentConversationPhaseResponse.INTRO
         current_phase_percentage = BEGINNING_CONVERSATION_PERCENTAGE
     elif (current_conversation_phase == ConversationPhase.COUNSELING
-          and state.harness_session_state is not None):
+          and state.conversation_flow_state is not None):
         ##############################
         #    2. Counseling phase, run by a conversation flow.
         ##############################
-        return get_harness_conversation_phase_response(state)
+        return get_conversation_flow_phase_response(state)
     elif (current_conversation_phase == ConversationPhase.COUNSELING
           and state.agent_director_state.skip_to_phase is not None):
         skip_phase = state.agent_director_state.skip_to_phase

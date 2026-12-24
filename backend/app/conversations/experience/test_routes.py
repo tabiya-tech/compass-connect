@@ -13,7 +13,7 @@ from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.conversations.experience._types import ExperienceResponse, EXPERIENCE_TITLE_MAX_LENGTH, \
     COMPANY_MAX_LENGTH, LOCATION_MAX_LENGTH, \
     SUMMARY_MAX_LENGTH, SKILL_LABEL_MAX_LENGTH
-from app.conversation_flows._test_harness_doubles import FakeSkillLinker
+from app.conversation_flows._test_agent_doubles import FakeSkillLinker
 from app.app_config import ApplicationConfig
 from app.context_vars import user_language_ctx_var
 from app.conversations.experience.routes import get_experience_service

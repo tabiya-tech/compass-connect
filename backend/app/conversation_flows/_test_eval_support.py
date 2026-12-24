@@ -17,22 +17,22 @@ from pathlib import Path
 from typing import Any
 
 from app.agent.agent_types import AgentInput, AgentOutput
-from app.conversation_flows._test_harness_doubles import (
+from app.conversation_flows._test_agent_doubles import (
     FakeSkillLinker,
     InterviewerLLMFactory,
     ScriptedExtractor,
     a_conversation_context,
 )
 from app.conversation_flows.config.loader import FlowBundle
-from app.conversation_flows.orchestrator import HarnessOrchestrator
+from app.conversation_flows.orchestrator import ConversationFlowOrchestrator
 from app.conversation_flows.stages._test_fixtures import added, fake_extraction
 from app.conversation_flows.stages.interviewer import LLMInterviewer
 from app.conversation_flows.stages.planner import YamlFlowPlanner
 from app.conversation_flows.state import (
     AddResponsibilitiesCall,
     ExtractionResult,
-    HarnessSessionState,
-    HarnessTurnTrace,
+    ConversationFlowState,
+    TurnTrace,
     NextDirective,
     UpdateExperienceCall,
 )
@@ -201,15 +201,15 @@ class ScriptedInterview:  # pylint: disable=too-many-instance-attributes  # a dr
     def __init__(self, bundle: FlowBundle, jobseeker: ScriptedJobseeker) -> None:
         self.bundle = bundle
         self.jobseeker = jobseeker
-        self.state = HarnessSessionState.new(SESSION_ID, bundle)
+        self.state = ConversationFlowState.new(SESSION_ID, bundle)
         self.linker = FakeSkillLinker()
         self.messages: list[str] = []
         self.user_messages: list[str] = []
-        self.traces: list[HarnessTurnTrace] = []
+        self.traces: list[TurnTrace] = []
         self.trace: list[TraceRow] = []
         self._extractor = ScriptedExtractor()
         self._turns: list[ConversationTurn] = []
-        self._orchestrator = HarnessOrchestrator(
+        self._orchestrator = ConversationFlowOrchestrator(
             bundle=bundle,
             extractor=self._extractor,
             interviewer=LLMInterviewer(bundle, llm_factory=InterviewerLLMFactory()),

@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 THRESHOLDS_PATH = Path(__file__).parent / "thresholds.yaml"
 
-DEFAULT_PROFILE = "harness_lite"
+DEFAULT_PROFILE = "compass_lite"
 
 TOLERANCE = 1e-9
 """

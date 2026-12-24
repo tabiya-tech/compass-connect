@@ -1,9 +1,9 @@
 """Steps 5 to 7 of a turn: turn tracking, the skill-linking milestone and the finish reason."""
 from app.conversation_flows.config.schemas import FlowConfig
-from app.conversation_flows.state import FinishReason, HarnessSessionState, NextDirective, PlanResult
+from app.conversation_flows.state import FinishReason, ConversationFlowState, NextDirective, PlanResult
 
 
-def apply_directive(state: HarnessSessionState, directive: NextDirective, flow: FlowConfig) -> PlanResult:
+def apply_directive(state: ConversationFlowState, directive: NextDirective, flow: FlowConfig) -> PlanResult:
     """Move the turn tracking on to ``directive`` and say which experiences to link and why the interview ends."""
     is_close = directive.action == "CLOSE"
     tracking = state.turn_tracking
@@ -33,7 +33,7 @@ def apply_directive(state: HarnessSessionState, directive: NextDirective, flow: 
     )
 
 
-def _experiences_to_link(state: HarnessSessionState, flow: FlowConfig, *, is_close: bool) -> list[str]:
+def _experiences_to_link(state: ConversationFlowState, flow: FlowConfig, *, is_close: bool) -> list[str]:
     """
     Which experiences the orchestrator should run the skill linker on.
 

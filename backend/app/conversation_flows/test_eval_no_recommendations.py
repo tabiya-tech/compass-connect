@@ -33,7 +33,7 @@ LITE_FLOW_ID = "compass_lite"
 TURNS_TO_THE_END = 6
 """Enough turns for the counseling and the farewell to each have answered."""
 
-AGENTS_A_FLOW_MAY_USE = {AgentType.FLOW_HARNESS_AGENT, AgentType.FAREWELL_AGENT}
+AGENTS_A_FLOW_MAY_USE = {AgentType.CONVERSATION_FLOW_AGENT, AgentType.FAREWELL_AGENT}
 """The flow's own opener welcomes the person, so not even the welcome agent runs."""
 
 STUBBED_AGENTS: dict[str, AgentType] = {
@@ -42,7 +42,7 @@ STUBBED_AGENTS: dict[str, AgentType] = {
     "PreferenceElicitationAgent": AgentType.PREFERENCE_ELICITATION_AGENT,
     "RecommenderAdvisorAgent": AgentType.RECOMMENDER_ADVISOR_AGENT,
     "FarewellAgent": AgentType.FAREWELL_AGENT,
-    "HarnessAgent": AgentType.FLOW_HARNESS_AGENT,
+    "ConversationFlowAgent": AgentType.CONVERSATION_FLOW_AGENT,
 }
 """The agent classes the director builds, and the type each of them answers as."""
 
@@ -171,7 +171,7 @@ class TestASessionPinnedToAFlowIsNeverRecommendedAnything:
             context=MagicMock())
 
         # THEN expect the harness, not the agent that would lead to recommendations
-        assert actual_agent_type == AgentType.FLOW_HARNESS_AGENT
+        assert actual_agent_type == AgentType.CONVERSATION_FLOW_AGENT
 
 
 class TestALegacySessionStillGetsItsRecommendations:
@@ -190,4 +190,4 @@ class TestALegacySessionStillGetsItsRecommendations:
         assert given_agents[AgentType.PREFERENCE_ELICITATION_AGENT].calls > 0
 
         # AND expect the harness never to have been asked for anything
-        assert given_agents[AgentType.FLOW_HARNESS_AGENT].calls == 0
+        assert given_agents[AgentType.CONVERSATION_FLOW_AGENT].calls == 0

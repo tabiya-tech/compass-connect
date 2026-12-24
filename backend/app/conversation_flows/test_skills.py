@@ -6,12 +6,12 @@ from datetime import datetime, timezone
 import pytest
 
 from app.agent.experience.work_type import WorkType
-from app.conversation_flows._test_harness_doubles import FakeLinkedSkillsRepository, FakeSkillLinker, a_skill
+from app.conversation_flows._test_agent_doubles import FakeLinkedSkillsRepository, FakeSkillLinker, a_skill
 from app.conversation_flows.linked_skills_repository import LinkedSkills
 from app.conversation_flows.skills import link_experiences, link_for_frontend, \
     merge_linked_skills
 from app.conversation_flows.stages._test_fixtures import SELF, UNPAID, WAGED, make_bundle, make_experience, make_state
-from app.conversation_flows.state import HarnessSessionState
+from app.conversation_flows.state import ConversationFlowState
 from app.countries import Country
 
 WASHING_CARS = "Washing cars at a garage"
@@ -19,7 +19,7 @@ SELLING_TOMATOES = "Selling tomatoes at the market"
 CARING_FOR_A_RELATIVE = "Caring for my grandmother"
 
 
-def _given_state_with(*experiences) -> HarnessSessionState:
+def _given_state_with(*experiences) -> ConversationFlowState:
     return make_state(make_bundle(), experiences=list(experiences))
 
 
@@ -143,7 +143,7 @@ class TestLinkExperiences:
         assert actual_stats == []
 
 
-def _given_linked(state: HarnessSessionState, experience_id: str, title: str) -> LinkedSkills:
+def _given_linked(state: ConversationFlowState, experience_id: str, title: str) -> LinkedSkills:
     experience = state.find_experience(experience_id)
     return LinkedSkills(session_id=state.session_id, experience_id=experience_id,
                         experience_uuid=experience.uuid if experience is not None else f"uuid of {experience_id}",

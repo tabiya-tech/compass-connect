@@ -13,7 +13,7 @@ from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import ApplicationState
 from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository
 from app.conversation_flows.projection import merge_and_project_linked_skills
-from app.conversation_flows.state import HarnessSessionState
+from app.conversation_flows.state import ConversationFlowState
 from app.conversation_memory.conversation_memory_manager import IConversationMemoryManager
 from app.conversations.reactions.repository import IReactionRepository
 from app.conversations.types import ConversationResponse
@@ -210,8 +210,8 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         # The skills the frontend linked since the last turn (execution: background), so this turn and the
         # state it saves have them.
         merged_linked_skills: list[str] = []
-        if state.harness_session_state is not None:
-            merged_linked_skills = await merge_and_project_linked_skills(state.harness_session_state,
+        if state.conversation_flow_state is not None:
+            merged_linked_skills = await merge_and_project_linked_skills(state.conversation_flow_state,
                                                                          state.explore_experiences_director_state,
                                                                          self._linked_skills_repository)
 
@@ -223,9 +223,9 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         self._agent_director.get_explore_experiences_agent().get_exploring_skills_agent().set_state(
             state.skills_explorer_agent_state)
         self._agent_director.get_preference_elicitation_agent().set_state(state.preference_elicitation_agent_state)
-        if state.harness_session_state is not None:
-            # Only sessions pinned to a conversation flow have one, and only they are routed to the harness.
-            self._agent_director.get_harness_agent().set_state(state.harness_session_state,
+        if state.conversation_flow_state is not None:
+            # Only sessions pinned to a conversation flow have one, and only they are routed to the flow agent.
+            self._agent_director.get_conversation_flow_agent().set_state(state.conversation_flow_state,
                                                                state.explore_experiences_director_state)
         self._conversation_memory_manager.set_state(state.conversation_memory_manager_state)
 
@@ -269,8 +269,8 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         # save the state, before responding to the user
         await self._application_state_metrics_recorder.save_state(state, user_id)
         # Only once the state holds them: until then, the rows are the only copy of those skills.
-        if state.harness_session_state is not None:
-            await self._clean_up_linked_skills(state.harness_session_state, merged_linked_skills)
+        if state.conversation_flow_state is not None:
+            await self._clean_up_linked_skills(state.conversation_flow_state, merged_linked_skills)
 
         return ConversationResponse(
             messages=response,
@@ -305,7 +305,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
 
-    async def _clean_up_linked_skills(self, harness_state: HarnessSessionState, merged: list[str]) -> None:
+    async def _clean_up_linked_skills(self, flow_state: ConversationFlowState, merged: list[str]) -> None:
         """
         Forget the linked skills the saved state now holds, or every row once the interview is over.
 
@@ -313,14 +313,14 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         reported as merged again on the next turn, and is deleted then.
         """
         try:
-            if harness_state.finished:
+            if flow_state.finished:
                 # The closing turn linked whatever was left, so rows left now would never be merged.
-                await self._linked_skills_repository.delete_session(harness_state.session_id)
+                await self._linked_skills_repository.delete_session(flow_state.session_id)
             else:
-                await self._linked_skills_repository.delete(harness_state.session_id, merged)
+                await self._linked_skills_repository.delete(flow_state.session_id, merged)
         except Exception as error:  # pylint: disable=broad-exception-caught  # the turn is saved already
             self._logger.error("Session %s: could not clean up the linked skills: %s",
-                               harness_state.session_id, error, exc_info=error)
+                               flow_state.session_id, error, exc_info=error)
 
     def _should_save_preference_vector(self, state: ApplicationState) -> bool:
         """
@@ -405,7 +405,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
 
 
 def _experiences_pending_skills(state: ApplicationState) -> list[str]:
-    """The experiences the last harness turn left for the frontend to link, if the session runs a flow."""
-    if state.harness_session_state is None:
+    """The experiences the last conversation flow turn left for the frontend to link, if the session runs a flow."""
+    if state.conversation_flow_state is None:
         return []
-    return list(state.harness_session_state.experiences_awaiting_skills)
+    return list(state.conversation_flow_state.experiences_awaiting_skills)

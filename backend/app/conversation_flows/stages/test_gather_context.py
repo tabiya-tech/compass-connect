@@ -1,7 +1,7 @@
 # pylint: disable=missing-function-docstring  # test names describe each test
 """Tests for Stage 1, which reads the turn's inputs and changes nothing."""
 from app.agent.agent_types import AgentInput
-from app.conversation_flows._test_harness_doubles import a_conversation_context, a_turn
+from app.conversation_flows._test_agent_doubles import a_conversation_context, a_turn
 from app.conversation_flows.stages._test_fixtures import WAGED, make_bundle, make_experience, make_state
 from app.conversation_flows.stages.gather_context import gather_context
 

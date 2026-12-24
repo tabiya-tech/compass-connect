@@ -7,7 +7,7 @@ from typing import Protocol
 from app.agent.agent_types import LLMStats
 from app.conversation_flows.state import (
     ExtractionResult,
-    HarnessSessionState,
+    ConversationFlowState,
     InterviewerOutput,
     NextDirective,
     PlanResult,
@@ -20,13 +20,13 @@ Transcript = list[tuple[str, str]]
 class FlowPlanner(Protocol):
     """Stage 4: decides the next move. Pure Python, no I/O and no LLM calls."""
 
-    def plan_opener(self, state: HarnessSessionState) -> NextDirective:
+    def plan_opener(self, state: ConversationFlowState) -> NextDirective:
         """The first move of the session (turn 0). Does not use the question budget."""
 
     def plan_turn(self,
                   *,
-                  state_before: HarnessSessionState,
-                  state_after: HarnessSessionState,
+                  state_before: ConversationFlowState,
+                  state_after: ConversationFlowState,
                   extraction: ExtractionResult,
                   user_message: str) -> PlanResult:
         """The next move after a user message. ``state_after`` is the state Stage 3 recorded into, and is updated in place."""
@@ -37,7 +37,7 @@ class Extractor(Protocol):
 
     async def extract(self,
                       *,
-                      state: HarnessSessionState,
+                      state: ConversationFlowState,
                       transcript: Transcript,
                       user_message: str) -> tuple[ExtractionResult, list[LLMStats]]:
         """Extract from ``user_message`` only. ``transcript`` gives the context it answers."""
@@ -48,7 +48,7 @@ class Interviewer(Protocol):
 
     async def compose(self,
                       *,
-                      state: HarnessSessionState,
+                      state: ConversationFlowState,
                       directive: NextDirective,
                       transcript: Transcript,
                       retry_feedback: str | None = None) -> tuple[InterviewerOutput | None, list[LLMStats]]:

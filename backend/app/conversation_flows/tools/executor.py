@@ -10,7 +10,7 @@ from app.conversation_flows.config.schemas import ExperienceTypesConfig, FlowCon
 from app.conversation_flows.state import (
     AddExperienceCall,
     AddResponsibilitiesCall,
-    HarnessSessionState,
+    ConversationFlowState,
     MarkTopicCoveredCall,
     RecordResult,
     ToolCall,
@@ -32,7 +32,7 @@ _HANDLERS: dict[type[ToolCall], ToolHandler] = {
 }
 
 
-def execute_tool_calls(state: HarnessSessionState,
+def execute_tool_calls(state: ConversationFlowState,
                        calls: list[ToolCall],
                        *,
                        types: ExperienceTypesConfig,

@@ -30,7 +30,7 @@ from app.conversation_flows.stages.record import record
 from app.conversation_flows.state import (
     AddResponsibilitiesCall,
     CurrentTarget,
-    HarnessSessionState,
+    ConversationFlowState,
     MarkTopicCoveredCall,
     PlanResult,
     UpdateExperienceCall,
@@ -43,7 +43,7 @@ def _given_bundle() -> FlowBundle:
     return make_bundle()
 
 
-def _plan(bundle: FlowBundle, state: HarnessSessionState, extraction=None, message: str = "an answer") -> PlanResult:
+def _plan(bundle: FlowBundle, state: ConversationFlowState, extraction=None, message: str = "an answer") -> PlanResult:
     """One whole turn: snapshot the ledger, record what the Extractor read, then plan the next move."""
     extraction = extraction or fake_extraction(intent="NO_MORE_INFO")
     state_before = state.snapshot()
@@ -508,7 +508,7 @@ class TestProvisionalTopicCoverage:
     """Tests for a topic answered by an experience whose type is not known yet."""
 
     @staticmethod
-    def _given_a_provisional_answer(bundle: FlowBundle) -> HarnessSessionState:
+    def _given_a_provisional_answer(bundle: FlowBundle) -> ConversationFlowState:
         """The paid-work question answered with an UNKNOWN experience, and the clarification question out."""
         given_state = make_state(bundle, current_target=CurrentTarget(kind="topic", id=PAID_TOPIC))
         given_state.topic_coverage[PAID_TOPIC].attempts = 1
@@ -1116,7 +1116,7 @@ class TestTopicPolicy:
 class TestDepthOrder:
     """Tests for which experience the interview probes next."""
 
-    def _given_three_experiences(self, bundle: FlowBundle) -> HarnessSessionState:
+    def _given_three_experiences(self, bundle: FlowBundle) -> ConversationFlowState:
         """Three open experiences under one topic, with different task counts and types."""
         state = make_state(
             bundle,

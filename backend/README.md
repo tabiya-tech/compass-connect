@@ -584,7 +584,7 @@ For more details, see [app/agent/preference_elicitation_agent/README.md](app/age
 - `LLM_DEEP_REASONING_MODEL` - Model for the deep reasoning tier (gemini default: `gemini-3.1-pro-preview`)
   - Gemini models are called through the google-genai Interactions API, which only supports `gemini-3.5-flash-lite`, `gemini-3.8-flash` and `gemini-3.1-pro-preview` (the 2.5 models are rejected)
   - For `anthropic` and `ollama`, an unset tier falls back to the next tier down that is set (`LLM_DEEP_REASONING_MODEL` → `LLM_REASONING_MODEL` → `LLM_DEFAULT_MODEL`), then to the provider default (`claude-sonnet-4-6` / `qwen2.5:7b`)
-- `LLM_DECISION_MODEL` - Decision model for the harness Extractor (default: `gemini-decision-2`, Gemini only)
+- `LLM_DECISION_MODEL` - Decision model for the conversation flow Extractor (default: `gemini-decision-2`, Gemini only)
 - `ANTHROPIC_API_KEY` - Anthropic API key, required when `LLM_PROVIDER=anthropic`
 - `OLLAMA_BASE_URL` - Ollama server URL when `LLM_PROVIDER=ollama` (default: `http://localhost:11434`)
 
@@ -630,7 +630,7 @@ For more details, see [app/agent/preference_elicitation_agent/README.md](app/age
 
 A deployment can run a declarative conversation flow (`app/conversation_flows/`) instead of the legacy
 experience-collection conversation. A flow is a YAML spec: it says which topics are asked about, in which
-order, how many questions may be asked and how the answers are followed up. The harness runs it with two
+order, how many questions may be asked and how the answers are followed up. The orchestrator runs it with two
 LLM stages (an extractor and an interviewer) and deterministic Python for everything else.
 
 ```dotenv
@@ -652,6 +652,7 @@ Notes:
 - A session on a flow is interviewed, has its skills linked and gets a Skills Report, then goes straight to
   the farewell: **no preference elicitation, no matching and no recommendations**.
 - With the variable unset, nothing changes: every session runs the legacy flow.
+- **Upgrading from the `harness_*` names:** run `poetry run python scripts/migrations/migrate_harness_to_conversation_flow.py` as a dry run, then with `--apply`, to rename existing `harness_session_*` collections and `FLOW_HARNESS_AGENT` records.
 
 ## Development Workflow
 

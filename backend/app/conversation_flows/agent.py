@@ -1,9 +1,9 @@
 """
-:class:`HarnessAgent`: the flow harness behind the backend's :class:`~app.agent.agent.Agent` interface.
+:class:`ConversationFlowAgent`: the conversation flow runner behind the backend's :class:`~app.agent.agent.Agent` interface.
 
-This is the only adapter between the harness and the rest of the backend. The director routes a turn to
+This is the only adapter between the conversation flow orchestrator and the rest of the backend. The director routes a turn to
 it exactly as it routes one to any other agent; the agent loads the session's pinned specs, runs one
-turn through :class:`~app.conversation_flows.orchestrator.HarnessOrchestrator`, and projects the result
+turn through :class:`~app.conversation_flows.orchestrator.ConversationFlowOrchestrator`, and projects the result
 into the explore-experiences state so the Skills Report and the experiences API see it.
 """
 import time
@@ -13,17 +13,17 @@ from app.agent.agent_types import AgentInput, AgentOutput, AgentType
 from app.agent.explore_experiences_agent_director import ExploreExperiencesAgentDirectorState
 from app.agent.skill_linker.linker import ISkillLinker
 from app.conversation_flows.config.loader import FlowBundle, load_flow_bundle
-from app.conversation_flows.orchestrator import HarnessOrchestrator
+from app.conversation_flows.orchestrator import ConversationFlowOrchestrator
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.stages.decision_gated_extractor import DecisionGatedExtractor
 from app.conversation_flows.stages.extractor import LLMExtractor
 from app.conversation_flows.stages.interviewer import LLMInterviewer
 from app.conversation_flows.stages.planner import YamlFlowPlanner
-from app.conversation_flows.state import HarnessSessionState, PinnedSpecs
+from app.conversation_flows.state import ConversationFlowState, PinnedSpecs
 from app.conversation_memory.conversation_memory_manager import ConversationContext
 
 
-class HarnessAgent(Agent):
+class ConversationFlowAgent(Agent):
     """
     Runs a session of a declarative conversation flow.
 
@@ -35,26 +35,26 @@ class HarnessAgent(Agent):
         """
         :param skill_linker: The linker this deployment is configured with, used by the ``link_skills`` milestone.
         """
-        super().__init__(agent_type=AgentType.FLOW_HARNESS_AGENT)
+        super().__init__(agent_type=AgentType.CONVERSATION_FLOW_AGENT)
         self._skill_linker = skill_linker
-        self._state: HarnessSessionState | None = None
+        self._state: ConversationFlowState | None = None
         self._explore_state: ExploreExperiencesAgentDirectorState | None = None
 
     def set_state(self,
-                  harness_state: HarnessSessionState,
+                  flow_state: ConversationFlowState,
                   explore_state: ExploreExperiencesAgentDirectorState) -> None:
         """
         Set the state of the session this turn belongs to.
 
-        :param harness_state: The harness's own state, which the turn reads and writes.
+        :param flow_state: The conversation flow's own state, which the turn reads and writes.
         :param explore_state: The explore-experiences state the experiences are projected into.
         """
-        self._state = harness_state
+        self._state = flow_state
         self._explore_state = explore_state
 
     async def execute(self, user_input: AgentInput, context: ConversationContext) -> AgentOutput:
         if self._state is None or self._explore_state is None:
-            raise ValueError("HarnessAgent: execute() called before set_state()")
+            raise ValueError("ConversationFlowAgent: execute() called before set_state()")
 
         started_at = time.time()
         if self._state.turn_tracking.last_assistant_message is None:
@@ -67,7 +67,7 @@ class HarnessAgent(Agent):
             user_input = AgentInput(message="", is_artificial=True, sent_at=user_input.sent_at)
         bundle = self._load_pinned_bundle(self._state.pinned)
         self._state.align_topic_coverage(bundle.flow.config)
-        orchestrator = HarnessOrchestrator(
+        orchestrator = ConversationFlowOrchestrator(
             bundle=bundle,
             extractor=DecisionGatedExtractor(bundle, inner=LLMExtractor(bundle, logger=self.logger), logger=self.logger),
             interviewer=LLMInterviewer(bundle, logger=self.logger),
@@ -96,7 +96,7 @@ class HarnessAgent(Agent):
         """
         The message the flow closed the interview with, as the person is to read it, or None while it is open.
 
-        It is the flow's ``closing``, composed by the harness: word for word when it is ``fixed``, adapted to
+        It is the flow's ``closing``, composed by the orchestrator: word for word when it is ``fixed``, adapted to
         the conversation when it is ``adapted``. The farewell agent sends it.
         """
         if self._state is None or not self._state.finished:

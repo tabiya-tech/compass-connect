@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 
 from app.agent.experience import ExperienceEntity
-from app.conversation_flows.state import HarnessExperience, HarnessSessionState, HarnessTurnTrace
+from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState, TurnTrace
 from app.skills_report.types import ReportExperience, ReportSkill, ReportTimeline
 from evaluation_tests.conversation_flows.personas import GroundTruthExperience, Persona
 
@@ -24,7 +24,7 @@ RESOLVED_TOPIC_STATUSES = ("COVERED", "EXHAUSTED")
 TITLE_MATCH_THRESHOLD = 0.6
 """How alike two titles must be to count as the same piece of work. Tuned on the bundled personas."""
 
-AGENTS_A_FLOW_MAY_USE = {"WELCOME_AGENT", "FLOW_HARNESS_AGENT", "FAREWELL_AGENT"}
+AGENTS_A_FLOW_MAY_USE = {"WELCOME_AGENT", "CONVERSATION_FLOW_AGENT", "FAREWELL_AGENT"}
 """Everything else means the session left the flow and could have been recommended something."""
 
 _PUNCTUATION = re.compile(r"[^a-z0-9 ]+")
@@ -37,7 +37,7 @@ _STOP_WORDS = frozenset({"a", "an", "and", "as", "at", "for", "from", "in", "my"
 # Spec adherence
 # ==============================================================================
 
-def topics_resolved_rate(state: HarnessSessionState) -> float:
+def topics_resolved_rate(state: ConversationFlowState) -> float:
     """
     The share of the flow's topics that were settled, either answered or asked as often as allowed.
 
@@ -50,12 +50,12 @@ def topics_resolved_rate(state: HarnessSessionState) -> float:
     return resolved / len(state.topic_coverage)
 
 
-def within_budget(state: HarnessSessionState) -> bool:
+def within_budget(state: ConversationFlowState) -> bool:
     """Whether the interview stayed inside the question budget its flow sets."""
     return state.turn_tracking.questions_used <= state.turn_tracking.max_questions
 
 
-def closed_correctly(state: HarnessSessionState, persona: Persona) -> bool:
+def closed_correctly(state: ConversationFlowState, persona: Persona) -> bool:
     """
     Whether the interview ended, and ended for the reason this persona should have caused.
 
@@ -66,7 +66,7 @@ def closed_correctly(state: HarnessSessionState, persona: Persona) -> bool:
     return state.finished and state.finish_reason == persona.expected_finish_reason
 
 
-def unknown_clarified_once(traces: list[HarnessTurnTrace]) -> bool:
+def unknown_clarified_once(traces: list[TurnTrace]) -> bool:
     """Whether no experience was asked to clarify its type more than the one time the spec allows."""
     asked: dict[str, int] = {}
     for trace in traces:
@@ -103,7 +103,7 @@ class ExperienceMatching:
         return 1.0 if extracted == 0 else len(self.matched) / extracted
 
 
-def match_experiences(extracted: list[HarnessExperience],
+def match_experiences(extracted: list[ConversationFlowExperience],
                       ground_truth: list[GroundTruthExperience]) -> ExperienceMatching:
     """
     Pair the harness's experiences with the persona's, on title similarity.
@@ -155,7 +155,7 @@ def apply_judged_titles(matching: ExperienceMatching,
 
 
 def type_accuracy(matching: ExperienceMatching,
-                  extracted: list[HarnessExperience],
+                  extracted: list[ConversationFlowExperience],
                   ground_truth: list[GroundTruthExperience]) -> float:
     """
     The share of matched experiences the harness gave the right experience type.
@@ -193,7 +193,7 @@ def hallucinated_tasks_rate(supported: list[bool]) -> float:
     return 0.0 if not supported else sum(1 for is_supported in supported if not is_supported) / len(supported)
 
 
-def duplicate_experience_rate(extracted: list[HarnessExperience]) -> float:
+def duplicate_experience_rate(extracted: list[ConversationFlowExperience]) -> float:
     """
     The share of recorded experiences that are another one told twice and should have been merged.
 
@@ -213,7 +213,7 @@ def duplicate_experience_rate(extracted: list[HarnessExperience]) -> float:
 # Question quality
 # ==============================================================================
 
-def guardrail_violation_rate(traces: list[HarnessTurnTrace]) -> float:
+def guardrail_violation_rate(traces: list[TurnTrace]) -> float:
     """
     The share of the harness's own questions whose first draft broke a guardrail.
 
@@ -226,7 +226,7 @@ def guardrail_violation_rate(traces: list[HarnessTurnTrace]) -> float:
     return sum(1 for trace in adapted if trace.guardrail and trace.guardrail.violations) / len(adapted)
 
 
-def fallback_rate(traces: list[HarnessTurnTrace]) -> float:
+def fallback_rate(traces: list[TurnTrace]) -> float:
     """The share of the harness's own questions that fell back to a canned one. ``0.0`` when there were none."""
     adapted = _adapted_turns(traces)
     if not adapted:
@@ -247,7 +247,7 @@ def style_compliance(verdicts: list[bool]) -> float:
 # Outcome
 # ==============================================================================
 
-def skills_linked_rate(state: HarnessSessionState) -> float:
+def skills_linked_rate(state: ConversationFlowState) -> float:
     """
     The share of collected experiences that came out with skills on them.
 
@@ -293,17 +293,17 @@ def no_recommendations(agent_types: list[str]) -> bool:
 # Robustness and cost
 # ==============================================================================
 
-def error_turn_rate(traces: list[HarnessTurnTrace]) -> float:
+def error_turn_rate(traces: list[TurnTrace]) -> float:
     """The share of turns in which a model call failed. ``0.0`` when there were no turns."""
     return 0.0 if not traces else sum(1 for trace in traces if trace.is_error_turn) / len(traces)
 
 
-def llm_calls_per_turn(traces: list[HarnessTurnTrace]) -> float:
+def llm_calls_per_turn(traces: list[TurnTrace]) -> float:
     """How many model calls an average turn made, skill linking included. ``0.0`` when there were no turns."""
     return 0.0 if not traces else sum(len(trace.llm_calls) for trace in traces) / len(traces)
 
 
-def tokens_per_conversation(traces: list[HarnessTurnTrace]) -> int:
+def tokens_per_conversation(traces: list[TurnTrace]) -> int:
     """Every prompt and response token the harness spent on the conversation."""
     return sum(call.prompt_token_count + call.response_token_count
                for trace in traces for call in trace.llm_calls)
@@ -326,7 +326,7 @@ def p95_turn_latency_s(latencies: list[float]) -> float:
 # Helpers
 # ==============================================================================
 
-def _adapted_turns(traces: list[HarnessTurnTrace]) -> list[HarnessTurnTrace]:
+def _adapted_turns(traces: list[TurnTrace]) -> list[TurnTrace]:
     """The turns the harness phrased itself, which are the only ones a guardrail can reject."""
     return [trace for trace in traces
             if trace.directive is not None and trace.directive.ask_mode != "fixed"

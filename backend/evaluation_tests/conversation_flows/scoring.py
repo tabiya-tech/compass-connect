@@ -8,9 +8,9 @@ apart from the runner is what lets the pytest layer and the CLI score a conversa
 import logging
 
 from app.conversation_flows.config.loader import load_flow_bundle
-from app.conversation_flows.state import HarnessExperience
+from app.conversation_flows.state import ConversationFlowExperience
 from evaluation_tests.conversation_flows import metrics
-from evaluation_tests.conversation_flows.harness_chat_executor import ConversationRun
+from evaluation_tests.conversation_flows.chat_executor import ConversationRun
 from evaluation_tests.conversation_flows.judges import (
     Judge,
     responsibility_covered_prompt,
@@ -37,7 +37,7 @@ async def score_conversation(run: ConversationRun, *, judge: Judge) -> dict[str,
     :param run: The finished conversation.
     :param judge: The judge to put the reader's questions to. Its failures are reported alongside.
     """
-    state = run.harness_state
+    state = run.flow_state
     if state is None:
         raise ValueError(f"the conversation of '{run.persona.id}' has no harness state: it never ran the flow")
 
@@ -91,7 +91,7 @@ async def _match(run: ConversationRun, *, judge: Judge) -> metrics.ExperienceMat
     words with the persona's, and scoring that as both a miss and a false positive would be wrong
     twice over.
     """
-    matching = metrics.match_experiences(run.harness_state.experiences, run.persona.ground_truth.experiences)
+    matching = metrics.match_experiences(run.flow_state.experiences, run.persona.ground_truth.experiences)
     if not matching.missed or not matching.spurious:
         return matching
 
@@ -99,7 +99,7 @@ async def _match(run: ConversationRun, *, judge: Judge) -> metrics.ExperienceMat
              for truth_index in matching.missed for extracted_index in matching.spurious]
     verdicts = await judge.judge_all(
         [same_experience_prompt(run.persona.ground_truth.experiences[truth_index],
-                                run.harness_state.experiences[extracted_index].title)
+                                run.flow_state.experiences[extracted_index].title)
          for truth_index, extracted_index in pairs],
         on_failure=False)
     return metrics.apply_judged_titles(matching, dict(zip(pairs, verdicts)))
@@ -116,7 +116,7 @@ async def _judge_responsibilities(run: ConversationRun,
         responsibility the harness recorded on any experience.
     """
     ground_truth = run.persona.ground_truth.experiences
-    extracted = run.harness_state.experiences
+    extracted = run.flow_state.experiences
 
     covered_prompts = [
         responsibility_covered_prompt(responsibility,
@@ -157,6 +157,6 @@ def _transcript_of(run: ConversationRun) -> str:
     return "\n".join(lines) or NO_TRANSCRIPT
 
 
-def experience_titles(experiences: list[HarnessExperience]) -> list[str]:
+def experience_titles(experiences: list[ConversationFlowExperience]) -> list[str]:
     """The titles of a ledger, for a report line."""
     return [experience.title for experience in experiences]

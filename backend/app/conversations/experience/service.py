@@ -227,9 +227,9 @@ class ExperienceService(IExperienceService):
         # Get the experiences from the application state
         state = await self._application_state_metrics_recorder.get_state(session_id)
         director_state = state.explore_experiences_director_state
-        if state.harness_session_state is not None and self._linked_skills_repository is not None:
+        if state.conversation_flow_state is not None and self._linked_skills_repository is not None:
             # In memory only: the next turn saves them.
-            await merge_and_project_linked_skills(state.harness_session_state, director_state,
+            await merge_and_project_linked_skills(state.conversation_flow_state, director_state,
                                                   self._linked_skills_repository)
 
         # experiences to return to the user.
@@ -253,9 +253,9 @@ class ExperienceService(IExperienceService):
         if self._linked_skills_repository is None:
             raise ValueError("ExperienceService: link_pending_skills() needs a linked skills repository")
         state = await self._application_state_metrics_recorder.get_state(session_id)
-        if state.harness_session_state is None:
+        if state.conversation_flow_state is None:
             return
-        await link_for_frontend(state.harness_session_state,
+        await link_for_frontend(state.conversation_flow_state,
                                 repository=self._linked_skills_repository,
                                 skill_linker=skill_linker,
                                 country_of_user=state.explore_experiences_director_state.country_of_user)

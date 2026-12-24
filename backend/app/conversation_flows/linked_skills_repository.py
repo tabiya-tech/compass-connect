@@ -1,7 +1,7 @@
 """
 The skills the frontend's link request found for a harness session, kept apart from the session's state.
 
-A turn saves the whole :class:`~app.conversation_flows.state.HarnessSessionState`. The link request runs
+A turn saves the whole :class:`~app.conversation_flows.state.ConversationFlowState`. The link request runs
 alongside turns, so it never writes that state: it writes here, and whoever reads the state next (the next
 turn, ``GET /experiences``) merges the rows in.
 
@@ -86,7 +86,7 @@ class LinkedSkillsRepository(ILinkedSkillsRepository):
     """:class:`ILinkedSkillsRepository` on the application database."""
 
     def __init__(self, db: AsyncIOMotorDatabase):
-        self._collection = db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS)
+        self._collection = db.get_collection(Collections.CONVERSATION_FLOW_LINKED_SKILLS)
 
     async def save_linked(self, linked: LinkedSkills) -> None:
         await self._collection.replace_one(

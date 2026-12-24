@@ -13,7 +13,7 @@ throw away the provider's prefix cache.
 from dataclasses import dataclass
 
 from app.agent.agent_types import AgentInput
-from app.conversation_flows.state import HarnessSessionState
+from app.conversation_flows.state import ConversationFlowState
 from app.conversation_memory.conversation_memory_types import ConversationContext, ConversationTurn
 
 QUESTION_SEPARATOR = "\n\n"
@@ -33,12 +33,12 @@ class TurnContext:
     is_opener: bool
     """``True`` when the harness has not said anything yet, so the turn runs ``plan_opener`` instead of Stages 2 and 3."""
 
-    state_before: HarnessSessionState
+    state_before: ConversationFlowState
     """A deep copy of the state as the turn found it. Stage 4 compares it against the recorded state."""
 
 
 def gather_context(*,
-                   state: HarnessSessionState,
+                   state: ConversationFlowState,
                    user_input: AgentInput,
                    context: ConversationContext) -> TurnContext:
     """
@@ -88,7 +88,7 @@ def build_transcript(turns: list[ConversationTurn], *, user_message: str | None)
     return transcript
 
 
-def _is_opener(state: HarnessSessionState) -> bool:
+def _is_opener(state: ConversationFlowState) -> bool:
     """
     ``True`` on the session's first harness turn, when the harness has not said anything yet.
 

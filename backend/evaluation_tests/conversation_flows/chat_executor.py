@@ -1,8 +1,8 @@
 """
 Driving a whole harness conversation against real models, and keeping everything needed to score it.
 
-The harness logs one structured line per turn (``HarnessOrchestrator._log_turn``), and that line
-carries the turn's whole :class:`HarnessTurnTrace`. The collector below reads the traces from there
+The harness logs one structured line per turn (``ConversationFlowOrchestrator._log_turn``), and that line
+carries the turn's whole :class:`TurnTrace`. The collector below reads the traces from there
 rather than from a hook in the harness, so the evaluations stay outside the code they are evaluating:
 nothing in ``app/conversation_flows`` knows that an evaluation exists.
 """
@@ -14,7 +14,7 @@ from typing import Any
 from app.agent.agent_types import AgentInput, AgentOutput
 from app.agent.experience import ExperienceEntity
 from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig
-from app.conversation_flows.state import HarnessSessionState, HarnessTurnTrace
+from app.conversation_flows.state import ConversationFlowState, TurnTrace
 from app.i18n.translation_service import get_i18n_manager
 from app.vector_search.vector_search_dependencies import SearchServices
 from evaluation_tests.conversation_flows.personas import Persona
@@ -25,15 +25,15 @@ from evaluation_tests.e2e_chat_executor import E2EChatExecutor
 
 logger = logging.getLogger(__name__)
 
-HARNESS_TURN_LOG_FIELD = "harness_turn"
+TURN_TRACE_LOG_FIELD = "turn_trace"
 """The ``extra`` field the orchestrator logs each turn's trace under."""
 
-SESSION_ID_LOG_FIELD = "harness_session_id"
+SESSION_ID_LOG_FIELD = "trace_session_id"
 """The ``extra`` field the orchestrator logs the trace's session under. Not ``session_id``: the app's
 ``SessionIdLogFilter`` overwrites that one with the request's context variable on any record it sees."""
 
 
-class HarnessTraceCollector(logging.Handler):
+class TurnTraceCollector(logging.Handler):
     """
     Collects the turn traces one session logs, and ignores every other log record.
 
@@ -44,18 +44,18 @@ class HarnessTraceCollector(logging.Handler):
     def __init__(self, session_id: int) -> None:
         super().__init__(level=logging.INFO)
         self._session_id = session_id
-        self.traces: list[HarnessTurnTrace] = []
+        self.traces: list[TurnTrace] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        payload = getattr(record, HARNESS_TURN_LOG_FIELD, None)
+        payload = getattr(record, TURN_TRACE_LOG_FIELD, None)
         if payload is None or getattr(record, SESSION_ID_LOG_FIELD, None) != self._session_id:
             return
         try:
-            self.traces.append(HarnessTurnTrace.model_validate(payload))
+            self.traces.append(TurnTrace.model_validate(payload))
         except Exception:  # pylint: disable=broad-except  # a logging handler must never break the run
-            logger.exception("Could not read a harness turn trace from the logs; it is left out of the scoring.")
+            logger.exception("Could not read a turn trace from the logs; it is left out of the scoring.")
 
-    def __enter__(self) -> "HarnessTraceCollector":
+    def __enter__(self) -> "TurnTraceCollector":
         logging.getLogger().addHandler(self)
         return self
 
@@ -69,8 +69,8 @@ class ConversationRun:  # pylint: disable=too-many-instance-attributes  # everyt
     persona: Persona
     repeat: int
     """Which run of this persona it was (1-based), since the same persona gives a different conversation each time."""
-    harness_state: HarnessSessionState | None
-    traces: list[HarnessTurnTrace]
+    flow_state: ConversationFlowState | None
+    traces: list[TurnTrace]
     records: list[ConversationRecord]
     """The transcript, as the existing evaluation libraries store and save it."""
     experiences: list[ExperienceEntity]
@@ -82,7 +82,7 @@ class ConversationRun:  # pylint: disable=too-many-instance-attributes  # everyt
     """``True`` when the conversation reached its end rather than running out of turns."""
 
     @property
-    def harness_messages(self) -> list[str]:
+    def flow_messages(self) -> list[str]:
         """What the harness said, turn by turn. Welcome and farewell messages are left out."""
         return [trace.guardrail.message for trace in self.traces if trace.guardrail is not None]
 
@@ -142,7 +142,7 @@ async def run_conversation(persona: Persona,
         completed = executor.conversation_is_complete(agent_output=agent_output)
         return completed
 
-    with HarnessTraceCollector(session_id) as collector:
+    with TurnTraceCollector(session_id) as collector:
         records = await conversation_generator.generate(
             max_iterations=persona.max_turns,
             execute_evaluated_agent=execute_evaluated_agent,
@@ -152,7 +152,7 @@ async def run_conversation(persona: Persona,
     state = executor.get_application_state()
     return ConversationRun(persona=persona,
                            repeat=repeat,
-                           harness_state=state.harness_session_state,
+                           flow_state=state.conversation_flow_state,
                            traces=collector.traces,
                            records=records,
                            experiences=executor.get_experiences_explored(),

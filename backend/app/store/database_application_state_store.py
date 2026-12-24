@@ -14,7 +14,7 @@ from app.agent.welcome_agent import WelcomeAgentState
 from app.agent.preference_elicitation_agent import PreferenceElicitationAgentState
 from app.agent.recommender_advisor_agent import RecommenderAdvisorAgentState
 from app.application_state import ApplicationStateStore, ApplicationState
-from app.conversation_flows.state import HarnessSessionState
+from app.conversation_flows.state import ConversationFlowState
 from app.server_dependencies.database_collections import Collections
 from app.conversation_memory.conversation_memory_types import ConversationMemoryManagerState
 
@@ -33,7 +33,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
         self._skills_explorer_agent_state_collection = db.get_collection(Collections.SKILLS_EXPLORER_AGENT_STATE)
         self._preference_elicitation_agent_state_collection = db.get_collection(Collections.PREFERENCE_ELICITATION_AGENT_STATE)
         self._recommender_advisor_agent_state_collection = db.get_collection(Collections.RECOMMENDER_ADVISOR_AGENT_STATE)
-        self._harness_session_state_collection = db.get_collection(Collections.HARNESS_SESSION_STATE)
+        self._conversation_flow_state_collection = db.get_collection(Collections.CONVERSATION_FLOW_STATE)
         self._logger = logging.getLogger(self.__class__.__name__)
 
     async def get_state(self, session_id: int) -> ApplicationState | None:
@@ -58,7 +58,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                 self._skills_explorer_agent_state_collection.find_one({"session_id": {"$eq": session_id}}, {'_id': False}),
                 self._preference_elicitation_agent_state_collection.find_one({"session_id": {"$eq": session_id}}, {'_id': False}),
                 self._recommender_advisor_agent_state_collection.find_one({"session_id": {"$eq": session_id}}, {'_id': False}),
-                self._harness_session_state_collection.find_one({"session_id": {"$eq": session_id}}, {'_id': False})
+                self._conversation_flow_state_collection.find_one({"session_id": {"$eq": session_id}}, {'_id': False})
             )
             if all(_state_part is None for _state_part in results):
                 # If all the states are None, return None
@@ -74,7 +74,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                 Collections.SKILLS_EXPLORER_AGENT_STATE,
                 Collections.PREFERENCE_ELICITATION_AGENT_STATE,
                 Collections.RECOMMENDER_ADVISOR_AGENT_STATE,
-                Collections.HARNESS_SESSION_STATE
+                Collections.CONVERSATION_FLOW_STATE
             ]
 
             if len(collection_names) != len(results):
@@ -90,9 +90,9 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
             missing_parts = [name for name, result in zip(collection_names, results) if result is None]
             present_parts = [name for name, result in zip(collection_names, results) if result is not None]
             # recommender_advisor_agent_state may be missing for backward compatibility, and
-            # harness_session_state is only written by sessions that run a conversation flow: every
+            # conversation_flow_state is only written by sessions that run a conversation flow: every
             # legacy session has none, so neither is a missing part that needs healing.
-            optional_parts = (Collections.RECOMMENDER_ADVISOR_AGENT_STATE, Collections.HARNESS_SESSION_STATE)
+            optional_parts = (Collections.RECOMMENDER_ADVISOR_AGENT_STATE, Collections.CONVERSATION_FLOW_STATE)
             critical_missing_parts = [name for name in missing_parts if name not in optional_parts]
             if critical_missing_parts:
                 self._logger.error(
@@ -114,7 +114,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
              skills_explorer_agent_state,
              preference_elicitation_agent_state,
              recommender_advisor_agent_state,
-             harness_session_state) = results
+             conversation_flow_state) = results
 
             # Backward compatibility: Create default recommender state if missing
             if recommender_advisor_agent_state is None:
@@ -161,10 +161,10 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                     else PreferenceElicitationAgentState(session_id=session_id)
                 ),
                 recommender_advisor_agent_state=recommender_advisor_agent_state_obj,
-                # A session with no harness document is a legacy session: it runs the legacy flow.
-                harness_session_state=(
-                    HarnessSessionState.model_validate(harness_session_state)
-                    if harness_session_state is not None
+                # A session with no conversation flow document is a legacy session: it runs the legacy flow.
+                conversation_flow_state=(
+                    ConversationFlowState.model_validate(conversation_flow_state)
+                    if conversation_flow_state is not None
                     else None
                 ),
             )
@@ -224,8 +224,8 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                         state.skills_explorer_agent_state.session_id == session_id,
                         state.preference_elicitation_agent_state.session_id == session_id,
                         state.recommender_advisor_agent_state.session_id == session_id,
-                        state.harness_session_state is None
-                        or state.harness_session_state.session_id == session_id]):
+                        state.conversation_flow_state is None
+                        or state.conversation_flow_state.session_id == session_id]):
                 raise ValueError("All states must have the same session_id")
             # Write the component states to the database
             # Using $eq to prevent NoSQL injection
@@ -239,11 +239,11 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                 (Collections.PREFERENCE_ELICITATION_AGENT_STATE, self._preference_elicitation_agent_state_collection, state.preference_elicitation_agent_state),
                 (Collections.RECOMMENDER_ADVISOR_AGENT_STATE, self._recommender_advisor_agent_state_collection, state.recommender_advisor_agent_state),
             ]
-            # Only sessions that run a conversation flow have a harness state; the others write no document.
-            if state.harness_session_state is not None:
-                write_targets.append((Collections.HARNESS_SESSION_STATE,
-                                      self._harness_session_state_collection,
-                                      state.harness_session_state))
+            # Only sessions that run a conversation flow have a conversation flow state; the others write no document.
+            if state.conversation_flow_state is not None:
+                write_targets.append((Collections.CONVERSATION_FLOW_STATE,
+                                      self._conversation_flow_state_collection,
+                                      state.conversation_flow_state))
             results = await asyncio.gather(
                 *(
                     collection.update_one(
@@ -298,7 +298,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                 self._skills_explorer_agent_state_collection.delete_one({"session_id": {"$eq": session_id}}),
                 self._preference_elicitation_agent_state_collection.delete_one({"session_id": {"$eq": session_id}}),
                 self._recommender_advisor_agent_state_collection.delete_one({"session_id": {"$eq": session_id}}),
-                self._harness_session_state_collection.delete_one({"session_id": {"$eq": session_id}})
+                self._conversation_flow_state_collection.delete_one({"session_id": {"$eq": session_id}})
             )
 
         except Exception as e:  # pylint: disable=broad-except

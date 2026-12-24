@@ -2,23 +2,23 @@
 from app.conversation_flows.config.schemas import DepthConfig, FlowConfig, TopicConfig
 from app.conversation_flows.stages.planner.directives import ask_depth
 from app.conversation_flows.stages.planner.lookups import active_depth
-from app.conversation_flows.state import HarnessExperience, HarnessSessionState, NextDirective
+from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState, NextDirective
 
 
-def depth_in_topic(state: HarnessSessionState, topic: TopicConfig, flow: FlowConfig) -> NextDirective | None:
+def depth_in_topic(state: ConversationFlowState, topic: TopicConfig, flow: FlowConfig) -> NextDirective | None:
     """A depth question about an experience still being collected that was reported under ``topic``."""
     return _next_depth(state, flow, [exp for exp in state.experiences
                                      if exp.status == "COLLECTING" and exp.reported_under_topic_id == topic.id])
 
 
-def depth_anywhere(state: HarnessSessionState, flow: FlowConfig) -> NextDirective | None:
+def depth_anywhere(state: ConversationFlowState, flow: FlowConfig) -> NextDirective | None:
     """A depth question about any experience still being collected."""
     return _next_depth(state, flow, [exp for exp in state.experiences if exp.status == "COLLECTING"])
 
 
-def _next_depth(state: HarnessSessionState,
+def _next_depth(state: ConversationFlowState,
                 flow: FlowConfig,
-                candidates: list[HarnessExperience]) -> NextDirective | None:
+                candidates: list[ConversationFlowExperience]) -> NextDirective | None:
     """The depth target stays sticky until it is COMPLETE; otherwise pick the first by ``depth.order``."""
     depth = active_depth(flow)
     if depth is None or not candidates:
@@ -31,7 +31,7 @@ def _next_depth(state: HarnessSessionState,
     return ask_depth(_order_candidates(candidates, depth)[0], depth, reason="depth_new")
 
 
-def _order_candidates(candidates: list[HarnessExperience], depth: DepthConfig) -> list[HarnessExperience]:
+def _order_candidates(candidates: list[ConversationFlowExperience], depth: DepthConfig) -> list[ConversationFlowExperience]:
     """Rank depth candidates per ``depth.order``, with the ledger index as the last tiebreaker."""
     ledger_index = {exp.experience_id: index for index, exp in enumerate(candidates)}
     if depth.order == "most_tasks_first":
@@ -39,7 +39,7 @@ def _order_candidates(candidates: list[HarnessExperience], depth: DepthConfig) -
     if depth.order == "priority_types":
         priority_types = depth.priority_types or ()
 
-        def rank(experience: HarnessExperience) -> int:
+        def rank(experience: ConversationFlowExperience) -> int:
             return priority_types.index(experience.experience_type) \
                 if experience.experience_type in priority_types else len(priority_types)
         return sorted(candidates,

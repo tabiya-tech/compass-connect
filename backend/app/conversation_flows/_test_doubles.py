@@ -20,8 +20,8 @@ from app.conversation_flows.config.loader import FlowBundle, LoadedSpec, clear_s
 from app.conversation_flows.config.schemas import FlowConfig, RegionContextConfig
 from app.conversation_flows.state import (
     CurrentTarget,
-    HarnessExperience,
-    HarnessSessionState,
+    ConversationFlowExperience,
+    ConversationFlowState,
     NextDirective,
 )
 from common_libs.llm.decision_models import (
@@ -245,10 +245,10 @@ A_TRANSCRIPT: list[tuple[str, str]] = [(A_TOPIC_QUESTION, AN_ANSWER)]
 
 def state_with_one_experience(*,
                               responsibilities: list[str] | None = None,
-                              previous_questions: list[str] | None = None) -> HarnessSessionState:
+                              previous_questions: list[str] | None = None) -> ConversationFlowState:
     """A session on the bundled lite flow with one experience recorded."""
-    state = HarnessSessionState.new(session_id=1, bundle=load_bundle())
-    state.experiences.append(HarnessExperience(experience_id=AN_EXPERIENCE_ID,
+    state = ConversationFlowState.new(session_id=1, bundle=load_bundle())
+    state.experiences.append(ConversationFlowExperience(experience_id=AN_EXPERIENCE_ID,
                                                title=AN_EXPERIENCE_TITLE,
                                                experience_type=AN_EXPERIENCE_TYPE,
                                                responsibilities=responsibilities or []))

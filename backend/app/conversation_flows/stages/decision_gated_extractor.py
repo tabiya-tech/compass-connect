@@ -36,7 +36,7 @@ from app.conversation_flows.state import (
     ExtractionDecisions,
     ExtractionIntent,
     ExtractionResult,
-    HarnessSessionState,
+    ConversationFlowState,
     MarkTopicCoveredCall,
     ToolCall,
 )
@@ -104,7 +104,7 @@ class DecisionGatedExtractor:
 
     async def extract(self,
                       *,
-                      state: HarnessSessionState,
+                      state: ConversationFlowState,
                       transcript: Transcript,
                       user_message: str) -> tuple[ExtractionResult, list[LLMStats]]:
         """
@@ -137,7 +137,7 @@ class DecisionGatedExtractor:
     # ==========================================================================
 
     def _settle_without_extraction(self,
-                                   state: HarnessSessionState,
+                                   state: ConversationFlowState,
                                    gate: DecisionResponse) -> ExtractionResult | None:
         """The result of an answer the gate is confident records nothing, or ``None`` to run the Extractor."""
         intent_answer = gate.answer_to(extractor_decision_input.INTENT_QUESTION_ID)
@@ -164,7 +164,7 @@ class DecisionGatedExtractor:
         )
 
     @staticmethod
-    def _topic_calls(state: HarnessSessionState, intent: str) -> list[ToolCall] | None:
+    def _topic_calls(state: ConversationFlowState, intent: str) -> list[ToolCall] | None:
         """
         The topic the answer closes, as the generative Extractor would have marked it.
 
@@ -187,7 +187,7 @@ class DecisionGatedExtractor:
     # ==========================================================================
 
     async def _check_types(self, *,
-                           state: HarnessSessionState,
+                           state: ConversationFlowState,
                            context: str,
                            extraction: ExtractionResult) -> tuple[ExtractionResult, list[LLMStats]]:
         """``extraction`` with each new experience whose type the decision model doubts left ``UNKNOWN``."""
@@ -209,7 +209,7 @@ class DecisionGatedExtractor:
         return self._leave_types_unknown(state, extraction, doubted), stats
 
     def _leave_types_unknown(self,
-                             state: HarnessSessionState,
+                             state: ConversationFlowState,
                              extraction: ExtractionResult,
                              doubted: list[tuple[int, AddExperienceCall]]) -> ExtractionResult:
         """
@@ -233,7 +233,7 @@ class DecisionGatedExtractor:
             "decisions": ExtractionDecisions(fast_path=False, types_left_unknown=types_left_unknown),
         })
 
-    def _experiences_recorded(self, state: HarnessSessionState, tool_calls: Sequence[ToolCall]) -> list[str | None]:
+    def _experiences_recorded(self, state: ConversationFlowState, tool_calls: Sequence[ToolCall]) -> list[str | None]:
         """
         The experience each of ``tool_calls`` would land on, found by recording them on a copy of ``state``.
 
