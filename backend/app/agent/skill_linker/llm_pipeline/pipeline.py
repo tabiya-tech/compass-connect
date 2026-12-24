@@ -4,6 +4,7 @@ import logging
 from typing import Optional
 
 from app.agent.experience.work_type import WorkType
+from app.agent.skill_linker.linker import SkillLinkerUnavailableError
 from app.context_vars import session_id_ctx_var
 from app.countries import Country
 from app.vector_search.esco_entities import SkillEntity
@@ -46,6 +47,8 @@ class ExperiencePipeline:
         2.2 Link responsibilities to the associated skills
         # 2.3 Rank the skills to get the top skills of the cluster
         3. Return the top skills of each cluster
+
+        :raises SkillLinkerUnavailableError: if every cluster failed
         """
         # This pipeline fans out to roughly 50-60 LLM calls per experience and is by far the
         # largest contributor to trace volume, so it is sampled at its own (lower) rate. The scope
@@ -144,6 +147,10 @@ class ExperiencePipeline:
                 continue
             else:
                 cluster_results.append(result)
+        if not cluster_results:
+            # Not an empty response: the caller would take it for an experience without skills, and never retry
+            raise SkillLinkerUnavailableError(f"All {len(tasks)} clusters failed", llm_stats=llm_stats) \
+                from cluster_tasks_with_results[0]
         # 3. Return the top skill of each cluster
         top_skills = []
         remaining_skills = []

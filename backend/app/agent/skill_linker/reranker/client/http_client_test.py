@@ -68,8 +68,12 @@ class TestRankSkills:
         lambda request: httpx.Response(403, text="Forbidden"),
         lambda request: httpx.Response(500, json={"detail": "LLM invocation error: LlmInvocationError"}),
         lambda request: httpx.Response(200, json={"unexpected": True}),
+        lambda request: httpx.Response(200, content=b"<html>Bad gateway</html>"),
+        lambda request: httpx.Response(200, content=b""),
+        lambda request: httpx.Response(200, content=b"\xff"),
         lambda request: (_ for _ in ()).throw(httpx.ConnectError("unreachable")),
-    ], ids=["forbidden", "server error", "malformed body", "connect error"])
+    ], ids=["forbidden", "server error", "malformed body", "html body", "empty body", "not utf-8 body",
+            "connect error"])
     async def test_raises_on_failure(self, handler):
         # GIVEN a reranker that fails
         given_client = LlmRerankerClient(base_url="https://reranker.test", token_provider=_given_token_provider())

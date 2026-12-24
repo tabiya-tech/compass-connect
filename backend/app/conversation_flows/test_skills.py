@@ -2,11 +2,15 @@
 """Tests for the ``link_skills`` milestone: linking the harness's experiences through ``ISkillLinker``."""
 import asyncio
 from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from app.agent.experience.work_type import WorkType
 from app.agent.explore_experiences_agent_director import DiveInPhase
+from app.agent.skill_linker.classifier import ClassifierApiVersion
+from app.agent.skill_linker.classifier.client import ClassifierClient, ClassifierServiceError, ClassifierV2Response
+from app.agent.skill_linker.classifier.linker import ClassifierSkillLinker
 from app.application_state import ApplicationState, StateUpdate
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker
 from app.conversation_flows.projection import project_to_explore_state
@@ -270,6 +274,40 @@ class TestLinkingTimeoutAndAttempts:
 
         # THEN expect it to be linked
         assert len(actual_result.linked_uuids) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_classifier_outage_is_a_failed_attempt_and_the_next_request_recovers(self):
+        # GIVEN a pending experience and a classifier that cannot be reached
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_client = MagicMock(spec=ClassifierClient)
+        given_client.classify_v2 = AsyncMock(side_effect=ClassifierServiceError("unreachable"))
+        given_linker = ClassifierSkillLinker(version=ClassifierApiVersion.V2, client=given_client)
+
+        # WHEN it is linked
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_linker, country_of_user=Country.KENYA)
+
+        # THEN expect a failed attempt, and not an experience linked to no skills
+        actual_experience = (await _load_flow_state(given_store, given_session_id)).experiences[0]
+        assert actual_result == LinkPendingResult(failed_uuids=(actual_experience.uuid,))
+        assert actual_experience.skill_linking_status == "PENDING"
+        assert actual_experience.linking_started_at is None
+        assert actual_experience.linking_attempts == 1
+
+        # WHEN the classifier is back for the next request
+        given_client.classify_v2 = AsyncMock(return_value=ClassifierV2Response.model_validate({"entities": [
+            {"entity_type": "skill", "surface_form": "", "span": {"start": 0, "end": 1}, "matches": [
+                {"entity_type": "skill", "similarity_score": 0.9,
+                 "entity": {"uuid": "wash", "preferred_label": "wash vehicles"}}]}]}))
+        await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_linker, country_of_user=Country.KENYA)
+
+        # THEN expect the experience to be linked to its skills
+        actual_experience = (await _load_flow_state(given_store, given_session_id)).experiences[0]
+        assert actual_experience.skill_linking_status == "LINKED"
+        assert [skill.preferredLabel for skill in actual_experience.top_skills] == ["wash vehicles"]
 
     @pytest.mark.asyncio
     async def test_attempts_that_kill_the_process_count(self):

@@ -37,6 +37,17 @@ class SkillLinkerResponse(BaseModel):
         extra = "forbid"
 
 
+class SkillLinkerUnavailableError(Exception):
+    """
+    Raised when the service a skill linker depends on cannot be used, which is not the same as finding no skills.
+    """
+
+    def __init__(self, message: str, *, llm_stats: list[LLMStats] | None = None):
+        super().__init__(message)
+        self.llm_stats: list[LLMStats] = llm_stats or []
+        """The stats of the LLM calls the linker made before it failed."""
+
+
 class ISkillLinker(ABC):
     """
     Links an experience (title, responsibilities, ...) to skills of the taxonomy.
@@ -52,4 +63,7 @@ class ISkillLinker(ABC):
                       location: Optional[str] = None,
                       timeline: Optional[Timeline] = None,
                       questions_and_answers: Optional[list[tuple[str, str]]] = None) -> SkillLinkerResponse:
+        """
+        :raises SkillLinkerUnavailableError: if a service the linker depends on cannot be used
+        """
         raise NotImplementedError()

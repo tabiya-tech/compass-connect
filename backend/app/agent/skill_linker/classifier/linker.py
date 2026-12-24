@@ -13,7 +13,7 @@ from app.agent.skill_linker.classifier.config import ClassifierSkillLinkerConfig
 from app.agent.skill_linker.classifier.client import ClassifierApiVersion, ClassifierClient, ClassifierServiceError
 from app.agent.skill_linker.classifier.overview_generator import ExperienceOverviewGenerator, ExperienceOverviewResult
 from app.agent.skill_linker.classifier.skill_ranking import SkillCandidate, deduplicate_candidates, rank_skills
-from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse
+from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse, SkillLinkerUnavailableError
 from app.agent.skill_linker.reranker import LlmRerankerServiceError, SkillReranker
 from app.countries import Country
 from app.vector_search.esco_entities import AssociatedSkillEntity, OccupationSkillEntity, SkillEntity
@@ -85,10 +85,8 @@ class ClassifierSkillLinker(ISkillLinker):
                                                        responsibilities=classifier_responsibilities,
                                                        overview=overview)
             except ClassifierServiceError as e:
-                # Do not break the conversation if the classifier is unavailable, behave like a linker that found nothing.
-                self._logger.error("Failed to link skills for experience title: '%s'. Error: %s",
-                                   experience_title, e, exc_info=e)
-                return SkillLinkerResponse(top_skills=[], remaining_skills=[], llm_stats=llm_stats)
+                # Not an empty response: the caller would take it for an experience without skills, and never retry
+                raise SkillLinkerUnavailableError(f"The classifier is unavailable: {e}", llm_stats=llm_stats) from e
 
             occupation_skill_candidates = await self._expand_candidates_with_occupation_skills(
                 matches.occupation_matches

@@ -72,6 +72,18 @@ class TestClassify:
                                                min_similarity=0.0)
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("given_body", [b"<html>Bad gateway</html>", b"", b"\xff"],
+                             ids=["html", "empty", "not utf-8"])
+    async def test_raises_on_a_response_that_is_not_json(self, given_client: ClassifierClient, given_body: bytes):
+        # GIVEN a classifier that responds with success, but without valid JSON
+        # WHEN classify is called
+        # THEN a ClassifierServiceError is raised
+        with _patch_transport(lambda request: httpx.Response(200, content=given_body)):
+            with pytest.raises(ClassifierServiceError):
+                await given_client.classify_v2(title="Baker", description="", extract_entities=["skill"], top_k=3,
+                                               min_similarity=0.0)
+
+    @pytest.mark.asyncio
     async def test_raises_on_transport_error(self, given_client: ClassifierClient):
         # GIVEN a classifier that cannot be reached
         def handler(request: httpx.Request) -> httpx.Response:
