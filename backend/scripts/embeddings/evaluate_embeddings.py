@@ -22,8 +22,10 @@ from evaluation_tests.conversation_libs.search_service_fixtures import get_searc
 
 OCCUPATION_REPO_ID = "tabiya/hahu_test"
 OCCUPATION_FILENAME = "redacted_hahu_test_with_id.csv"
+OCCUPATION_REVISION = "a200e0b5490fbe75f7fcef62eef51c21e3a14861"
 SKILL_REPO_ID = "tabiya/esco_skills_test"
 SKILL_FILENAME = "data/processed_skill_test_set_with_id.parquet"
+SKILL_REVISION = "08d05a1944fadf725bfd32e8d29bc01340e8a191"
 
 load_dotenv()
 EMBEDDING_SETTINGS = EmbeddingConfig()
@@ -188,7 +190,7 @@ async def main(*, do_skills: bool = False, do_occupations: bool = False):
     if do_occupations:
         async def evaluate_occupations_task():
             occupation_dataset = load_dataset(OCCUPATION_REPO_ID, data_files=[OCCUPATION_FILENAME],
-                                              token=hf_access_token).get("train")
+                                              revision=OCCUPATION_REVISION, token=hf_access_token).get("train")
             occupation_queries: list[str] = occupation_dataset["synthetic_query"]
             occupation_ground_truth: list[str] = occupation_dataset["esco_code"]
             occupations_predictions: list[list[str]] = await _get_predictions(
@@ -216,7 +218,8 @@ async def main(*, do_skills: bool = False, do_occupations: bool = False):
         # Load the skill dataset. The columns are not consistent with the definition in the dataset so we need to override
         # it and disable verification.
         async def evaluate_skills_task():
-            skill_dataset = load_dataset(SKILL_REPO_ID, data_files=[SKILL_FILENAME], token=hf_access_token,
+            skill_dataset = load_dataset(SKILL_REPO_ID, data_files=[SKILL_FILENAME],
+                                         revision=SKILL_REVISION, token=hf_access_token,
                                          features=Features(
                                              {
                                                  "label": Value(dtype="string"),

@@ -51,7 +51,13 @@ jobs:
 
       - name: Linting Bandit
         shell: bash
-        run: poetry run bandit -c bandit.yaml -r .
+        # Bandit exits 0 even when it cannot scan a file, so also fail if it reports any skipped files.
+        run: |
+          poetry run bandit -c bandit.yaml -r . | tee "$RUNNER_TEMP/bandit.txt"
+          if ! grep -q '^Files skipped (0):' "$RUNNER_TEMP/bandit.txt"; then
+            echo "::error::Bandit could not scan every file. See 'Files skipped' above."
+            exit 1
+          fi
         working-directory: backend
 
       - name: Linting Pylint

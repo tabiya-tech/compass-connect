@@ -340,7 +340,7 @@ def check_firebase(r: Report, key: dict | None):
         r.ok("FIREBASE_API_KEY", "accepted by Firebase")
 
         status, body = firebase_call(api_key, "accounts:signInWithPassword",
-                                     {"email": "compass-check@example.invalid", "password": "not-a-real-password",
+                                     {"email": "compass-check@example.invalid", "password": "not-a-real-password",  # nosec B105 # a fake value
                                       "returnSecureToken": True})
         message = body.get("error", {}).get("message", "")
         if "OPERATION_NOT_ALLOWED" in message:
