@@ -36,6 +36,12 @@ yarn test
 - Add or update tests for code you change, following [testing-guidelines.md](testing-guidelines.md) (BDD style) and [snapshot-testing-guidelines.md](snapshot-testing-guidelines.md).
 - Don't run `evaluation_test`, `smoke_test` or `llm_integration` tests unless asked. They call real LLMs, Google Cloud APIs or deployed services. Golden conversation tests live in `backend/evaluation_tests/`; see [CONTRIBUTING.md](CONTRIBUTING.md) to run them.
 
+## Skills
+
+Shared agent skills live in `.agents/skills/<skill-name>/SKILL.md`. `.claude/skills` is a symlink to that directory for Claude Code, so add and edit skills only in `.agents/skills/`. To add one, see [CONTRIBUTING.md](CONTRIBUTING.md#adding-an-agent-skill).
+
+Before every commit, review the changes you are about to commit with the [review-changes](.agents/skills/review-changes/SKILL.md) skill. Fix all Critical and Required findings first. If you disagree with one, ask the user instead of skipping it.
+
 ## Boundaries
 
 - Never commit secrets, `.env` files or credentials.
