@@ -12,7 +12,7 @@ from app.conversation_flows._test_agent_doubles import FakeSkillLinker
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.skills import LinkPendingResult, link_experiences, link_pending_experiences
 from app.conversation_flows.stages._test_fixtures import SELF, UNPAID, WAGED, make_bundle, make_experience, make_state
-from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowState
+from app.conversation_flows.state import LINKING_LEASE_SECONDS, MAX_LINKING_ATTEMPTS, ConversationFlowState
 from app.conversation_flows.state_updates import diff_flow_state
 from app.countries import Country
 from app.server_dependencies.database_collections import Collections
@@ -188,6 +188,136 @@ class _UpdateRecorder:
         if exp_uuid is not None:
             return f"experiences.{exp_uuid}.{field}" in update.set_fields
         return any(key.endswith(f".{field}") for key in update.set_fields)
+
+
+async def _given_store_with_pending_experience() -> tuple[InMemoryApplicationStateStore, int]:
+    given_flow_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+    given_flow_state.experiences[0].skill_linking_status = "PENDING"
+    given_app_state = ApplicationState.new_state(session_id=given_flow_state.session_id)
+    given_app_state.conversation_flow_state = given_flow_state
+    given_store = InMemoryApplicationStateStore()
+    await given_store.save_state(given_app_state)
+    return given_store, given_flow_state.session_id
+
+
+async def _load_flow_state(store: InMemoryApplicationStateStore, session_id: int) -> ConversationFlowState:
+    return (await store.get_state(session_id)).conversation_flow_state
+
+
+class TestLinkingTimeoutAndAttempts:
+    """Tests for what bounds background linking: how long one attempt runs, and how many there are."""
+
+    @pytest.mark.asyncio
+    async def test_a_linker_that_exceeds_the_timeout_fails_and_releases_its_lease(self, caplog):
+        # GIVEN a pending experience and a linker that never answers
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
+
+        # WHEN it is linked with a short timeout
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_linker, country_of_user=Country.KENYA, linker_timeout_seconds=0.01)
+
+        # THEN expect it to be reported as failed, with the lease released for the next request
+        actual_experience = (await _load_flow_state(given_store, given_session_id)).experiences[0]
+        assert actual_result == LinkPendingResult(failed_uuids=(actual_experience.uuid,))
+        assert actual_experience.skill_linking_status == "PENDING"
+        assert actual_experience.linking_started_at is None
+        assert actual_experience.linking_attempts == 1
+        # AND expect the log to say which attempt it was and why it failed
+        assert "attempt 1 of 3 after 0.0s: TimeoutError()" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_logs_how_long_linking_took(self, caplog):
+        # GIVEN a pending experience
+        caplog.set_level("INFO")
+        given_store, given_session_id = await _given_store_with_pending_experience()
+
+        # WHEN it is linked
+        await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=FakeSkillLinker(), country_of_user=Country.KENYA)
+
+        # THEN expect the attempt to be logged when it starts, and its duration when it is done
+        assert "attempt 1 of 3." in caplog.text
+        assert "1 top skills in background in 0.0s on attempt 1." in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_stops_calling_the_linker_after_the_last_attempt_and_starts_over_when_the_inputs_change(self):
+        # GIVEN a pending experience the linker always fails for
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_failing_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
+
+        # WHEN more requests than there are attempts try to link it
+        for _ in range(MAX_LINKING_ATTEMPTS + 2):
+            actual_result = await link_pending_experiences(
+                await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+                skill_linker=given_failing_linker, country_of_user=Country.KENYA)
+            # THEN expect every one of them to report it as failed
+            assert len(actual_result.failed_uuids) == 1
+
+        # AND expect the linker to have run only as often as allowed
+        assert len(given_failing_linker.calls) == MAX_LINKING_ATTEMPTS
+
+        # WHEN a turn changes the experience
+        given_before = await _load_flow_state(given_store, given_session_id)
+        given_after = given_before.snapshot()
+        given_after.experiences[0].responsibilities.append("Waxing cars")
+        await given_store.update_state(given_session_id, [diff_flow_state(given_before, given_after)])
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=FakeSkillLinker(), country_of_user=Country.KENYA)
+
+        # THEN expect it to be linked
+        assert len(actual_result.linked_uuids) == 1
+
+    @pytest.mark.asyncio
+    async def test_attempts_that_kill_the_process_count(self):
+        # GIVEN a pending experience
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+        # AND every attempt ends without any cleanup, as when the process is killed
+        for _ in range(MAX_LINKING_ATTEMPTS):
+            given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
+            given_attempt = asyncio.create_task(link_pending_experiences(
+                await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+                skill_linker=given_linker, country_of_user=Country.KENYA, now=given_now))
+            while not given_linker.calls:
+                await asyncio.sleep(0)
+            given_attempt.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await given_attempt
+            given_now += timedelta(seconds=LINKING_LEASE_SECONDS + 1)
+
+        # WHEN the next request comes after the last lease expired
+        given_next_linker = FakeSkillLinker()
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_next_linker, country_of_user=Country.KENYA, now=given_now)
+
+        # THEN expect it to be reported as failed without running the linker again
+        assert len(actual_result.failed_uuids) == 1
+        assert not given_next_linker.calls
+
+    @pytest.mark.asyncio
+    async def test_a_request_that_loaded_the_state_before_another_attempt_cannot_claim(self):
+        # GIVEN a request that loaded the state before another one tried and failed
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_stale_state = await _load_flow_state(given_store, given_session_id)
+        await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=FakeSkillLinker(fails_for=(WASHING_CARS,)), country_of_user=Country.KENYA)
+
+        # WHEN it tries to link the experience
+        given_linker = FakeSkillLinker()
+        actual_result = await link_pending_experiences(
+            given_stale_state, update_state=given_store.update_state,
+            skill_linker=given_linker, country_of_user=Country.KENYA)
+
+        # THEN expect the claim to be rejected, so that no attempt goes uncounted
+        assert len(actual_result.in_progress_uuids) == 1
+        assert not given_linker.calls
 
 
 class TestLinkPendingExperiences:

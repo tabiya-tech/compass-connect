@@ -94,6 +94,7 @@ class TestDiffFlowState:
             skill_linking_status="PENDING",
             linking_started_at=given_started_at,
             linking_input_version=2,
+            linking_attempts=3,
         )
         given_before.experiences.append(given_exp)
         given_after = given_before.snapshot()
@@ -106,6 +107,8 @@ class TestDiffFlowState:
         assert actual_update is not None
         assert actual_update.set_fields[f"experiences.{given_exp.uuid}.linking_input_version"] == 3
         assert actual_update.set_fields[f"experiences.{given_exp.uuid}.linking_started_at"] is None
+        # AND expect the new inputs to get all their linking attempts
+        assert actual_update.set_fields[f"experiences.{given_exp.uuid}.linking_attempts"] == 0
         # AND expect skill_linking_status not to be overwritten
         assert f"experiences.{given_exp.uuid}.skill_linking_status" not in actual_update.set_fields
 
@@ -284,10 +287,11 @@ class TestSkillLinkingLeaseUpdates:
             stale_before=given_stale_before,
         )
 
-        # THEN expect a guarded $set on linking_started_at and updated_at
+        # THEN expect a guarded $set on linking_started_at, linking_attempts and updated_at
         assert actual_update.collection == Collections.CONVERSATION_FLOW_STATE
         assert actual_update.set_fields == {
             "experiences.exp-uuid-1.linking_started_at": given_started_at,
+            "experiences.exp-uuid-1.linking_attempts": 1,
             "updated_at": given_started_at,
         }
         assert actual_update.filter_conditions == {
@@ -298,6 +302,7 @@ class TestSkillLinkingLeaseUpdates:
                 {"experiences.exp-uuid-1.linking_started_at": {"$eq": None}},
                 {"experiences.exp-uuid-1.linking_started_at": {"$lt": given_stale_before}},
             ],
+            "experiences.exp-uuid-1.linking_attempts": {"$in": [0, None]},
         }
 
     def test_claim_includes_input_version_filter_when_provided(self):

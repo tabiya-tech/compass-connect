@@ -34,9 +34,9 @@ _SKILL_LINKING_INPUT_FIELDS = frozenset({
 })
 
 
-def _input_version_filter(expected_input_version: int) -> dict[str, Any]:
-    expected = [0, None] if expected_input_version == 0 else [expected_input_version]
-    return {"$in": expected}
+def _counter_filter(expected_count: int) -> dict[str, Any]:
+    """Match a stored counter. A document saved before the counter existed has none, which counts as 0."""
+    return {"$in": [0, None] if expected_count == 0 else [expected_count]}
 
 
 def diff_flow_state(before: ConversationFlowState,
@@ -81,6 +81,7 @@ def diff_flow_state(before: ConversationFlowState,
             # while any still-in-flight worker on older inputs is blocked by linking_input_version and linking_started_at.
             if before_exp["skill_linking_status"] == "PENDING":
                 set_fields[f"experiences.{exp_uuid}.linking_started_at"] = None
+                set_fields[f"experiences.{exp_uuid}.linking_attempts"] = 0
 
     for exp_uuid in before_exps:
         if exp_uuid not in after_exps:
@@ -92,14 +93,11 @@ def diff_flow_state(before: ConversationFlowState,
     set_fields["turn_revision"] = before.turn_revision + 1
     set_fields["updated_at"] = updated_at or truncate_microseconds(get_now())
 
-    # A document saved before the revision existed has none, which None matches.
-    expected_revisions = [0, None] if before.turn_revision == 0 else [before.turn_revision]
-
     return StateUpdate(
         collection=Collections.CONVERSATION_FLOW_STATE,
         set_fields=set_fields,
         unset_fields=unset_fields,
-        filter_conditions={"turn_revision": {"$in": expected_revisions}},
+        filter_conditions={"turn_revision": _counter_filter(before.turn_revision)},
         require_match=True,
     )
 
@@ -108,14 +106,17 @@ def claim_skill_linking_update(experience_uuid: str,
                                *,
                                started_at: datetime,
                                stale_before: datetime,
-                               expected_input_version: int | None = None) -> StateUpdate:
+                               expected_input_version: int | None = None,
+                               expected_attempts: int = 0) -> StateUpdate:
     """
     Build an atomic :class:`StateUpdate` claiming the background skill-linking lease for one experience.
 
     Only matches when the experience exists, is not yet ``LINKED``, has no active lease (missing,
-    ``None``, or older than ``stale_before``), and (when provided) matches ``expected_input_version``.
+    ``None``, or older than ``stale_before``), was attempted ``expected_attempts`` times, and (when provided)
+    matches ``expected_input_version``. Counts the new attempt in the same write.
     """
     lease_field = f"experiences.{experience_uuid}.linking_started_at"
+    attempts_field = f"experiences.{experience_uuid}.linking_attempts"
     filter_conditions: dict[str, Any] = {
         f"experiences.{experience_uuid}": {"$exists": True},
         f"experiences.{experience_uuid}.skill_linking_status": {"$ne": "LINKED"},
@@ -124,15 +125,17 @@ def claim_skill_linking_update(experience_uuid: str,
             {lease_field: {"$eq": None}},
             {lease_field: {"$lt": stale_before}},
         ],
+        attempts_field: _counter_filter(expected_attempts),
     }
     if expected_input_version is not None:
-        filter_conditions[f"experiences.{experience_uuid}.linking_input_version"] = _input_version_filter(
+        filter_conditions[f"experiences.{experience_uuid}.linking_input_version"] = _counter_filter(
             expected_input_version
         )
     return StateUpdate(
         collection=Collections.CONVERSATION_FLOW_STATE,
         set_fields={
             lease_field: started_at,
+            attempts_field: expected_attempts + 1,
             "updated_at": started_at,
         },
         filter_conditions=filter_conditions,
@@ -196,7 +199,7 @@ def linked_skills_update(experience_uuid: str,  # pylint: disable=too-many-argum
     if started_at is not None:
         filter_conditions[f"experiences.{experience_uuid}.linking_started_at"] = {"$eq": started_at}
     if expected_input_version is not None:
-        filter_conditions[f"experiences.{experience_uuid}.linking_input_version"] = _input_version_filter(
+        filter_conditions[f"experiences.{experience_uuid}.linking_input_version"] = _counter_filter(
             expected_input_version
         )
 

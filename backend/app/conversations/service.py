@@ -413,7 +413,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
 
 
 def _experiences_pending_skills(state: ApplicationState) -> list[str]:
-    """The experiences ready for background skill linking that have not been linked yet."""
+    """The experiences that background skill linking can still link."""
     if state.conversation_flow_state is None:
         return []
     return state.conversation_flow_state.pending_skill_experience_ids

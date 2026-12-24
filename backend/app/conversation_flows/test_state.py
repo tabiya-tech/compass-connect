@@ -7,7 +7,9 @@ from pydantic import TypeAdapter, ValidationError
 from app.agent.agent_types import LLMStats
 from app.conversation_flows.config.loader import FlowBundle, clear_spec_cache, load_flow_bundle
 from app.conversation_flows.state import (
+    LINKER_TIMEOUT_SECONDS,
     LINKING_LEASE_SECONDS,
+    MAX_LINKING_ATTEMPTS,
     AddExperienceCall,
     AddResponsibilitiesCall,
     CurrentTarget,
@@ -414,6 +416,27 @@ class TestConversationFlowStateTimestampsAndDocument:
         # WHEN reading pending_skill_experience_ids
         # THEN expect only the ready-and-unlinked experience
         assert given_state.pending_skill_experience_ids == ["exp_0"]
+
+    def test_pending_skill_experience_ids_leaves_out_exhausted_experiences(self, given_bundle: FlowBundle):
+        # GIVEN a pending experience that used up its attempts, and one whose last attempt is still running
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
+        given_state.experiences.extend([
+            ConversationFlowExperience(experience_id="exp_0", title="A", experience_type="WAGED",
+                                       skill_linking_status="PENDING", linking_attempts=MAX_LINKING_ATTEMPTS),
+            ConversationFlowExperience(experience_id="exp_1", title="B", experience_type="WAGED",
+                                       skill_linking_status="PENDING", linking_attempts=MAX_LINKING_ATTEMPTS,
+                                       linking_started_at=datetime.now(timezone.utc)),
+        ])
+
+        # WHEN reading pending_skill_experience_ids
+        # THEN expect only the one that can still be linked
+        assert given_state.pending_skill_experience_ids == ["exp_1"]
+
+    def test_linking_lease_outlives_the_linker_timeout(self):
+        # GIVEN the linker timeout and the lease
+        # WHEN comparing them
+        # THEN expect the lease to leave time to save the result before another worker can claim the experience
+        assert LINKING_LEASE_SECONDS > LINKER_TIMEOUT_SECONDS
 
     def test_to_document_and_from_document_round_trip_with_uuid_dict(self, given_bundle: FlowBundle):
         # GIVEN a populated state

@@ -59,7 +59,7 @@ class ExperiencePipeline:
                     metadata={
                         "company_name": company_name,
                         "country_of_interest": country_of_interest.value,
-                        "work_type": work_type.name,
+                        "work_type": work_type.name if work_type else None,
                         "number_of_clusters": self._config.number_of_clusters,
                     },
             ) as pipeline_observation:

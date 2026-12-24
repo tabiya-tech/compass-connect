@@ -956,6 +956,7 @@ class TestDatabaseApplicationStateStore:
                 given_exp.uuid,
                 started_at=given_t1,
                 stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_attempts=1,
             )],
         )
         # THEN the claim is rejected and the existing lease is preserved
@@ -971,6 +972,7 @@ class TestDatabaseApplicationStateStore:
                 given_exp.uuid,
                 started_at=given_t2,
                 stale_before=given_t2 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_attempts=1,
             )],
         )
         # THEN the claim succeeds and the new lease takes effect
@@ -1090,6 +1092,7 @@ class TestDatabaseApplicationStateStore:
                 started_at=given_t1,
                 stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
                 expected_input_version=0,
+                expected_attempts=1,
             )],
         )
         assert actual_reclaimed == [True]

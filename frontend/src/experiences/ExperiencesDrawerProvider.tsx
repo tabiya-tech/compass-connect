@@ -9,8 +9,8 @@ import { ChatError } from "src/error/commonErrors";
 import ChatService from "src/chat/ChatService/ChatService";
 
 export const LINK_SKILLS_POLL_INTERVAL_MS = 3000;
-// 65 * 3000ms = 195s, covering the backend LINKING_LEASE_SECONDS = 180 TTL with a 15s buffer.
-export const MAX_LINK_SKILLS_IN_PROGRESS_POLLS = 65;
+// 45 * 3000ms = 135s, covering the backend LINKING_LEASE_SECONDS = 120 TTL with a 15s buffer.
+export const MAX_LINK_SKILLS_IN_PROGRESS_POLLS = 45;
 
 const hasPendingSkillLinking = (experiences: Experience[]): boolean =>
   experiences.some((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING);
