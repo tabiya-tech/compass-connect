@@ -81,14 +81,14 @@ def linked_skills_update(experience_uuid: str,
     """
     Build an atomic :class:`StateUpdate` writing background-linked skills for one experience.
 
-    Guarded by ``experiences.<uuid>: {$exists: True}`` and ``experiences.<uuid>.skills_linked: False`` so a
-    late result for an experience that was merged away, belongs to a reset session, or was already linked
+    Guarded by ``experiences.<uuid>: {$exists: True}`` and ``experiences.<uuid>.skill_linking_status: {$ne: "LINKED"}``
+    so a late result for an experience that was merged away, belongs to a reset session, or was already linked
     (e.g. by a closing turn) is a safe no-op.
     """
     set_fields: dict[str, Any] = {
         f"experiences.{experience_uuid}.top_skills": [skill.model_dump() for skill in top_skills],
         f"experiences.{experience_uuid}.remaining_skills": [skill.model_dump() for skill in remaining_skills],
-        f"experiences.{experience_uuid}.skills_linked": True,
+        f"experiences.{experience_uuid}.skill_linking_status": "LINKED",
         "updated_at": updated_at or truncate_microseconds(get_now()),
     }
     if normalized_title:
@@ -99,6 +99,6 @@ def linked_skills_update(experience_uuid: str,
         set_fields=set_fields,
         filter_conditions={
             f"experiences.{experience_uuid}": {"$exists": True},
-            f"experiences.{experience_uuid}.skills_linked": False,
+            f"experiences.{experience_uuid}.skill_linking_status": {"$ne": "LINKED"},
         },
     )

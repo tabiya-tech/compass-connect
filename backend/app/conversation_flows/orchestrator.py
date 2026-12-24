@@ -127,8 +127,8 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
         if self._links_in_background and plan.finish_reason is None:
             for experience_id in plan.experiences_to_link:
                 experience = state.find_experience(experience_id)
-                if experience is not None:
-                    experience.ready_for_skill_linking = True
+                if experience is not None and experience.skill_linking_status == "NOT_READY":
+                    experience.skill_linking_status = "PENDING"
         else:
             llm_calls += await link_experiences(state, plan.experiences_to_link,
                                                 skill_linker=self._skill_linker,

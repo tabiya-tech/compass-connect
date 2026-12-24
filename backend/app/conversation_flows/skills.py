@@ -146,7 +146,7 @@ def _apply_skills(experience: ConversationFlowExperience,
     experience.remaining_skills = remaining_skills
     if normalized_title:
         experience.normalized_title = normalized_title
-    experience.skills_linked = True
+    experience.skill_linking_status = "LINKED"
 
 
 # ==============================================================================
@@ -159,8 +159,8 @@ async def link_pending_experiences(state: ConversationFlowState,
                                    skill_linker: ISkillLinker,
                                    country_of_user: Country) -> None:
     """
-    Link every pending experience (``ready_for_skill_linking`` and not yet ``skills_linked``) and persist
-    each experience's skills directly into ``conversation_flow_state`` via ``update_state``.
+    Link every ``PENDING`` experience and persist each experience's skills directly into
+    ``conversation_flow_state`` via ``update_state``.
 
     ``state`` is read, never mutated in place or saved in full: a turn may be running at the same time and
     both touch disjoint fields in ``conversation_flow_state``. One failure does not stop the others, and a

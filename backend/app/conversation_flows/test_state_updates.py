@@ -41,10 +41,10 @@ class TestDiffFlowState:
         given_after = given_before.snapshot()
         given_original_updated_at = given_after.updated_at
 
-        # WHEN a turn updates responsibilities, turn_tracking, and marks ready_for_skill_linking
+        # WHEN a turn updates responsibilities, turn_tracking, and marks skill_linking_status PENDING
         given_after.turn_tracking.questions_used += 1
         given_after.experiences[0].responsibilities.append("Vacuumed floors")
-        given_after.experiences[0].ready_for_skill_linking = True
+        given_after.experiences[0].skill_linking_status = "PENDING"
         given_now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
         actual_update = diff_flow_state(given_before, given_after, updated_at=given_now)
 
@@ -56,7 +56,7 @@ class TestDiffFlowState:
         assert actual_update.set_fields[f"experiences.{given_exp.uuid}.responsibilities"] == [
             "Cleaned seats", "Vacuumed floors"
         ]
-        assert actual_update.set_fields[f"experiences.{given_exp.uuid}.ready_for_skill_linking"] is True
+        assert actual_update.set_fields[f"experiences.{given_exp.uuid}.skill_linking_status"] == "PENDING"
         assert actual_update.set_fields["updated_at"] == given_now
         # AND expect diff_flow_state to be pure (not mutating given_after)
         assert given_after.updated_at == given_original_updated_at
@@ -65,7 +65,6 @@ class TestDiffFlowState:
         assert "session_id" not in actual_update.set_fields
         assert f"experiences.{given_exp.uuid}.top_skills" not in actual_update.set_fields
         assert f"experiences.{given_exp.uuid}.remaining_skills" not in actual_update.set_fields
-        assert f"experiences.{given_exp.uuid}.skills_linked" not in actual_update.set_fields
         assert f"experiences.{given_exp.uuid}.normalized_title" not in actual_update.set_fields
 
     def test_emits_set_for_added_experience_and_unset_for_merged_experience(self):
@@ -117,15 +116,14 @@ class TestLinkedSkillsUpdate:
         assert actual_update.collection == Collections.CONVERSATION_FLOW_STATE
         assert actual_update.filter_conditions == {
             "experiences.exp-uuid-1": {"$exists": True},
-            "experiences.exp-uuid-1.skills_linked": False,
+            "experiences.exp-uuid-1.skill_linking_status": {"$ne": "LINKED"},
         }
         assert actual_update.unset_fields == []
-        assert actual_update.set_fields["experiences.exp-uuid-1.skills_linked"] is True
+        assert actual_update.set_fields["experiences.exp-uuid-1.skill_linking_status"] == "LINKED"
         assert actual_update.set_fields["experiences.exp-uuid-1.normalized_title"] == "Car Washer"
         assert len(actual_update.set_fields["experiences.exp-uuid-1.top_skills"]) == 1
         assert len(actual_update.set_fields["experiences.exp-uuid-1.remaining_skills"]) == 1
         assert actual_update.set_fields["updated_at"] == given_now
-        assert "experiences.exp-uuid-1.ready_for_skill_linking" not in actual_update.set_fields
 
     def test_omits_normalized_title_when_none(self):
         # GIVEN no normalized title from the linker

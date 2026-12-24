@@ -657,7 +657,7 @@ class TestDatabaseApplicationStateStore:
             title="Washing cars",
             experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
             responsibilities=["Cleaned seats"],
-            ready_for_skill_linking=True,
+            skill_linking_status="PENDING",
         )
         given_state.conversation_flow_state.experiences.append(given_exp)
         await database_application_state_store.save_state(given_state)
@@ -712,7 +712,7 @@ class TestDatabaseApplicationStateStore:
             experience_id="exp_0",
             title="Washing cars",
             experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
-            skills_linked=True,
+            skill_linking_status="LINKED",
             top_skills=[given_closing_skill],
             normalized_title="Closing Title",
         )
@@ -818,7 +818,7 @@ class TestDatabaseApplicationStateStore:
         await database_application_state_store.update_state(
             given_session_id,
             [StateUpdate(collection=Collections.CONVERSATION_FLOW_STATE,
-                         set_fields={f"experiences.{given_exp.uuid}.skills_linked": True})],
+                         set_fields={f"experiences.{given_exp.uuid}.skill_linking_status": "LINKED"})],
         )
         actual_reloaded = await database_application_state_store.get_state(given_session_id)
         assert actual_reloaded.conversation_flow_state.experiences[0].skills_linked is True

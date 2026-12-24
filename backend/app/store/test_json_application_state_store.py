@@ -165,7 +165,7 @@ async def test_json_and_in_memory_stores_support_update_state_and_non_overwrite_
             experience_id="exp_0",
             title="Washing cars",
             experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
-            ready_for_skill_linking=True,
+            skill_linking_status="PENDING",
         )
         given_state.conversation_flow_state.experiences.append(given_exp)
         await store.save_state(given_state)

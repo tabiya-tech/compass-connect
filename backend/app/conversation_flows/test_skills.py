@@ -161,11 +161,11 @@ class TestLinkPendingExperiences:
 
     @pytest.mark.asyncio
     async def test_pending_experiences_are_linked_and_persisted_via_update_state(self):
-        # GIVEN a session whose last turn marked two experiences ready for background linking
+        # GIVEN a session whose last turn marked two experiences PENDING for background linking
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED),
                                         make_experience(SELLING_TOMATOES, SELF))
-        given_state.experiences[0].ready_for_skill_linking = True
-        given_state.experiences[1].ready_for_skill_linking = True
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        given_state.experiences[1].skill_linking_status = "PENDING"
         given_recorder = _UpdateRecorder()
         given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
 
@@ -187,7 +187,7 @@ class TestLinkPendingExperiences:
         assert f"experiences.{exp1_uuid}" in updates_by_filter
         exp0_update = updates_by_filter[f"experiences.{exp0_uuid}"]
         assert exp0_update.collection == Collections.CONVERSATION_FLOW_STATE
-        assert exp0_update.set_fields[f"experiences.{exp0_uuid}.skills_linked"] is True
+        assert exp0_update.set_fields[f"experiences.{exp0_uuid}.skill_linking_status"] == "LINKED"
         assert exp0_update.set_fields[f"experiences.{exp0_uuid}.normalized_title"] == f"Normalized {WASHING_CARS}"
         assert [s["preferredLabel"] for s in exp0_update.set_fields[f"experiences.{exp0_uuid}.top_skills"]] == [
             f"top skill of {WASHING_CARS}"]
@@ -198,7 +198,7 @@ class TestLinkPendingExperiences:
     async def test_concurrent_requests_both_link_without_blocking_each_other(self):
         # GIVEN one pending experience
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
-        given_state.experiences[0].ready_for_skill_linking = True
+        given_state.experiences[0].skill_linking_status = "PENDING"
         given_recorder = _UpdateRecorder()
         given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
 
@@ -213,9 +213,8 @@ class TestLinkPendingExperiences:
 
     @pytest.mark.asyncio
     async def test_an_experience_linked_already_is_skipped(self):
-        # GIVEN an experience marked ready that is already linked
+        # GIVEN an experience that is already linked
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED, skills_linked=True))
-        given_state.experiences[0].ready_for_skill_linking = True
         given_linker = FakeSkillLinker()
         given_recorder = _UpdateRecorder()
 
@@ -232,8 +231,8 @@ class TestLinkPendingExperiences:
         # GIVEN two pending experiences, with the linker failing on the first
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED),
                                         make_experience(SELLING_TOMATOES, SELF))
-        given_state.experiences[0].ready_for_skill_linking = True
-        given_state.experiences[1].ready_for_skill_linking = True
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        given_state.experiences[1].skill_linking_status = "PENDING"
         given_recorder = _UpdateRecorder()
         given_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
 
@@ -246,5 +245,5 @@ class TestLinkPendingExperiences:
         assert len(given_recorder.all_updates) == 1
         assert given_recorder.all_updates[0].filter_conditions == {
             f"experiences.{exp1_uuid}": {"$exists": True},
-            f"experiences.{exp1_uuid}.skills_linked": False,
+            f"experiences.{exp1_uuid}.skill_linking_status": {"$ne": "LINKED"},
         }

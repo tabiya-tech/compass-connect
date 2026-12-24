@@ -24,6 +24,7 @@ Phase = Literal["opener", "discovery", "breadth", "depth", "closing"]
 TargetKind = Literal["topic", "topic_follow_up", "experience", "unknown_type", "breadth", "closing"]
 TopicStatus = Literal["NOT_COVERED", "PARTIAL", "COVERED", "EXHAUSTED"]
 ExperienceStatus = Literal["COLLECTING", "COMPLETE"]
+SkillLinkingStatus = Literal["NOT_READY", "PENDING", "LINKED"]
 DepthEndedBy = Literal["task_target", "no_new_info", "questions_per_experience"]
 FinishReason = Literal["all_goals_met", "budget_reached", "user_requested_stop", "error"]
 DirectiveAction = Literal["ASK_TOPIC", "ASK_TOPIC_FOLLOW_UP", "CLARIFY_TYPE", "ASK_BREADTH", "ASK_DEPTH", "CLOSE"]
@@ -152,11 +153,15 @@ class ConversationFlowExperience(_StateModel):
     unknown_type_clarified: bool = False
     status: ExperienceStatus = "COLLECTING"
     depth_ended_by: DepthEndedBy | None = None
-    ready_for_skill_linking: bool = False
-    """Set by a turn when the experience is ready for background skill linking (never written by the linker)."""
-    skills_linked: bool = False
+    skill_linking_status: SkillLinkingStatus = "NOT_READY"
+    """Lifecycle of skill linking: ``NOT_READY`` -> ``PENDING`` (set by turn) -> ``LINKED`` (set by linker)."""
     top_skills: list[SkillEntity] = Field(default_factory=list)
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
+
+    @property
+    def skills_linked(self) -> bool:
+        """Whether this experience has been linked to taxonomy skills."""
+        return self.skill_linking_status == "LINKED"
 
 
 class ConversationFlowState(_StateModel):
@@ -192,10 +197,10 @@ class ConversationFlowState(_StateModel):
 
     @property
     def pending_skill_experiences(self) -> list[ConversationFlowExperience]:
-        """Experiences ready for background skill linking that have not been linked yet."""
+        """Experiences waiting for background skill linking."""
         return [
             exp for exp in self.experiences
-            if exp.ready_for_skill_linking and not exp.skills_linked
+            if exp.skill_linking_status == "PENDING"
         ]
 
     @property
@@ -231,11 +236,10 @@ class ConversationFlowState(_StateModel):
         Deserialize a MongoDB (or JSON) document into a :class:`ConversationFlowState`.
 
         Accepts both the current ``uuid``-keyed dict shape for ``experiences`` (restoring creation order
-        by ``experience_id``) and the legacy list shape, and ignores the removed
-        ``experiences_awaiting_skills`` field if present on older documents.
+        by ``experience_id``) and the legacy list shape, and ignores unknown top-level or nested fields
+        so documents written by older or newer deploys still load cleanly.
         """
         normalized = dict(document)
-        normalized.pop("experiences_awaiting_skills", None)
         raw_experiences = normalized.get("experiences")
         if isinstance(raw_experiences, dict):
             normalized["experiences"] = sorted(raw_experiences.values(), key=_experience_sort_key)
@@ -243,7 +247,7 @@ class ConversationFlowState(_StateModel):
             ts_value = normalized.get(ts_field)
             if isinstance(ts_value, datetime):
                 normalized[ts_field] = mongo_date_to_datetime(ts_value)
-        return cls.model_validate(normalized)
+        return cls.model_validate(normalized, extra="ignore")
 
     def align_topic_coverage(self, flow: FlowConfig) -> None:
         """

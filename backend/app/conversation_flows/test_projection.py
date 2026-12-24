@@ -200,7 +200,7 @@ class TestSyncLinkedSkillsToExploreState:
         project_to_explore_state(given_flow_state, given_explore_state)
         # AND background linking then populated skills on conversation_flow_state
         given_skill = a_skill("clean vehicles")
-        given_experience.skills_linked = True
+        given_experience.skill_linking_status = "LINKED"
         given_experience.top_skills = [given_skill]
         given_experience.normalized_title = "Car Washer"
 

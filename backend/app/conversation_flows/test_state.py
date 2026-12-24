@@ -64,7 +64,7 @@ def _given_full_state(bundle: FlowBundle) -> ConversationFlowState:
         reported_under_topic_id="own_account",
         status="COMPLETE",
         depth_ended_by="questions_per_experience",
-        skills_linked=True,
+        skill_linking_status="LINKED",
         top_skills=[_given_skill()],
         remaining_skills=[_given_skill()],
     ))
@@ -401,11 +401,11 @@ class TestConversationFlowStateTimestampsAndDocument:
         given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
         given_state.experiences.extend([
             ConversationFlowExperience(experience_id="exp_0", title="A", experience_type="WAGED",
-                                       ready_for_skill_linking=True, skills_linked=False),
+                                       skill_linking_status="PENDING"),
             ConversationFlowExperience(experience_id="exp_1", title="B", experience_type="WAGED",
-                                       ready_for_skill_linking=True, skills_linked=True),
+                                       skill_linking_status="LINKED"),
             ConversationFlowExperience(experience_id="exp_2", title="C", experience_type="WAGED",
-                                       ready_for_skill_linking=False, skills_linked=False),
+                                       skill_linking_status="NOT_READY"),
         ])
 
         # WHEN reading pending_skill_experience_ids
@@ -460,3 +460,19 @@ class TestConversationFlowStateTimestampsAndDocument:
 
         # THEN expect creation order (exp_0, exp_1, exp_10) to be restored
         assert [exp.experience_id for exp in actual_state.experiences] == ["exp_0", "exp_1", "exp_10"]
+
+    def test_from_document_ignores_unknown_top_level_and_nested_fields(self, given_bundle: FlowBundle):
+        # GIVEN a persisted document with unknown top-level and nested fields (e.g. removed legacy keys)
+        given_state = _given_full_state(given_bundle)
+        given_doc = given_state.to_document()
+        given_doc["unknown_top_level_field"] = "stale"
+        given_doc["turn_tracking"]["unknown_nested_field"] = 42
+        exp_uuid = given_state.experiences[0].uuid
+        given_doc["experiences"][exp_uuid]["ready_for_skill_linking"] = False
+        given_doc["experiences"][exp_uuid]["skills_linked"] = False
+
+        # WHEN deserialized with from_document
+        actual_state = ConversationFlowState.from_document(given_doc)
+
+        # THEN expect the unknown fields to be ignored and the known state to load cleanly
+        assert actual_state == given_state

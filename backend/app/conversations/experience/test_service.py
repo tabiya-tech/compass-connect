@@ -713,7 +713,7 @@ def _make_flow_app_state(session_id: int) -> ApplicationState:
     app_state.explore_experiences_director_state.country_of_user = Country.KENYA
     flow_state = make_state(make_bundle(), session_id=session_id,
                             experiences=[make_experience(WASHING_CARS, WAGED, status="COMPLETE")])
-    flow_state.experiences[0].ready_for_skill_linking = True
+    flow_state.experiences[0].skill_linking_status = "PENDING"
     app_state.conversation_flow_state = flow_state
     project_to_explore_state(flow_state, app_state.explore_experiences_director_state)
     return app_state
@@ -727,7 +727,7 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         session_id = get_random_session_id()
         given_state = _make_flow_app_state(session_id)
         given_skill = a_skill("washing vehicles")
-        given_state.conversation_flow_state.experiences[0].skills_linked = True
+        given_state.conversation_flow_state.experiences[0].skill_linking_status = "LINKED"
         given_state.conversation_flow_state.experiences[0].top_skills = [given_skill]
         mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
         mock_metrics_recorder.save_state = AsyncMock()

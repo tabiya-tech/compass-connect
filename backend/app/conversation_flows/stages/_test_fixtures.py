@@ -99,7 +99,7 @@ def make_experience(title: str,  # pylint: disable=too-many-arguments  # a build
         status=status,
         depth_questions_asked=depth_questions_asked,
         unknown_type_clarified=unknown_type_clarified,
-        skills_linked=skills_linked,
+        skill_linking_status="LINKED" if skills_linked else "NOT_READY",
     )
 
 
