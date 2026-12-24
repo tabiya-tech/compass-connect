@@ -17,6 +17,7 @@ from app.conversation_flows._test_agent_doubles import (
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.llm.structured_call import MAX_PARSE_ATTEMPTS
 from app.conversation_flows.orchestrator import MAX_CONSECUTIVE_LLM_FAILURES, RETRY_FEEDBACK, ConversationFlowOrchestrator
+from app.conversation_flows.protocols import Transcript
 from app.conversation_flows.stages import guardrails
 from app.conversation_flows.stages._test_fixtures import (
     SELF,
@@ -56,13 +57,17 @@ class ScriptedSemanticGuardrails:
         self._depth_violations = list(depth_violations)
         self._error = error
         self.drafts: list[str] = []
+        self.answers_seen: list[list[str]] = []
+        """The person's answers in the transcript each check was given."""
 
     async def check(self, *,
                     state: ConversationFlowState,
                     directive: NextDirective,
+                    transcript: Transcript,
                     draft: str) -> tuple[list[str], list[LLMStats]]:
         del state
         self.drafts.append(draft)
+        self.answers_seen.append([answer for _, answer in transcript])
         found = (self._depth_violations.pop(0)
                  if directive.action == "ASK_DEPTH" and self._depth_violations else [])
         return found, [LLMStats(prompt_token_count=1, response_token_count=0, response_time_in_sec=0.1,
@@ -417,6 +422,8 @@ class TestSemanticGuardrails:
         assert RETRY_FEEDBACK[guardrails.OTHER_LANGUAGE_VIOLATION] in given_llm.prompts[-1]
         # AND expect the decision calls in the turn's stats
         assert [stats.model_kind for stats in actual_trace.llm_calls].count("decision") == 2
+        # AND expect each check to have been given what the person said, up to their latest answer
+        assert all(answers[-1] == "That is all" for answers in given_checks.answers_seen)
 
     @pytest.mark.asyncio
     async def test_a_draft_that_breaks_a_rule_twice_falls_back_to_the_flows_own_question(

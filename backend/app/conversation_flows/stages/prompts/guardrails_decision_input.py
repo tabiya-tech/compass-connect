@@ -5,16 +5,19 @@ Every question asks whether the draft breaks one rule, so ``yes`` always means a
 ``id`` is the name of the violation it finds. The rules are the Interviewer's own (see :mod:`interviewer_prompt`):
 the language it must write in, not asking a question again, one question per message, and what each move is for.
 
-The context is the move the draft phrases, the questions already asked, and the draft itself. The transcript is
-left out: every rule is about the draft, and the move already says what it should be about.
+The context is the move the draft phrases, the questions already asked, what the person has said, and the draft
+itself. Only the person's side of the transcript is sent: the language rule lets the draft use a local term the
+person used first, and the interviewer's side is already there as the questions asked.
 """
 from textwrap import dedent
 
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.config.schemas import GuardrailsConfig
+from app.conversation_flows.protocols import Transcript
 from app.conversation_flows.state import DirectiveAction, ConversationFlowState, NextDirective
 from app.conversation_flows.stages import guardrails
 from app.conversation_flows.stages.prompts import cached_by_bundle, extractor_prompt, interviewer_prompt
+from app.conversation_flows.stages.prompts import transcript as transcript_prompt
 from common_libs.llm.decision_models import YesNoQuestion
 
 _ROLE = dedent("""\
@@ -33,8 +36,8 @@ _MOVE_RULES: dict[DirectiveAction, tuple[str, str]] = {
     "CLARIFY_TYPE": (guardrails.CLARIFY_ASKS_MORE_THAN_TYPE_VIOLATION,
                      "Does the draft ask about anything other than what kind of work the experience was?"),
     "ASK_DEPTH": (guardrails.DEPTH_OFF_TARGET_VIOLATION,
-                  "Does the draft ask about another experience than the one the move is about, or ask for "
-                  "something already recorded about it?"),
+                  "Does the draft ask about another experience than the one the move is about, or ask again about "
+                  "a task already recorded for it?"),
 }
 """The rule a draft of each move must keep, as the violation it finds and the question that finds it."""
 
@@ -52,18 +55,24 @@ def build_preamble(bundle: FlowBundle) -> str:
     return "\n\n".join(sections)
 
 
-def build_context(*, state: ConversationFlowState, directive: NextDirective, draft: str) -> str:
+def build_context(*,
+                  state: ConversationFlowState,
+                  directive: NextDirective,
+                  transcript: Transcript,
+                  draft: str) -> str:
     """
-    What the questions are about: the move, the questions already asked, then the draft.
+    What the questions are about: the move, the questions already asked, what the person has said, then the draft.
 
     :param state: The current state, read for the target experience and the questions already asked.
     :param directive: The move the draft phrases.
+    :param transcript: The conversation so far, oldest first. Only the person's side of it is sent.
     :param draft: The message the Interviewer drafted.
     """
     blocks = [
         "# The move",
         _render_move(state, directive),
         _render_previous_questions(state),
+        _render_what_the_person_said(transcript),
         "# The draft",
         draft,
     ]
@@ -85,7 +94,7 @@ def questions(*,
     """
     asked = [YesNoQuestion(id=guardrails.OTHER_LANGUAGE_VIOLATION,
                            question=f"Is any part of the draft written in a language other than {language}, "
-                                    f"apart from a local term the person used first?")]
+                                    f"apart from a local term the person used first in what they said?")]
 
     is_rephrase = directive.target is not None and directive.target.is_rephrase
     # A rephrase asks the last question again on purpose, in simpler words.
@@ -125,4 +134,13 @@ def _render_previous_questions(state: ConversationFlowState) -> str:
         return ""
     lines = ["# Questions already asked", ""]
     lines.extend(f"- {question}" for question in state.turn_tracking.previous_questions)
+    return "\n".join(lines)
+
+
+def _render_what_the_person_said(transcript: Transcript) -> str:
+    answers = [answer for _, answer in transcript[-transcript_prompt.MAX_TRANSCRIPT_TURNS:] if answer.strip()]
+    if not answers:
+        return ""
+    lines = ["# What the person has said", ""]
+    lines.extend(f"- {answer}" for answer in answers)
     return "\n".join(lines)

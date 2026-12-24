@@ -67,6 +67,7 @@ class SemanticGuardrails(Protocol):
                     *,
                     state: ConversationFlowState,
                     directive: NextDirective,
+                    transcript: Transcript,
                     draft: str) -> tuple[list[str], list[LLMStats]]:
         """
         The rules ``draft`` breaks, as violation names, and the stats of the calls.

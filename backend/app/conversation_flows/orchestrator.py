@@ -263,6 +263,7 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
         if self._semantic_guardrails is not None and _needs_semantic_check(directive, result):
             violations, check_stats = await self._semantic_guardrails.check(state=state,
                                                                             directive=directive,
+                                                                            transcript=transcript,
                                                                             draft=result.message)
             stats = [*stats, *check_stats]
             result = result.model_copy(update={"violations": violations})

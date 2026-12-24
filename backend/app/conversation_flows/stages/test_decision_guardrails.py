@@ -14,6 +14,7 @@ from app.conversation_flows.state import CurrentTarget, ConversationFlowState, N
 from common_libs.llm.decision_models import NO, YES
 
 A_DRAFT = "What did you do to get the stall ready each morning?"
+A_TRANSCRIPT = [("What work have you done for pay?", "I sold tomatoes at the market.")]
 CONFIDENT = (1 + VIOLATION_THRESHOLD) / 2
 """Above the threshold."""
 UNSURE = VIOLATION_THRESHOLD - 0.1
@@ -39,7 +40,7 @@ def _nothing_broken():
 
 async def _check(decisions: FakeDecisionLLMFactory) -> tuple[list[str], list]:
     checker = DecisionGuardrails(make_bundle(), decision_llm_factory=decisions)
-    return await checker.check(state=_state(), directive=_directive(), draft=A_DRAFT)
+    return await checker.check(state=_state(), directive=_directive(), transcript=A_TRANSCRIPT, draft=A_DRAFT)
 
 
 class TestContract:

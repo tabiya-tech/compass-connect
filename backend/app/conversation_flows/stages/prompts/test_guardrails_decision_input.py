@@ -18,6 +18,8 @@ A_PREVIOUS_QUESTION = "What work have you done for pay?"
 A_LANGUAGE = "English"
 A_TITLE = "Selling tomatoes at the market"
 A_RECORDED_TASK = "I weighed the tomatoes"
+AN_ANSWER_WITH_A_LOCAL_TERM = "I did mjengo work on Saturdays."
+A_TRANSCRIPT = [(A_PREVIOUS_QUESTION, AN_ANSWER_WITH_A_LOCAL_TERM)]
 
 
 def _directive(action: DirectiveAction = "ASK_DEPTH", *,
@@ -76,7 +78,7 @@ class TestBuildPreamble:
 class TestBuildContext:
     """Tests for the per-draft context the questions are asked about."""
 
-    def test_holds_the_move_the_target_experience_the_previous_questions_and_the_draft(self):
+    def test_holds_the_move_the_target_experience_the_previous_questions_what_the_person_said_and_the_draft(self):
         # GIVEN a session with one experience and one question already asked
         given_state = _state()
         given_experience = given_state.experiences[0]
@@ -85,10 +87,12 @@ class TestBuildContext:
 
         # WHEN the context is built
         actual_context = guardrails_decision_input.build_context(state=given_state, directive=given_directive,
-                                                                 draft=A_DRAFT)
+                                                                 transcript=A_TRANSCRIPT, draft=A_DRAFT)
 
-        # THEN expect the move, the experience and what is recorded about it, the questions asked, then the draft
-        for given_part in (given_directive.action, given_experience.title, A_RECORDED_TASK, A_PREVIOUS_QUESTION):
+        # THEN expect the move, the experience and what is recorded about it, the questions asked, what the person
+        # said, then the draft
+        for given_part in (given_directive.action, given_experience.title, A_RECORDED_TASK, A_PREVIOUS_QUESTION,
+                           AN_ANSWER_WITH_A_LOCAL_TERM):
             assert given_part in actual_context
         assert actual_context.endswith(A_DRAFT)
 
@@ -98,10 +102,37 @@ class TestBuildContext:
 
         # WHEN the context is built
         actual_context = guardrails_decision_input.build_context(state=_state(), directive=given_directive,
-                                                                 draft=A_DRAFT)
+                                                                 transcript=A_TRANSCRIPT, draft=A_DRAFT)
 
         # THEN expect the canonical wording to be in it
         assert given_directive.base_text in actual_context
+
+    def test_holds_only_the_persons_side_of_the_transcript(self):
+        # GIVEN a transcript whose interviewer question was never recorded as a previous question
+        given_interviewer_message = "Tell me about your weekends."
+        given_transcript = [(given_interviewer_message, AN_ANSWER_WITH_A_LOCAL_TERM)]
+
+        # WHEN the context is built
+        actual_context = guardrails_decision_input.build_context(state=_state(previous_questions=()),
+                                                                 directive=_directive(),
+                                                                 transcript=given_transcript, draft=A_DRAFT)
+
+        # THEN expect what the person said, so a local term they used first can be told apart
+        assert AN_ANSWER_WITH_A_LOCAL_TERM in actual_context
+        # AND expect the interviewer's side of the transcript to be left out
+        assert given_interviewer_message not in actual_context
+
+    def test_says_nothing_about_the_person_before_they_have_answered(self):
+        # GIVEN the opener, with no answer yet
+        given_transcript = [("", "")]
+
+        # WHEN the context is built
+        actual_context = guardrails_decision_input.build_context(state=_state(previous_questions=()),
+                                                                 directive=_directive(),
+                                                                 transcript=given_transcript, draft=A_DRAFT)
+
+        # THEN expect no block about what the person said
+        assert "# What the person has said" not in actual_context
 
 
 class TestQuestions:

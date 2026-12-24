@@ -20,6 +20,7 @@ import logging
 from app.agent.agent_types import LLMStats
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.llm.decision_call import DecisionLLMFactory, call_decisions
+from app.conversation_flows.protocols import Transcript
 from app.conversation_flows.stages.prompts import guardrails_decision_input, interviewer_prompt
 from app.conversation_flows.state import ConversationFlowState, NextDirective
 from common_libs.llm.decision_models import YES, DecisionLLMConfig
@@ -62,12 +63,14 @@ class DecisionGuardrails:
     async def check(self, *,
                     state: ConversationFlowState,
                     directive: NextDirective,
+                    transcript: Transcript,
                     draft: str) -> tuple[list[str], list[LLMStats]]:
         """
         The rules ``draft`` breaks, in the order they were asked about, and the stats of the call.
 
         :param state: The current state.
         :param directive: The move the draft phrases.
+        :param transcript: The conversation so far, oldest first.
         :param draft: The draft, as ``verify`` let it through.
         :return: The violations, empty when the call failed, and the stats of the call.
         """
@@ -79,7 +82,8 @@ class DecisionGuardrails:
             decision_llm_factory=self._decision_llm_factory,
             llm_config=DecisionLLMConfig(),
             preamble=self._preamble,
-            context=guardrails_decision_input.build_context(state=state, directive=directive, draft=draft),
+            context=guardrails_decision_input.build_context(state=state, directive=directive,
+                                                           transcript=transcript, draft=draft),
             questions=questions,
             timeout_seconds=DECISION_TIMEOUT_SECONDS,
             name=f"guardrails.{directive.action}",
