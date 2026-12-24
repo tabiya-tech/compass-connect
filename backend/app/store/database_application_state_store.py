@@ -302,9 +302,20 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
             self._logger.error("Failed to save application state for session ID %s: %s", state.agent_director_state.session_id, e, exc_info=True)
             raise
 
+    @staticmethod
+    def _build_mongo_update_doc(update: StateUpdate) -> dict[str, dict[str, Any]]:
+        update_doc: dict[str, dict[str, Any]] = {}
+        if update.set_fields:
+            update_doc["$set"] = update.set_fields
+        if update.unset_fields:
+            update_doc["$unset"] = {field: "" for field in update.unset_fields}
+        if update.push_fields:
+            update_doc["$push"] = update.push_fields
+        return update_doc
+
     async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
         """
-        Apply targeted partial updates ($set / $unset) to one or more state collections for a session.
+        Apply targeted partial updates ($set / $unset / $push) to one or more state collections for a session.
 
         :return: One boolean per ``StateUpdate`` indicating whether its filter matched a document.
         :raises StateConflictError: if an update with ``require_match`` matches nothing.
@@ -321,11 +332,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                     raise ValueError(f"Unknown state collection: {update.collection!r}")
                 if "session_id" in update.filter_conditions:
                     raise ValueError("filter_conditions must not override 'session_id'")
-                update_doc: dict[str, dict[str, Any]] = {}
-                if update.set_fields:
-                    update_doc["$set"] = update.set_fields
-                if update.unset_fields:
-                    update_doc["$unset"] = {field: "" for field in update.unset_fields}
+                update_doc = self._build_mongo_update_doc(update)
                 if not update_doc:
                     continue
                 query = {**update.filter_conditions, "session_id": {"$eq": session_id}}

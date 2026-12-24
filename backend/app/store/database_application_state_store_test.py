@@ -21,6 +21,7 @@ from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlow
 from app.conversation_flows.state_updates import (
     claim_skill_linking_update,
     diff_flow_state,
+    linked_skills_explore_state_updates,
     linked_skills_update,
     release_skill_linking_update,
 )
@@ -996,3 +997,51 @@ class TestDatabaseApplicationStateStore:
         assert actual_released == [True]
         actual_state = await database_application_state_store.get_state(given_session_id)
         assert actual_state.conversation_flow_state.experiences[0].linking_started_at is None
+
+    @pytest.mark.asyncio
+    async def test_update_state_pushes_linked_skills_to_explore_state_without_duplicates_in_mongodb(
+            self,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a saved session with an experience in LINKING_RANKING and an empty explored_experiences list
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id)
+        given_entity = ExperienceEntity(
+            uuid="exp-uuid-mongo-push",
+            experience_title="Washing cars",
+            work_type=WorkType.FORMAL_SECTOR_WAGED_EMPLOYMENT,
+            responsibilities=ResponsibilitiesData(responsibilities=["Cleaned seats"]),
+        )
+        given_state.explore_experiences_director_state.experiences_state[given_entity.uuid] = ExperienceState(
+            dive_in_phase=DiveInPhase.LINKING_RANKING,
+            experience=given_entity,
+        )
+        given_state.explore_experiences_director_state.explored_experiences = []
+        await database_application_state_store.save_state(given_state)
+
+        given_skill = SkillEntity(
+            id="s1", UUID="u1", preferredLabel="wash vehicles", altLabels=[], description="",
+            score=0.9, skillType="skill/competence",
+        )
+        given_linked_entity = given_entity.model_copy(update={
+            "normalized_experience_title": "Car Washer",
+            "top_skills": [given_skill],
+        })
+        given_updates = linked_skills_explore_state_updates(given_linked_entity)
+
+        # WHEN the updates are applied twice in MongoDB
+        actual_first = await database_application_state_store.update_state(given_session_id, given_updates)
+        actual_second = await database_application_state_store.update_state(given_session_id, given_updates)
+
+        # THEN the first run updates experiences_state and pushes into explored_experiences
+        assert actual_first == [True, True]
+        # AND the second run skips the duplicate push
+        assert actual_second == [True, False]
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        actual_exp_state = actual_state.explore_experiences_director_state.experiences_state[given_entity.uuid]
+        assert actual_exp_state.dive_in_phase == DiveInPhase.PROCESSED
+        assert actual_exp_state.experience.normalized_experience_title == "Car Washer"
+        assert [s.preferredLabel for s in actual_exp_state.experience.top_skills] == ["wash vehicles"]
+        assert len(actual_state.explore_experiences_director_state.explored_experiences) == 1
+        actual_explored = actual_state.explore_experiences_director_state.explored_experiences[0]
+        assert actual_explored.uuid == given_entity.uuid
+        assert [s.preferredLabel for _, s in actual_explored.top_skills] == ["wash vehicles"]

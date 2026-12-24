@@ -8,6 +8,9 @@ background skill linking emits an atomic ``$set`` on the linked experience's ski
 from datetime import datetime
 from typing import Any
 
+from app.agent.experience.experience_entity import ExperienceEntity
+from app.agent.experience.upgrade_experience import get_editable_experience
+from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import StateUpdate
 from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
 from app.server_dependencies.database_collections import Collections
@@ -165,3 +168,43 @@ def linked_skills_update(experience_uuid: str,
             f"experiences.{experience_uuid}.skill_linking_status": {"$ne": "LINKED"},
         },
     )
+
+
+def linked_skills_explore_state_updates(entity: ExperienceEntity) -> list[StateUpdate]:
+    """
+    Build targeted :class:`StateUpdate` operations persisting a newly background-linked experience into
+    ``explore_experiences_director_state`` without overwriting concurrent edits or other experiences.
+
+    1. Updates ``experiences_state.<uuid>`` to ``PROCESSED`` with the linked skills (and normalized title).
+    2. Atomically ``$push``es the editable copy onto ``explored_experiences`` only when the experience is
+       present in ``experiences_state``, ``explored_experiences`` is not ``None``, and the uuid is neither
+       already in ``explored_experiences`` nor in ``deleted_experiences``.
+    """
+    state_prefix = f"experiences_state.{entity.uuid}"
+    set_fields: dict[str, Any] = {
+        f"{state_prefix}.dive_in_phase": DiveInPhase.PROCESSED.name,
+        f"{state_prefix}.experience.top_skills": [skill.model_dump() for skill in entity.top_skills],
+        f"{state_prefix}.experience.remaining_skills": [skill.model_dump() for skill in entity.remaining_skills],
+    }
+    if entity.normalized_experience_title:
+        set_fields[f"{state_prefix}.experience.normalized_experience_title"] = entity.normalized_experience_title
+
+    update_experience_state = StateUpdate(
+        collection=Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE,
+        set_fields=set_fields,
+        filter_conditions={state_prefix: {"$exists": True}},
+    )
+
+    editable = get_editable_experience(entity)
+    push_explored_experience = StateUpdate(
+        collection=Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE,
+        push_fields={"explored_experiences": editable.model_dump()},
+        filter_conditions={
+            state_prefix: {"$exists": True},
+            "explored_experiences": {"$ne": None},
+            "explored_experiences.uuid": {"$ne": entity.uuid},
+            "deleted_experiences.uuid": {"$ne": entity.uuid},
+        },
+    )
+
+    return [update_experience_state, push_explored_experience]

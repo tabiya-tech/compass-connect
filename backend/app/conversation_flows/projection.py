@@ -13,7 +13,7 @@ whose experience was merged away is removed. An experience the person deleted st
 the person makes through ``GET/PATCH /experiences`` while the conversation is still running is
 overwritten by the next turn, because until the interview ends the conversation flow ledger is the source of truth.
 """
-from app.agent.experience.experience_entity import ExperienceEntity, ResponsibilitiesData
+from app.agent.experience.experience_entity import ExperienceEntity
 from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.explore_experiences_agent_director import (
     ConversationPhase,
@@ -21,8 +21,8 @@ from app.agent.explore_experiences_agent_director import (
     ExperienceState,
     ExploreExperiencesAgentDirectorState,
 )
-from app.conversation_flows.skills import timeline_of, work_type_of
-from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
+from app.conversation_flows.skills import to_experience_entity
+from app.conversation_flows.state import ConversationFlowState
 
 
 def _apply_skills_to_editable(editable_target: ExperienceEntity, entity: ExperienceEntity) -> None:
@@ -147,20 +147,3 @@ def project_to_explore_state(flow_state: ConversationFlowState,
         # The only other phase is COLLECT_EXPERIENCES. The conversation flow collects and explores in one go, so
         # once there is an experience to show, the session is past collecting as far as the UI is concerned.
         target.conversation_phase = ConversationPhase.DIVE_IN
-
-
-def to_experience_entity(flow_experience: ConversationFlowExperience) -> ExperienceEntity:
-    """One conversation flow experience as the entity the rest of the backend reads."""
-    return ExperienceEntity(
-        uuid=flow_experience.uuid,
-        experience_title=flow_experience.title,
-        normalized_experience_title=flow_experience.normalized_title,
-        company=flow_experience.company,
-        location=flow_experience.location,
-        timeline=timeline_of(flow_experience),
-        work_type=work_type_of(flow_experience),
-        responsibilities=ResponsibilitiesData(responsibilities=list(flow_experience.responsibilities)),
-        questions_and_answers=list(flow_experience.questions_and_answers),
-        top_skills=list(flow_experience.top_skills),
-        remaining_skills=list(flow_experience.remaining_skills),
-    )

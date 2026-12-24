@@ -46,15 +46,52 @@ def filter_explored_experiences(state: ApplicationState) -> list[ExperienceEntit
     ]
 
 
+class _ArrayFieldValues:
+    """Values collected when traversing a dot-path across a list, tracking elements missing the path."""
+
+    def __init__(self, values: list[Any], *, has_missing: bool) -> None:
+        self.values = values
+        self.has_missing = has_missing
+
+
+def _resolve_dot_path_parts(current: Any, parts: list[str]) -> tuple[bool, Any]:
+    """
+    Resolve dot-path ``parts`` against ``current``, returning ``(exists, value)``.
+
+    When an intermediate value is a ``list``, resolves the remaining path against every element and
+    wraps collected values in :class:`_ArrayFieldValues` to mirror MongoDB array-element dot-path filtering.
+    """
+    for idx, part in enumerate(parts):
+        if isinstance(current, dict):
+            if part in current:
+                current = current[part]
+                continue
+            return False, None
+        if isinstance(current, list):
+            remaining = parts[idx:]
+            matched_values: list[Any] = []
+            has_missing = False
+            for item in current:
+                if not isinstance(item, dict):
+                    has_missing = True
+                    continue
+                exists, value = _resolve_dot_path_parts(item, remaining)
+                if not exists:
+                    has_missing = True
+                    continue
+                if isinstance(value, _ArrayFieldValues):
+                    matched_values.extend(value.values)
+                    has_missing = has_missing or value.has_missing
+                else:
+                    matched_values.append(value)
+            return bool(matched_values), _ArrayFieldValues(matched_values, has_missing=has_missing)
+        return False, None
+    return True, current
+
+
 def _resolve_dot_path(doc: dict[str, Any], path: str) -> tuple[bool, Any]:
     """Resolve a MongoDB-style dot-path against ``doc``, returning ``(exists, value)``."""
-    current: Any = doc
-    for part in path.split("."):
-        if isinstance(current, dict) and part in current:
-            current = current[part]
-        else:
-            return False, None
-    return True, current
+    return _resolve_dot_path_parts(doc, path.split("."))
 
 
 def _coerce_comparable(value: Any, expected: Any) -> Any:
@@ -83,14 +120,36 @@ def _matches_lt(exists: bool, value: Any, expected: Any) -> bool:
         return False
 
 
-def _matches_operator(exists: bool, value: Any, operator: str, expected: Any) -> bool:
-    """Evaluate a single MongoDB field operator against a resolved dot-path value."""
+def _matches_array_operator(exists: bool,
+                            array_values: _ArrayFieldValues,
+                            operator: str,
+                            expected: Any) -> bool:
+    """Evaluate a MongoDB field operator against values gathered across an array dot-path."""
     if operator == "$exists":
         return exists == bool(expected)
     if operator == "$eq":
         if expected is None:
-            return not exists or value is None
-        return exists and _coerce_comparable(value, expected) == expected
+            return not exists or array_values.has_missing or any(item is None for item in array_values.values)
+        return any(_matches_operator(True, item, "$eq", expected) for item in array_values.values)
+    if operator == "$ne":
+        return not _matches_array_operator(exists, array_values, "$eq", expected)
+    if operator == "$in":
+        return any(_matches_array_operator(exists, array_values, "$eq", item) for item in expected)
+    if operator == "$lt":
+        return any(_matches_lt(True, item, expected) for item in array_values.values)
+    raise NotImplementedError(f"Unsupported filter operator in StateUpdate: {operator!r}")
+
+
+def _matches_operator(exists: bool, value: Any, operator: str, expected: Any) -> bool:
+    """Evaluate a single MongoDB field operator against a resolved dot-path value."""
+    if isinstance(value, _ArrayFieldValues):
+        return _matches_array_operator(exists, value, operator, expected)
+    if operator == "$exists":
+        return exists == bool(expected)
+    if operator == "$eq":
+        return (not exists or value is None) if expected is None else (
+            exists and _coerce_comparable(value, expected) == expected
+        )
     if operator == "$ne":
         return not _matches_operator(exists, value, "$eq", expected)
     if operator == "$in":
@@ -105,8 +164,8 @@ def matches_filter_conditions(doc: dict[str, Any], filter_conditions: dict[str, 
     Evaluate MongoDB-style ``filter_conditions`` against a dict document.
 
     Supports ``$or``, ``$exists``, ``$eq``, ``$ne``, ``$in`` (where ``None`` matches a missing field),
-    ``$lt``, and direct value equality. Raises ``NotImplementedError`` for unsupported MongoDB operators
-    so unknown filters never silently pass.
+    ``$lt``, array-element dot-path traversal, and direct value equality. Raises ``NotImplementedError``
+    for unsupported MongoDB operators so unknown filters never silently pass.
     """
     for path, condition in filter_conditions.items():
         if path == "$or":
@@ -147,6 +206,25 @@ def apply_dot_path_unset(doc: dict[str, Any], path: str) -> None:
         current.pop(parts[-1], None)
 
 
+def apply_dot_path_push(doc: dict[str, Any], path: str, value: Any) -> None:
+    """Append ``value`` to a nested list in ``doc`` using a MongoDB-style dot-path, creating it if absent."""
+    parts = path.split(".")
+    current = doc
+    for part in parts[:-1]:
+        if part not in current or not isinstance(current[part], dict):
+            current[part] = {}
+        current = current[part]
+    leaf = parts[-1]
+    if leaf not in current:
+        current[leaf] = [value]
+        return
+    target = current[leaf]
+    if isinstance(target, list):
+        target.append(value)
+        return
+    raise TypeError(f"Cannot $push to non-list field at path {path!r}")
+
+
 def apply_state_update_to_dict(doc: dict[str, Any],
                                update: StateUpdate,
                                *,
@@ -156,7 +234,7 @@ def apply_state_update_to_dict(doc: dict[str, Any],
 
     Returns ``True`` if the filter conditions matched and updates were applied, ``False`` otherwise.
     """
-    if not update.set_fields and not update.unset_fields:
+    if not update.set_fields and not update.unset_fields and not update.push_fields:
         return False
     if not matches_filter_conditions(doc, update.filter_conditions):
         return False
@@ -164,4 +242,6 @@ def apply_state_update_to_dict(doc: dict[str, Any],
         apply_dot_path_set(doc, path, serialize_value(value) if serialize_value is not None else value)
     for path in update.unset_fields:
         apply_dot_path_unset(doc, path)
+    for path, value in update.push_fields.items():
+        apply_dot_path_push(doc, path, serialize_value(value) if serialize_value is not None else value)
     return True

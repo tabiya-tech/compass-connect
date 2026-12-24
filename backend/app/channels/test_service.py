@@ -349,7 +349,7 @@ class TestLinkPendingSkills:
     async def test_links_the_pending_skills_when_the_conversation_completes(self, setup: Awaitable[_Setup]):
         s = await setup
         # GIVEN a Telegram user whose conversation started
-        _, given_session_id = await _initialize(s)
+        given_user_id, given_session_id = await _initialize(s)
         _started(s)
         # AND a turn that completes the conversation, with an experience still waiting for its skills
         s.conversation_service.send.return_value = _response(_compass_message("Goodbye"), completed=True,
@@ -359,7 +359,9 @@ class TestLinkPendingSkills:
         actual_messages = await s.service.handle_sent_message(_message("100200300", text="That is all"))
 
         # THEN the skills of the session are linked once, with the linker of the deployment
-        s.experience_service.link_pending_skills.assert_awaited_once_with(given_session_id, s.skill_linker)
+        s.experience_service.link_pending_skills.assert_awaited_once_with(
+            given_user_id, given_session_id, s.skill_linker
+        )
         # AND the bot gets the closing messages
         assert [m.text for m in actual_messages] == ["Goodbye", _text("conversationCompleted")]
 

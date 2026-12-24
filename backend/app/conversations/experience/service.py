@@ -4,14 +4,16 @@ from abc import ABC, abstractmethod
 from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.agent.skill_linker.linker import ISkillLinker
 from app.application_state import ApplicationState
+from app.context_vars import client_id_ctx_var
 from app.conversation_flows.projection import sync_linked_skills_to_explore_state
-from app.conversation_flows.skills import link_pending_experiences
+from app.conversation_flows.skills import LinkPendingResult, link_pending_experiences
 from app.conversations.experience._types import UpdateExperienceRequest, ExperienceEntity
 from app.conversations.experience.utils import update_experience_entity, compute_top_skill_changes, \
     get_work_type_from_experience
 from app.metrics.application_state_metrics_recorder.recorder import IApplicationStateMetricsRecorder
+from app.metrics.application_state_metrics_recorder.types import ApplicationStatesOfInterest
 from app.metrics.services.service import IMetricsService
-from app.metrics.types import ExperienceChangedEvent, SkillChangedEvent, ActionLiteral
+from app.metrics.types import ExperienceChangedEvent, ExperienceExploredEvent, SkillChangedEvent, ActionLiteral
 
 
 class ExperienceNotFoundError(Exception):
@@ -37,16 +39,20 @@ class IExperienceService(ABC):
 
     @abstractmethod
     async def link_pending_skills(self,
+                                  user_id: str,
                                   session_id: int,
-                                  skill_linker: ISkillLinker) -> None:
+                                  skill_linker: ISkillLinker) -> LinkPendingResult:
         """
         Link the experiences the last turn of a conversation flow left to the frontend (``execution: background``).
 
-        The skills are saved apart from the session's state, and show up in the experiences from then on.
-        Does nothing for a session that does not run a conversation flow, or has nothing left to link.
+        The skills are saved apart from the session's full state via targeted partial updates, and show up in the
+        experiences from then on. Does nothing for a session that does not run a conversation flow, or has nothing
+        left to link.
 
+        :param user_id: str - the id of the requesting user (used when recording metrics)
         :param session_id: int - id for the conversation session
         :param skill_linker: ISkillLinker - the linker this deployment is configured with
+        :return: LinkPendingResult describing which experiences were linked, in progress, or failed
         :raises Exception: if any error occurs
         """
         raise NotImplementedError()
@@ -252,17 +258,45 @@ class ExperienceService(IExperienceService):
         return experiences
 
     async def link_pending_skills(self,
+                                  user_id: str,
                                   session_id: int,
-                                  skill_linker: ISkillLinker) -> None:
+                                  skill_linker: ISkillLinker) -> LinkPendingResult:
         state = await self._application_state_metrics_recorder.get_state(session_id)
         if state.conversation_flow_state is None:
-            return
-        await link_pending_experiences(
+            return LinkPendingResult()
+
+        previous_metrics_state: ApplicationStatesOfInterest | None = None
+        try:
+            previous_metrics_state = ApplicationStatesOfInterest.from_state(state)
+        except Exception as e:  # pylint: disable=broad-exception-caught  # metrics must not break linking
+            self._logger.exception("Failed to parse state before linking skills for session %s", session_id, exc_info=e)
+
+        result = await link_pending_experiences(
             state.conversation_flow_state,
             update_state=self._application_state_metrics_recorder.update_state,
             skill_linker=skill_linker,
             country_of_user=state.explore_experiences_director_state.country_of_user,
         )
+
+        if result.linked_uuids and previous_metrics_state is not None:
+            try:
+                updated_state = await self._application_state_metrics_recorder.get_state(session_id)
+                current_metrics_state = ApplicationStatesOfInterest.from_state(updated_state)
+                if (current_metrics_state.experiences_explored_by_work_type
+                        != previous_metrics_state.experiences_explored_by_work_type):
+                    await self._metrics_service.record_event(
+                        ExperienceExploredEvent(
+                            user_id=user_id,
+                            client_id=client_id_ctx_var.get(),
+                            session_id=session_id,
+                            experience_count=current_metrics_state.experiences_explored_count,
+                            experiences_by_work_type=current_metrics_state.experiences_explored_by_work_type,
+                        )
+                    )
+            except Exception as e:  # pylint: disable=broad-exception-caught  # metrics must not fail after persistence
+                self._logger.exception("Failed recording ExperienceExploredEvent for session %s", session_id, exc_info=e)
+
+        return result
 
     async def get_deleted_experiences_by_session_id(self,
                                                     session_id: int) -> list[tuple[ExperienceEntity, DiveInPhase]]:

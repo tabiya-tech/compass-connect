@@ -6,9 +6,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.agent.experience.work_type import WorkType
+from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import ApplicationState, StateUpdate
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker
-from app.conversation_flows.skills import link_experiences, link_pending_experiences
+from app.conversation_flows.projection import project_to_explore_state
+from app.conversation_flows.skills import LinkPendingResult, link_experiences, link_pending_experiences
 from app.conversation_flows.stages._test_fixtures import SELF, UNPAID, WAGED, make_bundle, make_experience, make_state
 from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowState
 from app.countries import Country
@@ -201,14 +203,15 @@ class TestLinkPendingExperiences:
         given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
 
         # WHEN pending experiences are linked in the background
-        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
-                                       country_of_user=Country.KENYA)
+        actual_result = await link_pending_experiences(given_state, update_state=given_recorder,
+                                                       skill_linker=given_linker, country_of_user=Country.KENYA)
 
-        # THEN expect both to have been linked concurrently
+        # THEN expect both to have been linked concurrently and reported in LinkPendingResult
         assert given_linker.max_in_flight == 2
-        # AND expect a claim update followed by a linked-skills update for each experience
         exp0_uuid = given_state.experiences[0].uuid
         exp1_uuid = given_state.experiences[1].uuid
+        assert actual_result == LinkPendingResult(linked_uuids=(exp0_uuid, exp1_uuid))
+        # AND expect a claim update followed by a linked-skills update for each experience
         assert len(given_recorder.claim_updates()) == 2
         linked_updates = given_recorder.linked_updates()
         assert len(linked_updates) == 2
@@ -241,11 +244,16 @@ class TestLinkPendingExperiences:
         given_linker = FakeSkillLinker()
 
         # WHEN pending experiences are linked
-        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
-                                       country_of_user=Country.KENYA, now=given_now)
+        actual_result = await link_pending_experiences(given_state, update_state=given_recorder,
+                                                       skill_linker=given_linker, country_of_user=Country.KENYA,
+                                                       now=given_now)
 
-        # THEN expect only the unleased experience to be linked
+        # THEN expect only the unleased experience to be linked and the leased one reported in_progress
         assert [call.experience_title for call in given_linker.calls] == [SELLING_TOMATOES]
+        assert actual_result == LinkPendingResult(
+            linked_uuids=(given_state.experiences[1].uuid,),
+            in_progress_uuids=(given_state.experiences[0].uuid,),
+        )
 
     @pytest.mark.asyncio
     async def test_reclaims_experience_with_stale_linking_lease(self):
@@ -281,7 +289,7 @@ class TestLinkPendingExperiences:
         snapshot_b = given_flow_state.model_copy(deep=True)
 
         # WHEN both workers run link_pending_experiences concurrently
-        await asyncio.gather(
+        actual_results = await asyncio.gather(
             link_pending_experiences(snapshot_a, update_state=given_store.update_state,
                                      skill_linker=given_linker, country_of_user=Country.KENYA, now=given_now),
             link_pending_experiences(snapshot_b, update_state=given_store.update_state,
@@ -290,6 +298,9 @@ class TestLinkPendingExperiences:
 
         # THEN expect the skill linker to have been called exactly once
         assert len(given_linker.calls) == 1
+        exp_uuid = given_flow_state.experiences[0].uuid
+        assert sorted(r.linked_uuids for r in actual_results) == [(), (exp_uuid,)]
+        assert sorted(r.in_progress_uuids for r in actual_results) == [(), (exp_uuid,)]
         # AND expect the experience to be persisted as LINKED in the store
         actual_state = await given_store.get_state(given_flow_state.session_id)
         assert actual_state.conversation_flow_state.experiences[0].skills_linked is True
@@ -321,12 +332,14 @@ class TestLinkPendingExperiences:
         given_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
 
         # WHEN pending experiences are linked
-        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
-                                       country_of_user=Country.KENYA, now=given_now)
+        actual_result = await link_pending_experiences(given_state, update_state=given_recorder,
+                                                       skill_linker=given_linker, country_of_user=Country.KENYA,
+                                                       now=given_now)
 
         # THEN expect the first experience to have released its lease (and not written skills)
         exp0_uuid = given_state.experiences[0].uuid
         exp1_uuid = given_state.experiences[1].uuid
+        assert actual_result == LinkPendingResult(linked_uuids=(exp1_uuid,), failed_uuids=(exp0_uuid,))
         exp0_release_updates = given_recorder.release_updates(exp0_uuid)
         assert len(exp0_release_updates) == 1
         assert exp0_release_updates[0].filter_conditions == {
@@ -402,3 +415,97 @@ class TestLinkPendingExperiences:
 
         # THEN expect the error to be absorbed and the sibling experience to still be persisted
         assert len(given_recorder.linked_updates(exp1_uuid)) == 1
+
+    @pytest.mark.asyncio
+    async def test_persists_linked_skills_directly_to_explore_state(self):
+        # GIVEN a persisted session whose experience is projected as LINKING_RANKING
+        given_store = InMemoryApplicationStateStore()
+        given_flow_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_flow_state.experiences[0].skill_linking_status = "PENDING"
+        given_app_state = ApplicationState.new_state(session_id=given_flow_state.session_id)
+        given_app_state.conversation_flow_state = given_flow_state
+        project_to_explore_state(given_flow_state, given_app_state.explore_experiences_director_state)
+        await given_store.save_state(given_app_state)
+        given_linker = FakeSkillLinker()
+
+        # WHEN link_pending_experiences runs
+        actual_result = await link_pending_experiences(
+            given_flow_state,
+            update_state=given_store.update_state,
+            skill_linker=given_linker,
+            country_of_user=Country.KENYA,
+        )
+
+        # THEN expect explore_experiences_director_state to be persisted directly (no read-time sync needed)
+        exp_uuid = given_flow_state.experiences[0].uuid
+        assert actual_result == LinkPendingResult(linked_uuids=(exp_uuid,))
+        actual_state = await given_store.get_state(given_flow_state.session_id)
+        actual_explore = actual_state.explore_experiences_director_state
+        assert actual_explore.experiences_state[exp_uuid].dive_in_phase == DiveInPhase.PROCESSED
+        assert [s.preferredLabel for s in actual_explore.experiences_state[exp_uuid].experience.top_skills] == [
+            f"top skill of {WASHING_CARS}"
+        ]
+        assert len(actual_explore.explored_experiences) == 1
+        assert actual_explore.explored_experiences[0].uuid == exp_uuid
+        assert [s.preferredLabel for _, s in actual_explore.explored_experiences[0].top_skills] == [
+            f"top skill of {WASHING_CARS}"
+        ]
+
+    @pytest.mark.asyncio
+    async def test_explore_state_write_failure_does_not_release_lease_or_mark_failed(self):
+        # GIVEN a pending experience whose flow-state write succeeds, but explore-state write raises
+        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        exp_uuid = given_state.experiences[0].uuid
+        given_recorder = _UpdateRecorder()
+
+        async def _fail_explore_update(session_id: int, updates: list[StateUpdate]) -> list[bool]:
+            if any(u.collection == Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE for u in updates):
+                raise RuntimeError("transient error updating explore state")
+            return await given_recorder(session_id, updates)
+
+        # WHEN link_pending_experiences runs
+        actual_result = await link_pending_experiences(
+            given_state,
+            update_state=_fail_explore_update,
+            skill_linker=FakeSkillLinker(),
+            country_of_user=Country.KENYA,
+        )
+
+        # THEN expect it to still be reported as linked and the lease NOT released
+        assert actual_result == LinkPendingResult(linked_uuids=(exp_uuid,))
+        assert not given_recorder.release_updates(exp_uuid)
+
+    @pytest.mark.asyncio
+    async def test_skips_explore_state_update_when_flow_linked_update_does_not_apply(self):
+        # GIVEN a pending experience whose claim succeeds, but whose flow-state linked update matches nothing
+        # (e.g. another path already linked it or merged it away)
+        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        exp_uuid = given_state.experiences[0].uuid
+        given_recorder = _UpdateRecorder()
+
+        async def _reject_flow_linked_update(session_id: int, updates: list[StateUpdate]) -> list[bool]:
+            if any(
+                u.collection == Collections.CONVERSATION_FLOW_STATE
+                and f"experiences.{exp_uuid}.skill_linking_status" in u.set_fields
+                for u in updates
+            ):
+                given_recorder.calls.append((session_id, updates))
+                return [False] * len(updates)
+            return await given_recorder(session_id, updates)
+
+        # WHEN link_pending_experiences runs
+        actual_result = await link_pending_experiences(
+            given_state,
+            update_state=_reject_flow_linked_update,
+            skill_linker=FakeSkillLinker(),
+            country_of_user=Country.KENYA,
+        )
+
+        # THEN expect it to be skipped: no explore-state update, no lease release, empty LinkPendingResult
+        assert actual_result == LinkPendingResult()
+        assert not any(
+            u.collection == Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE for u in given_recorder.all_updates
+        )
+        assert not given_recorder.release_updates(exp_uuid)

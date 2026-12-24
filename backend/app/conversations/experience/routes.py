@@ -112,7 +112,7 @@ def add_experience_routes(conversation_router: APIRouter, authentication: Authen
             # experience is linked to no skills.
             user_language_ctx_var.set(get_application_config().language_config.default_locale)
 
-            await service.link_pending_skills(session_id, skill_linker)
+            await service.link_pending_skills(user_id, session_id, skill_linker)
         except UnauthorizedSessionAccessError as e:
             logger.warning(str(e))
             raise HTTPException(status_code=HTTPStatus.FORBIDDEN, detail=NO_PERMISSION_FOR_SESSION) from e

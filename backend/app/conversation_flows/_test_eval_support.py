@@ -40,6 +40,7 @@ from app.conversation_flows.state import (
 )
 from app.conversation_memory.conversation_memory_types import ConversationTurn
 from app.countries import Country
+from app.server_dependencies.database_collections import Collections
 from app.store._utils import apply_state_update_to_dict
 
 SESSION_ID = 1
@@ -242,7 +243,12 @@ class ScriptedInterview:  # pylint: disable=too-many-instance-attributes  # a dr
 
         async def _apply_updates(_session_id: int, updates: list[StateUpdate]) -> list[bool]:
             doc = self.state.to_document()
-            results = [apply_state_update_to_dict(doc, update) for update in updates]
+            results = [
+                apply_state_update_to_dict(doc, update)
+                if update.collection == Collections.CONVERSATION_FLOW_STATE
+                else False
+                for update in updates
+            ]
             self.state = ConversationFlowState.from_document(doc)
             return results
 

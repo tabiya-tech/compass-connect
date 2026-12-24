@@ -62,7 +62,7 @@ def _create_test_client_with_mocks(auth) -> TestClientWithMocks:
         async def get_deleted_experiences_by_session_id(self, session_id: int):
             raise NotImplementedError
 
-        async def link_pending_skills(self, session_id: int, skill_linker):
+        async def link_pending_skills(self, user_id: str, session_id: int, skill_linker):
             raise NotImplementedError
 
         async def update_experience(self, user_id: str, session_id: int, experience_uuid: str, update_payload):
@@ -828,7 +828,7 @@ class TestLinkSkillsRoute:
     @pytest.mark.asyncio
     async def test_links_the_pending_skills_of_the_session(self, authenticated_client_with_mocks: TestClientWithMocks,
             setup_application_config: ApplicationConfig):  # pylint: disable=unused-argument
-        client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
+        client, mocked_service, mocked_preferences_repository, mocked_user = authenticated_client_with_mocks
         # GIVEN a session the user owns
         given_session_id = get_random_session_id()
         mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
@@ -840,9 +840,10 @@ class TestLinkSkillsRoute:
 
         # THEN expect no content
         assert response.status_code == HTTPStatus.NO_CONTENT
-        # AND expect the service to have linked the session's skills
+        # AND expect the service to have linked the session's skills for the authenticated user
         mocked_service.link_pending_skills.assert_awaited_once()
-        assert mocked_service.link_pending_skills.await_args.args[0] == given_session_id
+        assert mocked_service.link_pending_skills.await_args.args[0] == mocked_user.user_id
+        assert mocked_service.link_pending_skills.await_args.args[1] == given_session_id
         assert mocked_service.link_pending_skills.await_args.kwargs == {}
 
     @pytest.mark.asyncio

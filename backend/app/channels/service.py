@@ -271,7 +271,7 @@ class ChannelGatewayService(IChannelGatewayService):
         channel has no client that can. A failure is only reported: the user still gets the closing message.
         """
         try:
-            await self._experience_service.link_pending_skills(session_id, self._skill_linker)
+            await self._experience_service.link_pending_skills(user_id, session_id, self._skill_linker)
         except Exception as e:  # pylint: disable=broad-except
             capture_gateway_error(e)
             self._logger.exception("Failed to link the pending skills of the user %s: %s", user_id, e)

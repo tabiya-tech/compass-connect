@@ -133,12 +133,14 @@ class StateUpdate(BaseModel):
     """
     A targeted partial update to one state collection for a session.
 
-    Uses dot-path field names in ``set_fields`` and ``unset_fields`` so concurrent writers touching
-    disjoint paths (e.g. a conversation turn and background skill linking) never overwrite each other.
+    Uses dot-path field names in ``set_fields``, ``unset_fields``, and ``push_fields`` (atomic ``$push``
+    appends) so concurrent writers touching disjoint paths (e.g. a conversation turn and background skill
+    linking) never overwrite each other.
     """
     collection: str
     set_fields: dict[str, Any] = Field(default_factory=dict)
     unset_fields: list[str] = Field(default_factory=list)
+    push_fields: dict[str, Any] = Field(default_factory=dict)
     filter_conditions: dict[str, Any] = Field(default_factory=dict)
     require_match: bool = False
     """Raise :class:`StateConflictError` when ``filter_conditions`` match nothing, instead of doing nothing."""

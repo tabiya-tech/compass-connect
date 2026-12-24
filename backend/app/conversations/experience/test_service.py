@@ -5,15 +5,17 @@ import pytest
 from app.agent.experience import ExperienceEntity, WorkType, Timeline
 from app.agent.explore_experiences_agent_director import DiveInPhase, ExperienceState, \
     ExploreExperiencesAgentDirectorState
-from app.application_state import ApplicationState
+from app.application_state import ApplicationState, ApplicationStateManager
 from app.conversations.experience._types import UpdateExperienceRequest, SkillUpdate, TimelineUpdate
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker, a_skill
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.stages._test_fixtures import WAGED, make_bundle, make_experience, make_state
 from app.conversations.experience.service import ExperienceService, ExperienceNotFoundError
 from app.countries import Country
-from app.metrics.application_state_metrics_recorder.recorder import IApplicationStateMetricsRecorder
-from app.metrics.types import ExperienceChangedEvent, SkillChangedEvent
+from app.metrics.application_state_metrics_recorder.recorder import ApplicationStateMetricsRecorder, \
+    IApplicationStateMetricsRecorder
+from app.metrics.types import ExperienceChangedEvent, ExperienceExploredEvent, SkillChangedEvent
+from app.store.in_memory_application_state_store import InMemoryApplicationStateStore
 from app.vector_search.esco_entities import SkillEntity
 from common_libs.test_utilities import get_random_user_id, get_random_session_id, get_random_printable_string
 
@@ -805,14 +807,55 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
                                     metrics_service=mock_metrics_service)
 
         # WHEN background skill linking runs
-        await service.link_pending_skills(session_id, given_linker)
+        await service.link_pending_skills(get_random_user_id(), session_id, given_linker)
 
         # THEN expect it to have been linked for the user's country
         assert [call.experience_title for call in given_linker.calls] == [WASHING_CARS]
         assert given_linker.calls[0].country_of_interest == Country.KENYA
-        # AND expect targeted update_state to have been called (claim + linked skills), never save_state
-        assert mock_metrics_recorder.update_state.await_count == 2
+        # AND expect targeted update_state to have been called (claim + flow linked + explore updates), never save_state
+        assert mock_metrics_recorder.update_state.await_count == 3
         mock_metrics_recorder.save_state.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_linking_persists_explore_state_and_records_explored_metric(self, mock_metrics_service):
+        # GIVEN a real in-memory store with a flow session whose experience is projected as LINKING_RANKING
+        given_user_id = get_random_user_id()
+        given_session_id = get_random_session_id()
+        given_store = InMemoryApplicationStateStore()
+        given_state = _make_flow_app_state(given_session_id)
+        exp_uuid = given_state.conversation_flow_state.experiences[0].uuid
+        await given_store.save_state(given_state)
+        given_store.save_state = AsyncMock(side_effect=AssertionError("save_state must not be called"))
+
+        given_recorder = ApplicationStateMetricsRecorder(
+            application_state_manager=ApplicationStateManager(store=given_store),
+            metrics_service=mock_metrics_service,
+        )
+        service = ExperienceService(application_state_metrics_recorder=given_recorder,
+                                    metrics_service=mock_metrics_service)
+
+        # WHEN background skill linking runs
+        actual_result = await service.link_pending_skills(given_user_id, given_session_id, FakeSkillLinker())
+
+        # THEN expect the experience to be reported as linked
+        assert actual_result.linked_uuids == (exp_uuid,)
+        # AND expect the stored explore state to be updated directly (no read-time sync or next turn needed)
+        actual_stored = await given_store.get_state(given_session_id)
+        actual_explore = actual_stored.explore_experiences_director_state
+        assert actual_explore.experiences_state[exp_uuid].dive_in_phase == DiveInPhase.PROCESSED
+        assert len(actual_explore.explored_experiences) == 1
+        assert actual_explore.explored_experiences[0].uuid == exp_uuid
+        assert [s.preferredLabel for _, s in actual_explore.explored_experiences[0].top_skills] == [
+            f"top skill of {WASHING_CARS}"
+        ]
+        # AND expect ExperienceExploredEvent to have been recorded
+        mock_metrics_service.record_event.assert_awaited_once()
+        actual_event = mock_metrics_service.record_event.await_args.args[0]
+        assert isinstance(actual_event, ExperienceExploredEvent)
+        assert actual_event.user_id == given_user_id
+        assert actual_event.session_id == given_session_id
+        assert actual_event.experience_count == 1
+        assert actual_event.experiences_by_work_type == {WorkType.FORMAL_SECTOR_WAGED_EMPLOYMENT.name: 1}
 
     @pytest.mark.asyncio
     async def test_linking_a_session_that_runs_no_conversation_flow_does_nothing(self, mock_metrics_recorder,
@@ -826,7 +869,7 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
                                     metrics_service=mock_metrics_service)
 
         # WHEN background skill linking runs
-        await service.link_pending_skills(session_id, given_linker)
+        await service.link_pending_skills(get_random_user_id(), session_id, given_linker)
 
         # THEN expect nothing to have been linked or updated
         assert not given_linker.calls

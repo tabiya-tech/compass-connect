@@ -2,6 +2,13 @@
 """Tests for pure ``conversation_flow_state`` diff and background skill-linking update builders."""
 from datetime import datetime, timezone
 
+from app.agent.experience.experience_entity import ExperienceEntity
+from app.agent.experience.upgrade_experience import get_editable_experience
+from app.agent.explore_experiences_agent_director import (
+    DiveInPhase,
+    ExperienceState,
+    ExploreExperiencesAgentDirectorState,
+)
 from app.conversation_flows._test_agent_doubles import a_skill
 from app.conversation_flows.stages._test_fixtures import make_bundle
 from app.conversation_flows.state import (
@@ -12,10 +19,12 @@ from app.conversation_flows.state import (
 from app.conversation_flows.state_updates import (
     claim_skill_linking_update,
     diff_flow_state,
+    linked_skills_explore_state_updates,
     linked_skills_update,
     release_skill_linking_update,
 )
 from app.server_dependencies.database_collections import Collections
+from app.store._utils import apply_state_update_to_dict
 
 
 class TestDiffFlowState:
@@ -233,3 +242,86 @@ class TestSkillLinkingLeaseUpdates:
             "experiences.exp-uuid-1": {"$exists": True},
             "experiences.exp-uuid-1.linking_started_at": {"$eq": given_started_at},
         }
+
+
+class TestLinkedSkillsExploreStateUpdates:
+    """Tests for persisting background-linked skills into explore_experiences_director_state."""
+
+    def test_updates_experience_state_and_pushes_editable_experience(self):
+        # GIVEN an explore state with one LINKING_RANKING experience and no explored experiences yet
+        given_entity = ExperienceEntity(
+            uuid="exp-uuid-1",
+            experience_title="Washing cars",
+            normalized_experience_title="Car Washer",
+            top_skills=[a_skill("wash vehicles")],
+            remaining_skills=[a_skill("wax surfaces")],
+        )
+        given_explore_state = ExploreExperiencesAgentDirectorState(
+            session_id=1,
+            experiences_state={
+                given_entity.uuid: ExperienceState(
+                    dive_in_phase=DiveInPhase.LINKING_RANKING,
+                    experience=given_entity.model_copy(update={"top_skills": [], "remaining_skills": []}),
+                )
+            },
+            explored_experiences=[],
+        )
+        given_doc = given_explore_state.model_dump()
+
+        # WHEN applying the updates
+        actual_updates = linked_skills_explore_state_updates(given_entity)
+        assert [u.collection for u in actual_updates] == [
+            Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE,
+            Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE,
+        ]
+        assert [apply_state_update_to_dict(given_doc, u) for u in actual_updates] == [True, True]
+
+        # THEN experiences_state is PROCESSED with skills and explored_experiences holds the editable copy
+        actual_reloaded = ExploreExperiencesAgentDirectorState.from_document(given_doc)
+        actual_exp_state = actual_reloaded.experiences_state[given_entity.uuid]
+        assert actual_exp_state.dive_in_phase == DiveInPhase.PROCESSED
+        assert actual_exp_state.experience.normalized_experience_title == "Car Washer"
+        assert [s.preferredLabel for s in actual_exp_state.experience.top_skills] == ["wash vehicles"]
+        assert [s.preferredLabel for s in actual_exp_state.experience.remaining_skills] == ["wax surfaces"]
+        assert len(actual_reloaded.explored_experiences) == 1
+        assert [s.preferredLabel for _, s in actual_reloaded.explored_experiences[0].top_skills] == ["wash vehicles"]
+
+    def test_skips_push_when_already_explored_deleted_or_explored_is_none(self):
+        # GIVEN an entity whose skills just finished linking
+        given_entity = ExperienceEntity(
+            uuid="exp-uuid-1",
+            experience_title="Washing cars",
+            top_skills=[a_skill("wash vehicles")],
+        )
+        given_push_update = linked_skills_explore_state_updates(given_entity)[1]
+
+        # CASE 1: already present in explored_experiences
+        doc_already_explored = ExploreExperiencesAgentDirectorState(
+            session_id=1,
+            experiences_state={
+                given_entity.uuid: ExperienceState(dive_in_phase=DiveInPhase.LINKING_RANKING, experience=given_entity)
+            },
+            explored_experiences=[get_editable_experience(given_entity)],
+        ).model_dump()
+        assert apply_state_update_to_dict(doc_already_explored, given_push_update) is False
+
+        # CASE 2: present in deleted_experiences
+        doc_deleted = ExploreExperiencesAgentDirectorState(
+            session_id=1,
+            experiences_state={
+                given_entity.uuid: ExperienceState(dive_in_phase=DiveInPhase.LINKING_RANKING, experience=given_entity)
+            },
+            explored_experiences=[],
+            deleted_experiences=[get_editable_experience(given_entity)],
+        ).model_dump()
+        assert apply_state_update_to_dict(doc_deleted, given_push_update) is False
+
+        # CASE 3: explored_experiences is None (legacy un-upgraded document)
+        doc_none = ExploreExperiencesAgentDirectorState(
+            session_id=1,
+            experiences_state={
+                given_entity.uuid: ExperienceState(dive_in_phase=DiveInPhase.LINKING_RANKING, experience=given_entity)
+            },
+            explored_experiences=None,
+        ).model_dump()
+        assert apply_state_update_to_dict(doc_none, given_push_update) is False
