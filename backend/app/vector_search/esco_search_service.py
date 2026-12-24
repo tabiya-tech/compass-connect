@@ -435,9 +435,15 @@ class OccupationSkillSearchService(SimilaritySearchService[OccupationSkillEntity
         await _skills_of_occupation_cache.set(occupation.id, result)
         return result
 
-    async def _retrieve_skills_of_occupations(self, occupations: list[OccupationEntity]) -> List[OccupationSkillEntity]:
-        # Retrieve the skills of the given occupations by concurrently searching for each occupation,
-        # this is done to speed up the search process.
+    async def get_skills_of_occupations(self, *, occupations: list[OccupationEntity]) -> List[OccupationSkillEntity]:
+        """
+        Get the given occupations together with their associated skills.
+
+        An occupation can have hundreds of skills, so narrow the occupations down before calling this.
+        :param occupations: The occupations to get the skills of.
+        :return: The occupations with their associated skills, in the given order.
+        """
+        # Search for each occupation concurrently to speed up the search process.
 
         search_start_time = time.time()
 
@@ -451,10 +457,21 @@ class OccupationSkillSearchService(SimilaritySearchService[OccupationSkillEntity
         self._logger.debug("Retrieving skills of occupations took %.2f seconds", search_end_time - search_start_time)
         return results
 
+    async def search_occupations(self, *, query: str, filter_spec: FilterSpec = None, k: int = 5) -> list[OccupationEntity]:
+        """
+        Perform a similarity search on the occupations, without loading their associated skills.
+        Use :meth:`get_skills_of_occupations` to load the skills of the occupations that are needed.
+        :param query: The text query to search for.
+        :param filter_spec: A filter to apply to the search.
+        :param k: The number of occupations to return.
+        :return: The most similar occupations.
+        """
+        return await self.occupation_search_service.search(query=query, filter_spec=filter_spec, k=k)
+
     async def search(self, *, query: str, filter_spec: FilterSpec = None, k: int = 5) -> list[OccupationSkillEntity]:
         search_start_time = time.time()
-        occupations: list[OccupationEntity] = await self.occupation_search_service.search(query=query, filter_spec=filter_spec, k=k)
-        occupation_skills: List[OccupationSkillEntity] = await self._retrieve_skills_of_occupations(occupations=occupations)
+        occupations: list[OccupationEntity] = await self.search_occupations(query=query, filter_spec=filter_spec, k=k)
+        occupation_skills: List[OccupationSkillEntity] = await self.get_skills_of_occupations(occupations=occupations)
         search_end_time = time.time()
         self._logger.debug("Search by embeddings took %.2f seconds", search_end_time - search_start_time)
         return occupation_skills
@@ -467,7 +484,7 @@ class OccupationSkillSearchService(SimilaritySearchService[OccupationSkillEntity
         """
         search_start_time = time.time()
         occupations: list[OccupationEntity] = await self.occupation_search_service.get_by_esco_code(code=code)
-        occupation_skills: List[OccupationSkillEntity] = await self._retrieve_skills_of_occupations(occupations=occupations)
+        occupation_skills: List[OccupationSkillEntity] = await self.get_skills_of_occupations(occupations=occupations)
         search_end_time = time.time()
         self._logger.debug("Search by esco code took %.2f seconds", search_end_time - search_start_time)
         return occupation_skills
