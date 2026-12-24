@@ -58,3 +58,18 @@ class Interviewer(Protocol):
         Returns ``None`` instead of an output when the call failed outright, so the orchestrator can tell
         an outage, which it should not call again, from an empty draft, which a retry may fix.
         """
+
+
+class SemanticGuardrails(Protocol):
+    """Stage 6, second pass: the checks on the Interviewer's draft that need to understand it."""
+
+    async def check(self,
+                    *,
+                    state: ConversationFlowState,
+                    directive: NextDirective,
+                    draft: str) -> tuple[list[str], list[LLMStats]]:
+        """
+        The rules ``draft`` breaks, as violation names, and the stats of the calls.
+
+        Never raises. When the check cannot run, it finds no violation, so the draft keeps the deterministic verdict.
+        """

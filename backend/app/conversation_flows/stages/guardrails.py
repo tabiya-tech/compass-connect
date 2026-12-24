@@ -2,8 +2,9 @@
 Stage 6: verify the reply the Interviewer drafted, repair what can be repaired, and offer a fallback.
 
 :func:`verify` only reports what it found: it trims a message that asks too many questions, and flags
-an empty or repeated one as a violation. The retry loop (``guardrails.on_violation``) lives in the
-orchestrator, which calls :func:`fallback_message` when a retry fails too.
+an empty or repeated one as a violation. The checks that need to understand the message run after it,
+in :mod:`~app.conversation_flows.stages.decision_guardrails`. The retry loop (``guardrails.on_violation``)
+lives in the orchestrator, which calls :func:`fallback_message` when a retry fails too.
 """
 import difflib
 import re
@@ -20,6 +21,15 @@ REPEAT_SIMILARITY_THRESHOLD = 0.9
 
 EMPTY_MESSAGE_VIOLATION = "empty_message"
 REPEATED_QUESTION_VIOLATION = "repeated_question"
+
+# Found by the decision model (:mod:`~app.conversation_flows.stages.decision_guardrails`), not by :func:`verify`.
+PARAPHRASED_REPEAT_VIOLATION = "paraphrased_repeat"
+OTHER_LANGUAGE_VIOLATION = "other_language"
+SEVERAL_QUESTIONS_VIOLATION = "several_questions"
+CLOSE_ASKS_SOMETHING_VIOLATION = "close_asks_something"
+TOPIC_SCOPE_CHANGED_VIOLATION = "topic_scope_changed"
+CLARIFY_ASKS_MORE_THAN_TYPE_VIOLATION = "clarify_asks_more_than_type"
+DEPTH_OFF_TARGET_VIOLATION = "depth_off_target"
 
 _WHITESPACE_PATTERN = re.compile(r"\s+")
 _QUESTION_MARK = "?"

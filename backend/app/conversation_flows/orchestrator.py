@@ -14,7 +14,7 @@ import logging
 from app.agent.agent_types import AgentInput, LLMStats
 from app.agent.skill_linker.linker import ISkillLinker
 from app.conversation_flows.config.loader import FlowBundle
-from app.conversation_flows.protocols import Extractor, FlowPlanner, Interviewer, Transcript
+from app.conversation_flows.protocols import Extractor, FlowPlanner, Interviewer, SemanticGuardrails, Transcript
 from app.conversation_flows.skills import link_experiences
 from app.conversation_flows.stages import guardrails
 from app.conversation_flows.stages.commit import commit
@@ -40,6 +40,23 @@ RETRY_FEEDBACK: dict[str, str] = {
     guardrails.EMPTY_MESSAGE_VIOLATION: "Your previous answer was empty. Write the message itself, nothing else.",
     guardrails.REPEATED_QUESTION_VIOLATION:
         "You already asked that question, almost word for word. Ask about something you have not asked about yet.",
+    guardrails.PARAPHRASED_REPEAT_VIOLATION:
+        "You already asked that question in other words. Ask about something you have not asked about yet.",
+    guardrails.OTHER_LANGUAGE_VIOLATION:
+        "Part of your previous answer was in another language. Write the whole message in the language you were "
+        "given, using a local term only if the person used it first.",
+    guardrails.SEVERAL_QUESTIONS_VIOLATION:
+        "Your previous answer asked for more than one thing. Ask for one thing only.",
+    guardrails.CLOSE_ASKS_SOMETHING_VIOLATION:
+        "Your previous answer asked the person something, but this move ends the conversation. Thank them and "
+        "close without asking or inviting anything.",
+    guardrails.TOPIC_SCOPE_CHANGED_VIOLATION:
+        "Your previous answer did not ask everything the canonical wording asks about. Keep all of it.",
+    guardrails.CLARIFY_ASKS_MORE_THAN_TYPE_VIOLATION:
+        "Your previous answer asked about more than what kind of work it was. Ask only that.",
+    guardrails.DEPTH_OFF_TARGET_VIOLATION:
+        "Your previous answer asked about another experience, or about something already recorded. Ask about a "
+        "part of this experience that is not recorded yet.",
 }
 """What the Interviewer is told on a retry, per violation Stage 6 found."""
 
@@ -54,6 +71,7 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
                  planner: FlowPlanner,
                  skill_linker: ISkillLinker,
                  country_of_user: Country,
+                 semantic_guardrails: SemanticGuardrails | None = None,
                  logger: logging.Logger | None = None) -> None:
         """
         :param bundle: The pinned specs this orchestrator runs. Every stage reads the same one.
@@ -62,6 +80,8 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
         :param planner: Stage 4.
         :param skill_linker: The linker the ``link_skills`` milestone calls.
         :param country_of_user: The country skills are linked for.
+        :param semantic_guardrails: The second pass of Stage 6, on drafts the deterministic checks let through.
+            ``None`` runs the deterministic checks only.
         :param logger: Where the turn trace is logged.
         """
         self._bundle = bundle
@@ -71,6 +91,7 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
         self._planner = planner
         self._skill_linker = skill_linker
         self._country_of_user = country_of_user
+        self._semantic_guardrails = semantic_guardrails
         self._logger = logger or logging.getLogger(__name__)
 
     @property
@@ -239,6 +260,12 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
         failed = output is None
         message = output.message if output is not None else ""
         result = guardrails.verify(message, directive=directive, state=state, flow=self._flow)
+        if self._semantic_guardrails is not None and _needs_semantic_check(directive, result):
+            violations, check_stats = await self._semantic_guardrails.check(state=state,
+                                                                            directive=directive,
+                                                                            draft=result.message)
+            stats = [*stats, *check_stats]
+            result = result.model_copy(update={"violations": violations})
         return result, failed, stats
 
     # ==========================================================================
@@ -306,3 +333,13 @@ def _retry_feedback(violations: list[str]) -> str:
     """What to tell the Interviewer about the draft Stage 6 rejected."""
     return " ".join(RETRY_FEEDBACK.get(violation, f"Your previous answer was rejected: {violation}.")
                     for violation in violations)
+
+
+def _needs_semantic_check(directive: NextDirective, result: GuardrailResult) -> bool:
+    """
+    Whether a draft the deterministic checks let through also goes to the semantic ones.
+
+    A fixed move carries its wording from the YAML, so there is nothing to check. Neither is there when ``verify``
+    already rejected the draft, or replaced it with the closing text because the question budget ran out.
+    """
+    return directive.ask_mode != "fixed" and not result.violations and result.action == directive.action

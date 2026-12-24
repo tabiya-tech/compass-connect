@@ -16,6 +16,7 @@ from app.conversation_flows.config.loader import FlowBundle, load_flow_bundle
 from app.conversation_flows.orchestrator import ConversationFlowOrchestrator
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.stages.decision_gated_extractor import DecisionGatedExtractor
+from app.conversation_flows.stages.decision_guardrails import DecisionGuardrails
 from app.conversation_flows.stages.extractor import LLMExtractor
 from app.conversation_flows.stages.interviewer import LLMInterviewer
 from app.conversation_flows.stages.planner import YamlFlowPlanner
@@ -74,6 +75,7 @@ class ConversationFlowAgent(Agent):
             planner=YamlFlowPlanner(bundle),
             skill_linker=self._skill_linker,
             country_of_user=self._explore_state.country_of_user,
+            semantic_guardrails=DecisionGuardrails(bundle, logger=self.logger),
             logger=self.logger,
         )
 

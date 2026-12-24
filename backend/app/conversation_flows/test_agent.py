@@ -35,6 +35,7 @@ def _given_offline_stages(monkeypatch) -> ScriptedExtractor:
     extractor = ScriptedExtractor()
     monkeypatch.setattr(flow_agent_module, "LLMExtractor", lambda bundle, logger=None: extractor)
     monkeypatch.setattr(flow_agent_module, "DecisionGatedExtractor", lambda bundle, inner, logger=None: inner)
+    monkeypatch.setattr(flow_agent_module, "DecisionGuardrails", lambda bundle, logger=None: None)
     monkeypatch.setattr(flow_agent_module, "LLMInterviewer",
                         lambda bundle, logger=None: LLMInterviewer(bundle, llm_factory=InterviewerLLMFactory()))
     return extractor

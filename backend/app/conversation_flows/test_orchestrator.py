@@ -7,7 +7,7 @@ and the skill linker are doubles, so nothing leaves the process and every run is
 """
 import pytest
 
-from app.agent.agent_types import AgentInput, AgentOutput
+from app.agent.agent_types import AgentInput, AgentOutput, LLMStats
 from app.conversation_flows._test_agent_doubles import (
     FakeSkillLinker,
     InterviewerLLMFactory,
@@ -16,7 +16,8 @@ from app.conversation_flows._test_agent_doubles import (
 )
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.llm.structured_call import MAX_PARSE_ATTEMPTS
-from app.conversation_flows.orchestrator import MAX_CONSECUTIVE_LLM_FAILURES, ConversationFlowOrchestrator
+from app.conversation_flows.orchestrator import MAX_CONSECUTIVE_LLM_FAILURES, RETRY_FEEDBACK, ConversationFlowOrchestrator
+from app.conversation_flows.stages import guardrails
 from app.conversation_flows.stages._test_fixtures import (
     SELF,
     WAGED,
@@ -32,6 +33,7 @@ from app.conversation_flows.state import (
     ConversationFlowState,
     TurnTrace,
     InterviewerOutput,
+    NextDirective,
 )
 from app.conversation_memory.conversation_memory_types import ConversationTurn
 from app.countries import Country
@@ -44,6 +46,29 @@ WASHING_CARS = "Washing cars at a garage"
 SELLING_TOMATOES = "Selling tomatoes at the market"
 
 
+class ScriptedSemanticGuardrails:
+    """
+    Stands in for the decision model's checks on a draft. It finds the scripted violations in the drafts of depth
+    moves, one list per draft, and nothing in any other draft.
+    """
+
+    def __init__(self, *depth_violations: list[str], error: str = "") -> None:
+        self._depth_violations = list(depth_violations)
+        self._error = error
+        self.drafts: list[str] = []
+
+    async def check(self, *,
+                    state: ConversationFlowState,
+                    directive: NextDirective,
+                    draft: str) -> tuple[list[str], list[LLMStats]]:
+        del state
+        self.drafts.append(draft)
+        found = (self._depth_violations.pop(0)
+                 if directive.action == "ASK_DEPTH" and self._depth_violations else [])
+        return found, [LLMStats(prompt_token_count=1, response_token_count=0, response_time_in_sec=0.1,
+                                model_kind="decision", error=self._error)]
+
+
 class _Interview:  # pylint: disable=too-many-instance-attributes  # a driver: it holds a whole interview
     """
     Drives a whole interview through the orchestrator, keeping the conversation history as the
@@ -52,7 +77,8 @@ class _Interview:  # pylint: disable=too-many-instance-attributes  # a driver: i
 
     def __init__(self, bundle: FlowBundle, *,
                  linker: FakeSkillLinker | None = None,
-                 llm_factory: InterviewerLLMFactory | None = None) -> None:
+                 llm_factory: InterviewerLLMFactory | None = None,
+                 semantic_guardrails: "ScriptedSemanticGuardrails | None" = None) -> None:
         self.bundle = bundle
         self.state = ConversationFlowState.new(SESSION_ID, bundle)
         self.linker = linker or FakeSkillLinker()
@@ -67,6 +93,7 @@ class _Interview:  # pylint: disable=too-many-instance-attributes  # a driver: i
             planner=YamlFlowPlanner(bundle),
             skill_linker=self.linker,
             country_of_user=Country.KENYA,
+            semantic_guardrails=semantic_guardrails,
         )
 
     async def open(self) -> str:
@@ -358,6 +385,103 @@ class TestGuardrailRecovery:
         assert given_llm.call_count - given_calls_before == MAX_PARSE_ATTEMPTS
         # AND expect the turn to count as failed, for the circuit breaker
         assert given_interview.traces[-1].is_error_turn is True
+
+
+class TestSemanticGuardrails:
+    """Tests for the decision model's checks on the drafts the deterministic checks let through."""
+
+    @staticmethod
+    async def _reach_an_adapted_question(interview: _Interview) -> str:
+        await interview.open()
+        await interview.say("I washed cars at a garage",
+                            fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+        return await interview.say("That is all", fake_extraction(intent="NO_MORE_INFO"))
+
+    @pytest.mark.asyncio
+    async def test_a_draft_that_breaks_a_rule_is_composed_once_more_with_that_rule_spelled_out(
+            self, given_bundle_with_a_fixed_opener: FlowBundle):
+        # GIVEN checks that find the first depth draft in another language, and nothing wrong after that
+        given_checks = ScriptedSemanticGuardrails([guardrails.OTHER_LANGUAGE_VIOLATION])
+        given_llm = InterviewerLLMFactory()
+        given_interview = _Interview(given_bundle_with_a_fixed_opener, llm_factory=given_llm,
+                                     semantic_guardrails=given_checks)
+
+        # WHEN the interview reaches an adapted question
+        actual_message = await self._reach_an_adapted_question(given_interview)
+
+        # THEN expect the retried draft to be what the person reads
+        actual_trace = given_interview.traces[-1]
+        assert actual_message == given_checks.drafts[-1]
+        assert actual_trace.guardrail.used_fallback is False
+        # AND expect the retry to have been told which rule the first draft broke
+        assert RETRY_FEEDBACK[guardrails.OTHER_LANGUAGE_VIOLATION] in given_llm.prompts[-1]
+        # AND expect the decision calls in the turn's stats
+        assert [stats.model_kind for stats in actual_trace.llm_calls].count("decision") == 2
+
+    @pytest.mark.asyncio
+    async def test_a_draft_that_breaks_a_rule_twice_falls_back_to_the_flows_own_question(
+            self, given_bundle_with_a_fixed_opener: FlowBundle):
+        # GIVEN checks that find a paraphrased repeat in both depth drafts
+        given_checks = ScriptedSemanticGuardrails([guardrails.PARAPHRASED_REPEAT_VIOLATION],
+                                                  [guardrails.PARAPHRASED_REPEAT_VIOLATION])
+        given_interview = _Interview(given_bundle_with_a_fixed_opener, semantic_guardrails=given_checks)
+
+        # WHEN the interview reaches an adapted question
+        actual_message = await self._reach_an_adapted_question(given_interview)
+
+        # THEN expect the flow's own depth fallback, with the violation recorded
+        assert actual_message == given_bundle_with_a_fixed_opener.flow.config.depth.fallbacks[0].replace(
+            "{title}", WASHING_CARS)
+        assert given_interview.traces[-1].guardrail.used_fallback is True
+        assert given_interview.traces[-1].guardrail.violations == [guardrails.PARAPHRASED_REPEAT_VIOLATION]
+
+    @pytest.mark.asyncio
+    async def test_a_fixed_move_is_not_checked(self, given_bundle_with_a_fixed_opener: FlowBundle):
+        # GIVEN checks on every draft
+        given_checks = ScriptedSemanticGuardrails()
+        given_interview = _Interview(given_bundle_with_a_fixed_opener, semantic_guardrails=given_checks)
+
+        # WHEN the interview opens with a fixed opener
+        await given_interview.open()
+
+        # THEN expect no check, as the wording comes from the flow
+        assert not given_checks.drafts
+
+    @pytest.mark.asyncio
+    async def test_a_draft_the_deterministic_checks_rejected_is_not_checked(
+            self, given_bundle_with_a_fixed_opener: FlowBundle):
+        # GIVEN an Interviewer whose first adapted draft is empty, and checks on every draft
+        given_llm = InterviewerLLMFactory(
+            answer=lambda call: InterviewerOutput(
+                message="" if call == 1 else "What did you do first that day?").model_dump_json())
+        given_checks = ScriptedSemanticGuardrails()
+        given_interview = _Interview(given_bundle_with_a_fixed_opener, llm_factory=given_llm,
+                                     semantic_guardrails=given_checks)
+
+        # WHEN the interview reaches an adapted question
+        await self._reach_an_adapted_question(given_interview)
+
+        # THEN expect only the retried draft to be checked, not the empty one
+        assert given_checks.drafts == ["What did you do first that day?"]
+
+    @pytest.mark.asyncio
+    async def test_a_failed_check_lets_the_draft_through_without_counting_as_a_failed_turn(
+            self, given_bundle_with_a_fixed_opener: FlowBundle):
+        # GIVEN checks whose decision call fails on every draft
+        given_checks = ScriptedSemanticGuardrails(error="the decision call timed out after 2.0s")
+        given_llm = InterviewerLLMFactory()
+        given_interview = _Interview(given_bundle_with_a_fixed_opener, llm_factory=given_llm,
+                                     semantic_guardrails=given_checks)
+
+        # WHEN the interview reaches an adapted question
+        actual_message = await self._reach_an_adapted_question(given_interview)
+
+        # THEN expect the draft to be sent as it was, with no retry
+        assert actual_message == given_checks.drafts[-1]
+        assert given_interview.traces[-1].guardrail.used_fallback is False
+        # AND expect the turn not to count as failed
+        assert given_interview.traces[-1].is_error_turn is False
+        assert given_interview.state.turn_tracking.consecutive_llm_failures == 0
 
 
 class TestTheCircuitBreaker:
