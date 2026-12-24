@@ -1,3 +1,4 @@
+import logging
 import os
 import shutil
 import tempfile
@@ -6,12 +7,15 @@ import pytest
 
 from app.agent.agent_director.abstract_agent_director import ConversationPhase
 from app.application_state import ApplicationState
+from app.conversation_flows.state import ConversationFlowExperience
+from app.conversation_flows.state_updates import diff_flow_state, linked_skills_update
+from app.store.in_memory_application_state_store import InMemoryApplicationStateStore
 from app.store.json_application_state_store import JSONApplicationStateStore
 from common_libs.test_utilities import get_random_session_id
 
 
-@pytest.fixture
-def temp_json_dir():
+@pytest.fixture(name="temp_json_dir")
+def _temp_json_dir():
     """Create a temporary directory for JSON files"""
     temp_dir = tempfile.mkdtemp()
     yield temp_dir
@@ -20,8 +24,8 @@ def temp_json_dir():
         shutil.rmtree(temp_dir)
 
 
-@pytest.fixture
-def mock_application_state():
+@pytest.fixture(name="mock_application_state")
+def _mock_application_state():
     """Create a mock ApplicationState for testing"""
     return ApplicationState.new_state(session_id=get_random_session_id())
 
@@ -153,10 +157,6 @@ async def test_json_store_delete_state(temp_json_dir, mock_application_state):
 @pytest.mark.asyncio
 async def test_json_and_in_memory_stores_support_update_state_and_non_overwrite_flow_state(temp_json_dir):
     """Both JSONApplicationStateStore and InMemoryApplicationStateStore support partial updates and preserve flow state on save_state."""
-    from app.conversation_flows.state import ConversationFlowExperience
-    from app.conversation_flows.state_updates import diff_flow_state, linked_skills_update
-    from app.store.in_memory_application_state_store import InMemoryApplicationStateStore
-
     for store in (JSONApplicationStateStore(temp_json_dir), InMemoryApplicationStateStore()):
         # GIVEN a conversation flow session with one experience
         given_session_id = get_random_session_id()
@@ -193,3 +193,72 @@ async def test_json_and_in_memory_stores_support_update_state_and_non_overwrite_
         assert actual_after_update.conversation_flow_state.turn_tracking.questions_used == 42
         assert actual_after_update.conversation_flow_state.experiences[0].skills_linked is True
         assert actual_after_update.conversation_flow_state.experiences[0].normalized_title == "Car Washer"
+
+
+@pytest.mark.asyncio
+async def test_in_memory_store_get_state_returns_detached_copy():
+    """get_state() returns a deep copy so mutating it and calling save_state() preserves insert-only flow state."""
+    # GIVEN an InMemoryApplicationStateStore with a saved conversation flow state
+    store = InMemoryApplicationStateStore()
+    given_session_id = get_random_session_id()
+    given_state = ApplicationState.new_state(session_id=given_session_id, conversation_flow_id="compass_lite")
+    await store.save_state(given_state)
+
+    # AND getting a nonexistent session returns None
+    assert await store.get_state(given_session_id + 1) is None
+
+    # WHEN a caller loads the state, mutates conversation_flow_state in place, and calls save_state()
+    loaded_state = await store.get_state(given_session_id)
+    assert loaded_state is not None
+    loaded_state.conversation_flow_state.turn_tracking.questions_used = 99
+    await store.save_state(loaded_state)
+
+    # THEN the stored conversation_flow_state preserves the original insert-only value
+    actual_state = await store.get_state(given_session_id)
+    assert actual_state is not None
+    assert actual_state.conversation_flow_state.turn_tracking.questions_used == 0
+
+
+@pytest.mark.asyncio
+async def test_json_store_save_state_recovers_from_corrupt_existing_file(temp_json_dir, caplog):
+    """save_state() recovers from a truncated/corrupt existing JSON file and overwrites it cleanly."""
+    # GIVEN a JSON store with a truncated/corrupt state.json file on disk
+    store = JSONApplicationStateStore(temp_json_dir)
+    given_session_id = get_random_session_id()
+    given_state = ApplicationState.new_state(session_id=given_session_id, conversation_flow_id="compass_lite")
+    given_state.conversation_flow_state.turn_tracking.questions_used = 7
+
+    session_dir = os.path.join(temp_json_dir, str(given_session_id))
+    os.makedirs(session_dir, exist_ok=True)
+    with open(os.path.join(session_dir, "state.json"), "w", encoding="utf-8") as f:
+        f.write("{truncated json")
+
+    # WHEN save_state() is called with a new valid snapshot
+    with caplog.at_level(logging.WARNING):
+        await store.save_state(given_state)
+
+    # THEN a warning is logged and the state is saved cleanly without raising JSONDecodeError
+    assert any("corrupt" in record.message for record in caplog.records)
+    actual_state = await store.get_state(given_session_id)
+    assert actual_state is not None
+    assert actual_state.conversation_flow_state.turn_tracking.questions_used == 7
+
+
+@pytest.mark.asyncio
+async def test_json_store_overwrite_insert_only_replaces_flow_state(temp_json_dir):
+    """JSONApplicationStateStore(overwrite_insert_only=True).save_state() replaces existing conversation_flow_state."""
+    # GIVEN a JSON store with overwrite_insert_only=True and an existing saved flow state
+    store = JSONApplicationStateStore(temp_json_dir, overwrite_insert_only=True)
+    given_session_id = get_random_session_id()
+    given_initial_state = ApplicationState.new_state(session_id=given_session_id, conversation_flow_id="compass_lite")
+    await store.save_state(given_initial_state)
+
+    # WHEN save_state() is called again with an updated conversation_flow_state
+    given_updated_state = ApplicationState.new_state(session_id=given_session_id, conversation_flow_id="compass_lite")
+    given_updated_state.conversation_flow_state.turn_tracking.questions_used = 15
+    await store.save_state(given_updated_state)
+
+    # THEN the stored conversation_flow_state is replaced with the new snapshot
+    actual_state = await store.get_state(given_session_id)
+    assert actual_state is not None
+    assert actual_state.conversation_flow_state.turn_tracking.questions_used == 15

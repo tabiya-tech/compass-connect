@@ -22,11 +22,12 @@ class InMemoryApplicationStateStore(ApplicationStateStore):
         self._store: dict[int, ApplicationState] = {}
         self._logger = logging.getLogger(self.__class__.__name__)
 
-    async def get_state(self, session_id: int) -> ApplicationState:
+    async def get_state(self, session_id: int) -> ApplicationState | None:
         """
         Get the application state for a session.
         """
-        return self._store.get(session_id)
+        state = self._store.get(session_id)
+        return state.model_copy(deep=True) if state is not None else None
 
     async def save_state(self, state: ApplicationState):
         """

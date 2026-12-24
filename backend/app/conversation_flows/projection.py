@@ -32,11 +32,13 @@ def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
     (such as ``GET /experiences``) called before the next turn projects ``flow_state``.
 
     Only updates experiences that already exist in ``target`` and do not yet have ``top_skills``, so
-    post-interview user edits in ``target.explored_experiences`` are never overwritten.
+    post-interview user edits in ``target.explored_experiences`` and ``target.deleted_experiences``
+    are never overwritten.
     """
     if target.explored_experiences is None:
         return
     explored_by_uuid = {experience.uuid: experience for experience in target.explored_experiences}
+    deleted_by_uuid = {experience.uuid: experience for experience in target.deleted_experiences}
     for flow_experience in flow_state.experiences:
         if not flow_experience.skills_linked:
             continue
@@ -48,13 +50,14 @@ def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
         exp_state.experience.remaining_skills = list(entity.remaining_skills)
         if entity.normalized_experience_title:
             exp_state.experience.normalized_experience_title = entity.normalized_experience_title
-        explored = explored_by_uuid.get(flow_experience.uuid)
-        if explored is not None and not explored.top_skills:
-            editable = get_editable_experience(entity)
-            explored.top_skills = editable.top_skills
-            explored.remaining_skills = editable.remaining_skills
-            if editable.normalized_experience_title:
-                explored.normalized_experience_title = editable.normalized_experience_title
+        for editable_target in (explored_by_uuid.get(flow_experience.uuid),
+                                deleted_by_uuid.get(flow_experience.uuid)):
+            if editable_target is not None and not editable_target.top_skills:
+                editable = get_editable_experience(entity)
+                editable_target.top_skills = editable.top_skills
+                editable_target.remaining_skills = editable.remaining_skills
+                if editable.normalized_experience_title:
+                    editable_target.normalized_experience_title = editable.normalized_experience_title
 
 
 def project_to_explore_state(flow_state: ConversationFlowState,

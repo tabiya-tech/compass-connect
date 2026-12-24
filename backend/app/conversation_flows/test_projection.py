@@ -231,3 +231,56 @@ class TestSyncLinkedSkillsToExploreState:
         # THEN expect the user's edits and existing skills to remain intact
         assert given_explore_state.explored_experiences[0].experience_title == given_edited_title
         assert [skill for _, skill in given_explore_state.explored_experiences[0].top_skills] == [given_skill]
+
+    def test_newly_linked_skills_are_synced_to_deleted_experience_without_skills(self):
+        # GIVEN an experience projected before background linking completed
+        given_flow_state = _given_flow_state(make_experience(WASHING_CARS, WAGED))
+        given_experience = given_flow_state.experiences[0]
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+        # AND the user deleted the experience before linking finished
+        deleted = given_explore_state.explored_experiences.pop(0)
+        given_explore_state.deleted_experiences.append(deleted)
+        # AND background linking then populated skills on conversation_flow_state
+        given_top_skill = a_skill("clean vehicles")
+        given_remaining_skill = a_skill("handle customer complaints")
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.top_skills = [given_top_skill]
+        given_experience.remaining_skills = [given_remaining_skill]
+        given_experience.normalized_title = "Car Washer"
+
+        # WHEN syncing linked skills into explore state
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect the deleted experience to receive the linked skills and normalized title
+        actual_deleted = given_explore_state.deleted_experiences[0]
+        assert [skill for _, skill in actual_deleted.top_skills] == [given_top_skill]
+        assert [skill for _, skill in actual_deleted.remaining_skills] == [given_remaining_skill]
+        assert actual_deleted.normalized_experience_title == "Car Washer"
+
+    def test_does_not_overwrite_deleted_experience_that_already_has_user_edited_skills(self):
+        # GIVEN an experience projected before background linking completed
+        given_flow_state = _given_flow_state(make_experience(WASHING_CARS, WAGED))
+        given_experience = given_flow_state.experiences[0]
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+        # AND the user added their own skill and deleted the experience before linking finished
+        given_user_skill = a_skill("user edited skill")
+        deleted = given_explore_state.explored_experiences.pop(0)
+        deleted.top_skills = [(0, given_user_skill)]
+        deleted.normalized_experience_title = "Custom Car Washer"
+        given_explore_state.deleted_experiences.append(deleted)
+        # AND background linking then populated different skills on conversation_flow_state
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.top_skills = [a_skill("linked skill")]
+        given_experience.remaining_skills = [a_skill("linked remaining skill")]
+        given_experience.normalized_title = "Car Washer"
+
+        # WHEN syncing linked skills into explore state
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect the deleted experience's user edits to remain intact
+        actual_deleted = given_explore_state.deleted_experiences[0]
+        assert [skill for _, skill in actual_deleted.top_skills] == [given_user_skill]
+        assert actual_deleted.remaining_skills == []
+        assert actual_deleted.normalized_experience_title == "Custom Car Washer"

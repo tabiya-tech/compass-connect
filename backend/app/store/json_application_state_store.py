@@ -32,12 +32,15 @@ class JSONApplicationStateStore(ApplicationStateStore):
     Each session is stored in a separate file named export-{session_id}.json.
     """
 
-    def __init__(self, directory_path: str):
+    def __init__(self, directory_path: str, overwrite_insert_only: bool = False):
         """
         Initialize the JSON application state store.
         :param directory_path: The directory where JSON files will be stored
+        :param overwrite_insert_only: If True, save_state() overwrites insert-only state parts
+            instead of preserving existing values (useful for full-snapshot exports).
         """
         self._directory_path = directory_path
+        self._overwrite_insert_only = overwrite_insert_only
         os.makedirs(self._directory_path, exist_ok=True)
         self._logger = logging.getLogger(self.__class__.__name__)
 
@@ -54,10 +57,10 @@ class JSONApplicationStateStore(ApplicationStateStore):
         :return: The state, or None if not found
         """
         file_path = self._get_file_path(session_id)
-        self._logger.debug(f"Reading state for session id {session_id} from JSON file: {file_path}")
+        self._logger.debug("Reading state for session id %s from JSON file: %s", session_id, file_path)
 
         if not os.path.exists(file_path):
-            self._logger.warning(f"State file for session {session_id} does not exist: {file_path}")
+            self._logger.warning("State file for session %s does not exist: %s", session_id, file_path)
             return None
 
         try:
@@ -87,21 +90,30 @@ class JSONApplicationStateStore(ApplicationStateStore):
                     ) if state_dict.get('conversation_flow_state') else None
                 )
         except (json.JSONDecodeError, FileNotFoundError) as e:
-            self._logger.error(f"Error reading state file for session {session_id}: {e}")
+            self._logger.error("Error reading state file for session %s: %s", session_id, e)
             return None
 
     async def save_state(self, state: ApplicationState):
         """
         Save a state to a JSON file.
         Insert-only state parts are preserved from the existing file when present (matching
-        ``DatabaseApplicationStateStore``'s ``$setOnInsert`` semantics); all other parts overwrite in full.
+        ``DatabaseApplicationStateStore``'s ``$setOnInsert`` semantics) unless
+        ``overwrite_insert_only`` is True; all other parts overwrite in full.
         :param state: The state to save
         """
         file_path = self._get_file_path(state.session_id)
         existing_dict: dict[str, Any] = {}
-        if os.path.exists(file_path):
-            with open(file_path, 'r', encoding='utf-8') as f:
-                existing_dict = json.load(f)
+        if not self._overwrite_insert_only and os.path.exists(file_path):
+            try:
+                with open(file_path, 'r', encoding='utf-8') as f:
+                    existing_dict = json.load(f)
+            except json.JSONDecodeError as e:
+                self._logger.warning(
+                    "Existing state file for session %s is corrupt (%s); overwriting with new snapshot",
+                    state.session_id,
+                    e,
+                )
+                existing_dict = {}
 
         state_dict: dict[str, Any] = {"session_id": state.session_id}
         for field_name in ApplicationState.model_fields:
@@ -116,11 +128,11 @@ class JSONApplicationStateStore(ApplicationStateStore):
                 state_dict[field_name] = _json_safe(serialize_state_part(part))
 
         try:
-            self._logger.debug(f"Saving state for session id {state.session_id} to JSON file: {file_path}")
+            self._logger.debug("Saving state for session id %s to JSON file: %s", state.session_id, file_path)
             with open(file_path, 'w', encoding='utf-8') as f:
                 json.dump(state_dict, f, indent=2)
         except Exception as e:
-            self._logger.error(f"Error saving state for session {state.session_id}: {e}")
+            self._logger.error("Error saving state for session %s: %s", state.session_id, e)
             raise
 
     async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
@@ -164,8 +176,8 @@ class JSONApplicationStateStore(ApplicationStateStore):
                 os.remove(file_path)
                 return True
             return False
-        except Exception as e:
-            self._logger.error(f"Error deleting state file for session {session_id}: {e}")
+        except OSError as e:
+            self._logger.error("Error deleting state file for session %s: %s", session_id, e)
             return False
 
     async def get_all_session_ids(self) -> AsyncGenerator[int, None]:
@@ -181,6 +193,6 @@ class JSONApplicationStateStore(ApplicationStateStore):
                 filename = os.path.basename(file_path)
                 session_id = int(filename)
                 yield session_id
-            except Exception as e:
-                self._logger.error(f"Error parsing session ID from file {file_path}: {e}")
+            except ValueError as e:
+                self._logger.error("Error parsing session ID from file %s: %s", file_path, e)
                 continue
