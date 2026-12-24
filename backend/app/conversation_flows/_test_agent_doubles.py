@@ -171,6 +171,8 @@ class InterviewerLLM(LLM):
 
     async def generate_content(self, llm_input: LLMInput | str,
                                response_schema: type[BaseModel] | None = None) -> LLMResponse:
+        self._factory.prompts.append(llm_input if isinstance(llm_input, str)
+                                     else "\n".join(turn.content for turn in llm_input.turns))
         return LLMResponse(text=self._factory.next_answer(),
                            prompt_token_count=FAKE_PROMPT_TOKENS,
                            response_token_count=FAKE_RESPONSE_TOKENS)
@@ -211,6 +213,8 @@ class InterviewerLLMFactory:
         :param answer: Given the number of the call (1, 2, ...), the raw text the model answers with.
         """
         self.call_count = 0
+        self.prompts: list[str] = []
+        """What each call was asked, oldest first."""
         self._answer = answer or (lambda call: InterviewerOutput(
             message=DISTINCT_QUESTIONS[(call - 1) % len(DISTINCT_QUESTIONS)]).model_dump_json())
 

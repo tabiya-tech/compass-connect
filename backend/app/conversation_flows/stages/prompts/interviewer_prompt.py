@@ -129,8 +129,13 @@ def _render_additional_instructions(flow: FlowConfig) -> str:
     return "\n\n".join(["# Also", flow.guidance.additional_instructions])
 
 
+def language_of(region: RegionContextConfig) -> str:
+    """The language every message must be written in, by name when the region gives one. Shared with Stage 6."""
+    return region.language or f"the language whose code is `{region.locale.partition('-')[0]}`"
+
+
 def _render_region(region: RegionContextConfig) -> str:
-    language = region.language or f"the language whose code is `{region.locale.partition('-')[0]}`"
+    language = language_of(region)
     lines = ["# Where you are", "",
              f"- Region: {region.region}",
              f"- Locale: {region.locale}. Write every message, the opening one included, only in {language}, "
