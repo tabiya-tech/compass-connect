@@ -945,9 +945,19 @@ describe("ExperiencesDrawer", () => {
       expect(actualError).toBeInTheDocument();
       expect(actualError).toHaveAttribute("role", "alert");
       expect(screen.queryByTestId(DATA_TEST_ID.LINKING_SKILLS_STATUS)).not.toBeInTheDocument();
+      // AND expect the experience that was not linked not to look in progress
+      expect(screen.queryByText("Finding skills…")).not.toBeInTheDocument();
+      expect(screen.getByText("No skills discovered yet")).toBeInTheDocument();
       // AND expect DownloadReportDropdown and ShareReportButton to remain disabled
       await waitFor(() => {
-        expect(DownloadReportDropdown).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }), {});
+        expect(DownloadReportDropdown).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            disabled: true,
+            // AND expect the tooltip to say that it failed, not that it is still in progress
+            disabledTooltip: i18n.t("experiences.experiencesDrawer.linkingSkillsFailedDownloadDisabled"),
+          }),
+          {}
+        );
       });
       expect(ShareReportButton).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }), {});
 

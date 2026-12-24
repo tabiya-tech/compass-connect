@@ -380,9 +380,11 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     conversationConductedAt={conversationConductedAt}
                     disabled={disableDownloadButton}
                     disabledTooltip={
-                      hasLinkingExperiences || linkingSkillsFailed
-                        ? t("experiences.experiencesDrawer.linkingSkillsDownloadDisabled")
-                        : undefined
+                      showLinkingError
+                        ? t("experiences.experiencesDrawer.linkingSkillsFailedDownloadDisabled")
+                        : hasLinkingExperiences
+                          ? t("experiences.experiencesDrawer.linkingSkillsDownloadDisabled")
+                          : undefined
                     }
                     outputConfig={outputConfig}
                   />
@@ -502,6 +504,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     icon={<WorkIcon />}
                     title={ReportContent.SALARY_WORK_TITLE}
                     experiences={groupedExperiences.salaryWorkExperiences}
+                    linkingSkillsFailed={showLinkingError}
                     onEditExperience={handleEditExperience}
                     onDeleteExperience={handleDeleteExperience}
                     onRestoreToOriginalExperience={handleRequestRestoreToOriginalExperience}
@@ -510,6 +513,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     icon={<VolunteerActivismIcon />}
                     title={ReportContent.UNPAID_WORK_TITLE}
                     experiences={groupedExperiences.unpaidWorkExperiences}
+                    linkingSkillsFailed={showLinkingError}
                     onEditExperience={handleEditExperience}
                     onDeleteExperience={handleDeleteExperience}
                     onRestoreToOriginalExperience={handleRequestRestoreToOriginalExperience}
@@ -518,6 +522,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     icon={<SchoolIcon />}
                     title={ReportContent.TRAINEE_WORK_TITLE}
                     experiences={groupedExperiences.traineeWorkExperiences}
+                    linkingSkillsFailed={showLinkingError}
                     onEditExperience={handleEditExperience}
                     onDeleteExperience={handleDeleteExperience}
                     onRestoreToOriginalExperience={handleRequestRestoreToOriginalExperience}
@@ -526,6 +531,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     icon={<QuizIcon />}
                     title={ReportContent.UNCATEGORIZED_TITLE}
                     experiences={groupedExperiences.uncategorizedExperiences}
+                    linkingSkillsFailed={showLinkingError}
                     tooltipText={t("experiences.experiencesDrawer.uncategorizedTooltip")}
                     onEditExperience={handleEditExperience}
                     onDeleteExperience={handleDeleteExperience}

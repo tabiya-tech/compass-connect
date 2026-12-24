@@ -637,7 +637,8 @@
       "educationLabel": "ELIMU",
       "experiencesAndSkillsLabel": "UZOEFU NA UJUZI",
       "linkingSkillsInProgress": "Tunaandaa ujuzi wako — kupakua kutakuwa tayari hivi karibuni…",
-      "linkingSkillsDownloadDisabled": "Ujuzi wako bado unaandaliwa. Utaweza kupakua ripoti yako mara tu utakapokuwa tayari."
+      "linkingSkillsDownloadDisabled": "Ujuzi wako bado unaandaliwa. Utaweza kupakua ripoti yako mara tu utakapokuwa tayari.",
+      "linkingSkillsFailedDownloadDisabled": "Hatukuweza kumaliza kupata ujuzi wako wote. Jaribu tena ili kupakua ripoti yako."
     },
     "report": {
       "skillsReportTitle": "Ripoti ya Ujuzi",

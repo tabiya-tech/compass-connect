@@ -655,7 +655,8 @@
       "educationLabel": "EDUCACIÓN",
       "experiencesAndSkillsLabel": "EXPERIENCIAS Y HABILIDADES",
       "linkingSkillsInProgress": "Preparando tus habilidades — la descarga estará lista en breve…",
-      "linkingSkillsDownloadDisabled": "Tus habilidades todavía se están preparando. Podrás descargar tu informe en cuanto estén listas."
+      "linkingSkillsDownloadDisabled": "Tus habilidades todavía se están preparando. Podrás descargar tu informe en cuanto estén listas.",
+      "linkingSkillsFailedDownloadDisabled": "No pudimos terminar de encontrar todas tus habilidades. Intentá de nuevo para descargar tu informe."
     },
     "report": {
       "skillsReportTitle": "Informe de habilidades",

@@ -67,6 +67,8 @@ export const MENU_ITEM_TEXT = {
 
 interface ExperienceProps {
   experience: Experience;
+  /** Linking has stopped without finishing, so an experience still in LINKING_RANKING is not in progress */
+  linkingSkillsFailed?: boolean;
   onEdit?: (experience: Experience) => void;
   onDelete?: (experience: Experience) => void;
   onRestoreToOriginal?: (experience: Experience) => void;
@@ -76,7 +78,13 @@ export const capitalizeFirstLetter = (string: string): string => {
   return string.charAt(0).toUpperCase() + string.slice(1);
 };
 
-const ExperiencesDrawerContent: React.FC<ExperienceProps> = ({ experience, onEdit, onDelete, onRestoreToOriginal }) => {
+const ExperiencesDrawerContent: React.FC<ExperienceProps> = ({
+  experience,
+  linkingSkillsFailed = false,
+  onEdit,
+  onDelete,
+  onRestoreToOriginal,
+}) => {
   const theme = useTheme();
   const { t } = useTranslation();
   const appName = getProductName();
@@ -226,7 +234,7 @@ const ExperiencesDrawerContent: React.FC<ExperienceProps> = ({ experience, onEdi
         gap={2}
         data-testid={DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_CONTAINER}
       >
-        {experience.exploration_phase === DiveInPhase.LINKING_RANKING ? (
+        {experience.exploration_phase === DiveInPhase.LINKING_RANKING && !linkingSkillsFailed ? (
           <Box
             display="flex"
             flexDirection="column"

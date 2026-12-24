@@ -655,7 +655,8 @@
       "educationLabel": "EDUCAÇÃO",
       "experiencesAndSkillsLabel": "EXPERIÊNCIAS E COMPETÊNCIAS",
       "linkingSkillsInProgress": "A preparar as suas competências — poderá descarregar em breve…",
-      "linkingSkillsDownloadDisabled": "As suas competências ainda estão a ser preparadas. Poderá descarregar o seu relatório assim que estiverem prontas."
+      "linkingSkillsDownloadDisabled": "As suas competências ainda estão a ser preparadas. Poderá descarregar o seu relatório assim que estiverem prontas.",
+      "linkingSkillsFailedDownloadDisabled": "Não foi possível terminar de encontrar todas as suas competências. Tente novamente para descarregar o seu relatório."
     },
     "report": {
       "skillsReportTitle": "Relatório de Competências",

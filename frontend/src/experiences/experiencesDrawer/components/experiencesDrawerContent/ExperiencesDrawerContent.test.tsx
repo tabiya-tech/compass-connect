@@ -243,6 +243,31 @@ describe("ReportDrawerContent", () => {
     expect(screen.queryByText("No skills discovered yet")).not.toBeInTheDocument();
   });
 
+  test("should not look in progress when linking failed for an experience in LINKING_RANKING", () => {
+    // GIVEN an experience whose skills could not be linked
+    const givenUnlinkedExperience = {
+      ...mockExperiences[0],
+      top_skills: [],
+      exploration_phase: DiveInPhase.LINKING_RANKING,
+    };
+
+    // WHEN the component is rendered after the linking failed
+    render(
+      <ExperiencesDrawerContent
+        experience={givenUnlinkedExperience}
+        linkingSkillsFailed
+        onEdit={jest.fn()}
+        onDelete={jest.fn()}
+      />
+    );
+
+    // THEN expect no loading indicator
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING)).not.toBeInTheDocument();
+    // AND expect the experience to be shown without skills
+    expect(screen.getByText("No skills discovered yet")).toBeInTheDocument();
+  });
+
   test("should show skill description when chip is clicked", () => {
     // GIVEN the ExperiencesDrawerContent component
     const givenReportDrawerContent = (

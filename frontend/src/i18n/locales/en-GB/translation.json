@@ -655,7 +655,8 @@
       "educationLabel": "EDUCATION",
       "experiencesAndSkillsLabel": "EXPERIENCES AND SKILLS",
       "linkingSkillsInProgress": "Preparing your skills — download will be ready shortly…",
-      "linkingSkillsDownloadDisabled": "Your skills are still being prepared. You can download your report as soon as they're ready."
+      "linkingSkillsDownloadDisabled": "Your skills are still being prepared. You can download your report as soon as they're ready.",
+      "linkingSkillsFailedDownloadDisabled": "We couldn't finish finding all your skills. Try again to download your report."
     },
     "report": {
       "skillsReportTitle": "Skills Report",
