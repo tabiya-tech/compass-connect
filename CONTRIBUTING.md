@@ -109,6 +109,18 @@ Test outputs are saved to `backend/evaluation_tests/test_output/`, in one timest
 
 </details>
 
+## Adding an Agent Skill
+
+Skills are reusable instructions that AI coding agents load when a task calls for them. They live in `.agents/skills/`, one folder per skill, and are shared by everyone who works on the repository. Tools such as Codex, Gemini CLI and GitHub Copilot read that directory directly. Claude Code reads `.claude/skills`, which is a symlink to it.
+
+1. Create `.agents/skills/<skill-name>/SKILL.md`, with a lowercase, hyphenated name.
+2. Start the file with `name` (the same as the folder) and `description` in YAML frontmatter. Agents choose a skill from its description, so say what it does and when to use it.
+3. Write the instructions below the frontmatter. Put any supporting scripts or reference files in the same folder.
+
+See [review-changes](.agents/skills/review-changes/SKILL.md) for an example. Review a skill from an outside source as carefully as code before adding it, because agents follow its instructions.
+
+On Windows, turn on symlinks (`git config core.symlinks true`, with Developer Mode enabled) before checking out the repository, or Claude Code won't find the skills.
+
 ## Commit Messages and Pull Request Titles
 
 Both your **commit messages** and your **pull request title** must follow [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):

@@ -17,7 +17,9 @@ config/.analytics_token.json
 __pycache__/
 
 CLAUDE.md
-.claude
+# Ignore local Claude Code files, but keep the link to the shared skills in .agents/skills
+**/.claude/*
+!/.claude/skills
 
 backend/offline_output/
 backend/app/agent/preference_elicitation_agent/offline_optimization/output/
