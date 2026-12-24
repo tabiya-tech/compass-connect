@@ -1,0 +1,172 @@
+# pylint: disable=missing-function-docstring  # test names describe each test
+"""Tests for pure ``conversation_flow_state`` diff and background skill-linking update builders."""
+from datetime import datetime, timezone
+
+from app.conversation_flows._test_agent_doubles import a_skill
+from app.conversation_flows.stages._test_fixtures import make_bundle
+from app.conversation_flows.state import (
+    ConversationFlowExperience,
+    ConversationFlowState,
+    next_experience_id,
+)
+from app.conversation_flows.state_updates import diff_flow_state, linked_skills_update
+from app.server_dependencies.database_collections import Collections
+
+
+class TestDiffFlowState:
+    """Tests for computing minimal MongoDB updates between two flow states."""
+
+    def test_returns_none_when_nothing_changed(self):
+        # GIVEN two identical snapshots of a flow state
+        given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
+        given_after = given_before.snapshot()
+
+        # WHEN computing the diff
+        actual_update = diff_flow_state(given_before, given_after)
+
+        # THEN expect None (no DB write needed)
+        assert actual_update is None
+
+    def test_emits_only_changed_fields_and_never_touches_created_at_or_skill_fields(self):
+        # GIVEN a flow state with one existing experience
+        given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
+        given_exp = ConversationFlowExperience(
+            experience_id=next_experience_id(given_before),
+            title="Washing cars",
+            normalized_title="washing cars",
+            experience_type="WAGED",
+            responsibilities=["Cleaned seats"],
+        )
+        given_before.experiences.append(given_exp)
+        given_after = given_before.snapshot()
+        given_original_updated_at = given_after.updated_at
+
+        # WHEN a turn updates responsibilities, turn_tracking, and marks skill_linking_status PENDING
+        given_after.turn_tracking.questions_used += 1
+        given_after.experiences[0].responsibilities.append("Vacuumed floors")
+        given_after.experiences[0].skill_linking_status = "PENDING"
+        given_now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        actual_update = diff_flow_state(given_before, given_after, updated_at=given_now)
+
+        # THEN expect a targeted update on CONVERSATION_FLOW_STATE
+        assert actual_update is not None
+        assert actual_update.collection == Collections.CONVERSATION_FLOW_STATE
+        assert actual_update.unset_fields == []
+        assert actual_update.set_fields["turn_tracking"]["questions_used"] == 1
+        assert actual_update.set_fields[f"experiences.{given_exp.uuid}.responsibilities"] == [
+            "Cleaned seats", "Vacuumed floors"
+        ]
+        assert actual_update.set_fields[f"experiences.{given_exp.uuid}.skill_linking_status"] == "PENDING"
+        assert actual_update.set_fields["updated_at"] == given_now
+        # AND expect diff_flow_state to be pure (not mutating given_after)
+        assert given_after.updated_at == given_original_updated_at
+        # AND expect untouched fields (created_at, session_id, skill fields, normalized_title) NOT to be emitted
+        assert "created_at" not in actual_update.set_fields
+        assert "session_id" not in actual_update.set_fields
+        assert f"experiences.{given_exp.uuid}.top_skills" not in actual_update.set_fields
+        assert f"experiences.{given_exp.uuid}.remaining_skills" not in actual_update.set_fields
+        assert f"experiences.{given_exp.uuid}.normalized_title" not in actual_update.set_fields
+
+    def test_requires_the_revision_it_started_from_and_increments_it(self):
+        # GIVEN a flow state that was saved by three turns
+        given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
+        given_before.turn_revision = 3
+        given_after = given_before.snapshot()
+        given_after.turn_tracking.questions_used += 1
+
+        # WHEN computing the diff
+        actual_update = diff_flow_state(given_before, given_after)
+
+        # THEN expect the update to apply only to the revision the turn started from
+        assert actual_update is not None
+        assert actual_update.filter_conditions == {"turn_revision": {"$in": [3]}}
+        assert actual_update.require_match is True
+        # AND expect it to increment the revision
+        assert actual_update.set_fields["turn_revision"] == 4
+
+    def test_the_first_revision_also_matches_a_document_without_one(self):
+        # GIVEN a flow state that was never saved by a turn that knows about revisions
+        given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
+        given_after = given_before.snapshot()
+        given_after.turn_tracking.questions_used += 1
+
+        # WHEN computing the diff
+        actual_update = diff_flow_state(given_before, given_after)
+
+        # THEN expect a missing revision to match too
+        assert actual_update is not None
+        assert actual_update.filter_conditions == {"turn_revision": {"$in": [0, None]}}
+
+    def test_emits_set_for_added_experience_and_unset_for_merged_experience(self):
+        # GIVEN a flow state with one existing experience
+        given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
+        given_removed = ConversationFlowExperience(
+            experience_id=next_experience_id(given_before),
+            title="Old job",
+            experience_type="WAGED",
+        )
+        given_before.experiences.append(given_removed)
+        given_after = given_before.snapshot()
+
+        # WHEN the old experience is removed (merged away) and a new experience is added
+        given_after.experiences.clear()
+        given_added = ConversationFlowExperience(
+            experience_id=next_experience_id(given_after),
+            title="New job",
+            experience_type="WAGED",
+        )
+        given_after.experiences.append(given_added)
+        actual_update = diff_flow_state(given_before, given_after)
+
+        # THEN expect $set for the added experience and $unset for the removed one
+        assert actual_update is not None
+        assert actual_update.set_fields[f"experiences.{given_added.uuid}"]["title"] == "New job"
+        assert actual_update.unset_fields == [f"experiences.{given_removed.uuid}"]
+
+
+class TestLinkedSkillsUpdate:
+    """Tests for building atomic background skill-linking updates."""
+
+    def test_builds_guarded_update_with_skills_and_updated_at(self):
+        # GIVEN skills found for an experience
+        given_now = datetime(2026, 12, 24, 12, 5, tzinfo=timezone.utc)
+        given_top = [a_skill("wash vehicles")]
+        given_remaining = [a_skill("wax surfaces")]
+
+        # WHEN building the linked skills update
+        actual_update = linked_skills_update(
+            "exp-uuid-1",
+            top_skills=given_top,
+            remaining_skills=given_remaining,
+            normalized_title="Car Washer",
+            updated_at=given_now,
+        )
+
+        # THEN expect a guarded $set on the experience's skill fields and updated_at only
+        assert actual_update.collection == Collections.CONVERSATION_FLOW_STATE
+        assert actual_update.filter_conditions == {
+            "experiences.exp-uuid-1": {"$exists": True},
+            "experiences.exp-uuid-1.skill_linking_status": {"$ne": "LINKED"},
+        }
+        assert actual_update.unset_fields == []
+        assert actual_update.set_fields["experiences.exp-uuid-1.skill_linking_status"] == "LINKED"
+        assert actual_update.set_fields["experiences.exp-uuid-1.normalized_title"] == "Car Washer"
+        assert len(actual_update.set_fields["experiences.exp-uuid-1.top_skills"]) == 1
+        assert len(actual_update.set_fields["experiences.exp-uuid-1.remaining_skills"]) == 1
+        assert actual_update.set_fields["updated_at"] == given_now
+        # AND expect the turn revision to be left alone, so linking never conflicts with a turn
+        assert "turn_revision" not in actual_update.set_fields
+        assert actual_update.require_match is False
+
+    def test_omits_normalized_title_when_none(self):
+        # GIVEN no normalized title from the linker
+        # WHEN building the linked skills update
+        actual_update = linked_skills_update(
+            "exp-uuid-2",
+            top_skills=[],
+            remaining_skills=[],
+            normalized_title=None,
+        )
+
+        # THEN expect normalized_title not to be overwritten
+        assert "experiences.exp-uuid-2.normalized_title" not in actual_update.set_fields

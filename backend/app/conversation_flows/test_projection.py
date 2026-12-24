@@ -5,10 +5,6 @@ Tests for the projection of the harness's experiences into the explore-experienc
 Everything downstream of the conversation (the Skills Report, ``GET /experiences``, the sidebar, the
 metrics recorder) reads that state, so what these tests assert is what those modules will see.
 """
-from datetime import datetime, timezone
-
-import pytest
-
 from app.agent.experience.timeline import Timeline
 from app.agent.experience.work_type import WorkType
 from app.agent.explore_experiences_agent_director import (
@@ -16,9 +12,8 @@ from app.agent.explore_experiences_agent_director import (
     DiveInPhase,
     ExploreExperiencesAgentDirectorState,
 )
-from app.conversation_flows._test_agent_doubles import FakeLinkedSkillsRepository, a_skill
-from app.conversation_flows.linked_skills_repository import LinkedSkills
-from app.conversation_flows.projection import merge_and_project_linked_skills, project_to_explore_state
+from app.conversation_flows._test_agent_doubles import a_skill
+from app.conversation_flows.projection import project_to_explore_state, sync_linked_skills_to_explore_state
 from app.conversation_flows.stages._test_fixtures import SELF, WAGED, make_bundle, make_experience, make_state
 from app.conversation_flows.state import ConversationFlowState
 from app.countries import Country
@@ -194,49 +189,98 @@ class TestProjectToExploreState:
             WASHING_CARS]
 
 
-class TestMergeAndProjectLinkedSkills:
-    """Tests for taking in the skills a link request found, and projecting them for every reader."""
+class TestSyncLinkedSkillsToExploreState:
+    """Tests for syncing background-linked skills from flow state into the legacy explore state."""
 
-    @pytest.mark.asyncio
-    async def test_skills_applied_are_projected(self):
-        # GIVEN a harness session with an experience the frontend's link request has linked
+    def test_newly_linked_skills_are_synced_to_explore_state(self):
+        # GIVEN an experience projected before background linking completed
         given_flow_state = _given_flow_state(make_experience(WASHING_CARS, WAGED))
-        given_experience = given_flow_state.experiences[0]
-        given_linked = LinkedSkills(session_id=SESSION_ID, experience_id=given_experience.experience_id,
-                                    experience_uuid=given_experience.uuid, linked_at=datetime.now(timezone.utc),
-                                    top_skills=[a_skill("clean vehicles")])
-        given_explore_state = _given_explore_state()
-
-        # WHEN its skills are merged and projected
-        actual_done_with = await merge_and_project_linked_skills(given_flow_state, given_explore_state,
-                                                                 FakeLinkedSkillsRepository([given_linked]))
-
-        # THEN expect the projected experience to have the skills
-        actual_entity = given_explore_state.experiences_state[given_experience.uuid].experience
-        assert actual_entity.top_skills == given_linked.top_skills
-        # AND expect the row to be done with
-        assert actual_done_with == [given_linked.experience_id]
-
-    @pytest.mark.asyncio
-    async def test_a_row_that_is_not_applied_does_not_overwrite_saved_edits(self):
-        # GIVEN a finished interview whose experience was linked by the closing turn, and projected
-        given_flow_state = _given_flow_state(make_experience(WASHING_CARS, WAGED, skills_linked=True))
         given_experience = given_flow_state.experiences[0]
         given_explore_state = _given_explore_state()
         project_to_explore_state(given_flow_state, given_explore_state)
-        # AND an edit the user saved since
+        # AND background linking then populated skills on conversation_flow_state
+        given_skill = a_skill("clean vehicles")
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.top_skills = [given_skill]
+        given_experience.normalized_title = "Car Washer"
+
+        # WHEN syncing linked skills into explore state
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect both experiences_state and explored_experiences to have the linked skills
+        actual_entity = given_explore_state.experiences_state[given_experience.uuid].experience
+        assert actual_entity.top_skills == [given_skill]
+        assert actual_entity.normalized_experience_title == "Car Washer"
+        assert [skill for _, skill in given_explore_state.explored_experiences[0].top_skills] == [given_skill]
+
+    def test_does_not_overwrite_saved_edits_when_experience_already_has_skills(self):
+        # GIVEN a projected experience that already has skills
+        given_skill = a_skill("original skill")
+        given_flow_state = _given_flow_state(make_experience(WASHING_CARS, WAGED, skills_linked=True))
+        given_flow_state.experiences[0].top_skills = [given_skill]
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+        # AND the user edited its title and skills afterwards
         given_edited_title = "Car washer at a busy garage"
         given_explore_state.explored_experiences[0].experience_title = given_edited_title
-        # AND a link request's result that arrived after the interview ended
-        given_late = LinkedSkills(session_id=SESSION_ID, experience_id=given_experience.experience_id,
-                                  experience_uuid=given_experience.uuid, linked_at=datetime.now(timezone.utc),
-                                  top_skills=[a_skill("late skill")])
+        given_flow_state.experiences[0].top_skills = [a_skill("other skill")]
 
-        # WHEN the experiences are read, which merges and projects
-        actual_done_with = await merge_and_project_linked_skills(given_flow_state, given_explore_state,
-                                                                 FakeLinkedSkillsRepository([given_late]))
+        # WHEN syncing linked skills into explore state
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
 
-        # THEN expect the saved edit to still be there
+        # THEN expect the user's edits and existing skills to remain intact
         assert given_explore_state.explored_experiences[0].experience_title == given_edited_title
-        # AND expect the late row to be done with all the same
-        assert actual_done_with == [given_late.experience_id]
+        assert [skill for _, skill in given_explore_state.explored_experiences[0].top_skills] == [given_skill]
+
+    def test_newly_linked_skills_are_synced_to_deleted_experience_without_skills(self):
+        # GIVEN an experience projected before background linking completed
+        given_flow_state = _given_flow_state(make_experience(WASHING_CARS, WAGED))
+        given_experience = given_flow_state.experiences[0]
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+        # AND the user deleted the experience before linking finished
+        deleted = given_explore_state.explored_experiences.pop(0)
+        given_explore_state.deleted_experiences.append(deleted)
+        # AND background linking then populated skills on conversation_flow_state
+        given_top_skill = a_skill("clean vehicles")
+        given_remaining_skill = a_skill("handle customer complaints")
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.top_skills = [given_top_skill]
+        given_experience.remaining_skills = [given_remaining_skill]
+        given_experience.normalized_title = "Car Washer"
+
+        # WHEN syncing linked skills into explore state
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect the deleted experience to receive the linked skills and normalized title
+        actual_deleted = given_explore_state.deleted_experiences[0]
+        assert [skill for _, skill in actual_deleted.top_skills] == [given_top_skill]
+        assert [skill for _, skill in actual_deleted.remaining_skills] == [given_remaining_skill]
+        assert actual_deleted.normalized_experience_title == "Car Washer"
+
+    def test_does_not_overwrite_deleted_experience_that_already_has_user_edited_skills(self):
+        # GIVEN an experience projected before background linking completed
+        given_flow_state = _given_flow_state(make_experience(WASHING_CARS, WAGED))
+        given_experience = given_flow_state.experiences[0]
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+        # AND the user added their own skill and deleted the experience before linking finished
+        given_user_skill = a_skill("user edited skill")
+        deleted = given_explore_state.explored_experiences.pop(0)
+        deleted.top_skills = [(0, given_user_skill)]
+        deleted.normalized_experience_title = "Custom Car Washer"
+        given_explore_state.deleted_experiences.append(deleted)
+        # AND background linking then populated different skills on conversation_flow_state
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.top_skills = [a_skill("linked skill")]
+        given_experience.remaining_skills = [a_skill("linked remaining skill")]
+        given_experience.normalized_title = "Car Washer"
+
+        # WHEN syncing linked skills into explore state
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect the deleted experience's user edits to remain intact
+        actual_deleted = given_explore_state.deleted_experiences[0]
+        assert [skill for _, skill in actual_deleted.top_skills] == [given_user_skill]
+        assert actual_deleted.remaining_skills == []
+        assert actual_deleted.normalized_experience_title == "Custom Car Washer"

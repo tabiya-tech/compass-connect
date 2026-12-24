@@ -1,12 +1,13 @@
 import os
 from typing import Optional, Literal
 
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+
 from app.application_state import ApplicationStateStore
 from app.store.database_application_state_store import DatabaseApplicationStateStore
 from app.store.json_application_state_store import JSONApplicationStateStore
 from app.store.markdown_conversation_state_store import MarkdownConversationStateStore
 from app.store.txt_conversation_state_store import TxtConversationStateStore
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 StoreType = Literal["JSON", "DB", "MD", "TXT"]
 
@@ -31,28 +32,27 @@ def create_store(
             raise ValueError("Folder path is required for JSON store")
         # Ensure directory exists
         os.makedirs(folder_path, exist_ok=True)
-        return JSONApplicationStateStore(folder_path)
-    elif store_type == "DB":
+        return JSONApplicationStateStore(folder_path, overwrite_insert_only=True)
+    if store_type == "DB":
         if db is None:
             raise ValueError("Database connection is required for DB store")
 
         return DatabaseApplicationStateStore(db)
-    elif store_type == "MD":
+    if store_type == "MD":
         if folder_path is None:
             raise ValueError("Folder path is required for MD store")
 
         # Ensure directory exists
         os.makedirs(folder_path, exist_ok=True)
         return MarkdownConversationStateStore(folder_path)
-    elif store_type == "TXT":
+    if store_type == "TXT":
         if folder_path is None:
             raise ValueError("Folder path is required for TXT format")
 
         # Ensure directory exists
         os.makedirs(folder_path, exist_ok=True)
         return TxtConversationStateStore(folder_path)
-    else:
-        raise ValueError(f"Unsupported store type: {store_type}")
+    raise ValueError(f"Unsupported store type: {store_type}")
 
 
 def get_db_connection(mongodb_uri: str, database_name: str) -> AsyncIOMotorDatabase:

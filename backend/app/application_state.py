@@ -1,7 +1,8 @@
 import logging
 from abc import ABC, abstractmethod
-from pydantic import BaseModel
-from typing import AsyncIterator, Optional
+from typing import Any, AsyncIterator, Optional
+
+from pydantic import BaseModel, Field
 
 from app.agent.agent_director.abstract_agent_director import AgentDirectorState
 from app.agent.collect_experiences_agent import CollectExperiencesAgentState
@@ -119,6 +120,30 @@ class ApplicationState(BaseModel):
         )
 
 
+class StateConflictError(Exception):
+    """
+    Raised when an update that requires a match finds the stored state is not the one it was built from.
+    """
+
+    def __init__(self, session_id: int, collection: str):
+        super().__init__(f"The {collection} of session {session_id} changed since it was loaded")
+
+
+class StateUpdate(BaseModel):
+    """
+    A targeted partial update to one state collection for a session.
+
+    Uses dot-path field names in ``set_fields`` and ``unset_fields`` so concurrent writers touching
+    disjoint paths (e.g. a conversation turn and background skill linking) never overwrite each other.
+    """
+    collection: str
+    set_fields: dict[str, Any] = Field(default_factory=dict)
+    unset_fields: list[str] = Field(default_factory=list)
+    filter_conditions: dict[str, Any] = Field(default_factory=dict)
+    require_match: bool = False
+    """Raise :class:`StateConflictError` when ``filter_conditions`` match nothing, instead of doing nothing."""
+
+
 class ApplicationStateStore(ABC):
     """
     The interface for an application state store
@@ -135,6 +160,14 @@ class ApplicationStateStore(ABC):
     async def save_state(self, state: ApplicationState):
         """
         Save the application state for a session
+        """
+        raise NotImplementedError
+
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+        """
+        Apply targeted partial updates to one or more state collections for a session.
+
+        :raises StateConflictError: if an update with ``require_match`` matches nothing.
         """
         raise NotImplementedError
 
@@ -173,6 +206,12 @@ class IApplicationStateManager(ABC):
     async def save_state(self, state: ApplicationState):
         """
         Save the application state for a session
+        """
+        raise NotImplementedError()
+
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+        """
+        Apply targeted partial updates to one or more state collections for a session.
         """
         raise NotImplementedError()
 
@@ -236,6 +275,9 @@ class ApplicationStateManager(IApplicationStateManager):
 
     async def save_state(self, state: ApplicationState):
         return await self._store.save_state(state)
+
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+        await self._store.update_state(session_id, updates)
 
     async def delete_state(self, session_id: int) -> None:
         return await self._store.delete_state(session_id)

@@ -2,7 +2,7 @@ import logging
 from abc import ABC, abstractmethod
 from typing import cast
 
-from app.application_state import ApplicationState, IApplicationStateManager
+from app.application_state import ApplicationState, IApplicationStateManager, StateUpdate
 from app.context_vars import client_id_ctx_var
 from app.metrics.application_state_metrics_recorder.types import ApplicationStatesOfInterest
 from app.metrics.services.service import IMetricsService
@@ -30,6 +30,12 @@ class IApplicationStateMetricsRecorder(ABC):
         Save the application state for a session and record any metric events.
         """
         pass
+
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+        """
+        Apply targeted partial updates to one or more state collections for a session.
+        """
+        raise NotImplementedError()
 
     @abstractmethod
     async def delete_state(self, session_id: int) -> None:
@@ -93,6 +99,12 @@ class ApplicationStateMetricsRecorder(IApplicationStateMetricsRecorder):
                 # We don't want to fail the entire application if recording metric events fails
                 # so we catch the exception and log it
                 self.logger.exception("Failed to record metric events for user %s", user_id, exc_info=e)
+
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+        """
+        Apply targeted partial updates to one or more state collections for a session.
+        """
+        await self._application_state_manager.update_state(session_id, updates)
 
     async def delete_state(self, session_id: int) -> None:
         """

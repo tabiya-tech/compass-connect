@@ -70,7 +70,7 @@ def an_experience(title: str,
                              title=title,
                              experience_type=experience_type,
                              responsibilities=list(responsibilities or []),
-                             skills_linked=skills_linked,
+                             skill_linking_status="LINKED" if skills_linked else "NOT_READY",
                              top_skills=[a_skill(label) for label in labels])
 
 

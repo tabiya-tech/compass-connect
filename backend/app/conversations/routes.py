@@ -18,7 +18,6 @@ from app.context_vars import (
     user_id_ctx_var,
     user_profile_context_var,
 )
-from app.conversation_flows.linked_skills_repository import LinkedSkillsRepository
 from app.conversation_memory.conversation_memory_manager import (
     ConversationMemoryManager,
 )
@@ -31,6 +30,7 @@ from app.conversations.reactions.routes import (
     get_user_preferences_repository,
 )
 from app.conversations.service import (
+    ConcurrentTurnError,
     ConversationAlreadyConcludedError,
     ConversationService,
     IConversationService,
@@ -94,7 +94,6 @@ async def get_conversation_service(
         reaction_repository=ReactionRepository(db),
         job_preferences_service=job_preferences_service,
         user_recommendations_service=user_recommendations_service,
-        linked_skills_repository=LinkedSkillsRepository(db),
     )
 
 
@@ -122,6 +121,8 @@ def add_conversation_routes(app: FastAPI, authentication: Authentication):
             # user is not allowed to send a message on another user's session
             HTTPStatus.REQUEST_ENTITY_TOO_LARGE: {"model": HTTPErrorResponse},
             # user is not allowed to send a message longer than 1000 characters
+            HTTPStatus.CONFLICT: {"model": HTTPErrorResponse},
+            # another message of the same session was processed at the same time
             HTTPStatus.INTERNAL_SERVER_ERROR: {"model": HTTPErrorResponse},
         },
         # Internal server error, any server error
@@ -203,6 +204,10 @@ def add_conversation_routes(app: FastAPI, authentication: Authentication):
             warning_msg = str(e)
             logger.warning(warning_msg)
             raise HTTPException(status_code=HTTPStatus.BAD_REQUEST, detail=warning_msg)
+        except ConcurrentTurnError as e:
+            warning_msg = str(e)
+            logger.warning(warning_msg)
+            raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=warning_msg) from e
         except UnauthorizedSessionAccessError as e:
             warning_msg = str(e)
             logger.warning(warning_msg)

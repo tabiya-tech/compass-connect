@@ -5,6 +5,7 @@ from app.agent.agent_types import AgentType
 from app.server_dependencies.database_collections import Collections
 from conftest import random_db_name
 from scripts.migrations.migrate_harness_to_conversation_flow import (
+    NEW_LINKED_SKILLS_COLLECTION,
     OLD_AGENT_TYPE_NAME,
     OLD_LINKED_SKILLS_COLLECTION,
     OLD_STATE_COLLECTION,
@@ -61,7 +62,7 @@ class TestMigrateHarnessToConversationFlow:
         assert OLD_STATE_COLLECTION not in actual_collections
         assert OLD_LINKED_SKILLS_COLLECTION not in actual_collections
         assert Collections.CONVERSATION_FLOW_STATE in actual_collections
-        assert Collections.CONVERSATION_FLOW_LINKED_SKILLS in actual_collections
+        assert NEW_LINKED_SKILLS_COLLECTION in actual_collections
         assert actual_summary.state_collection_action == "renamed"
         assert actual_summary.state_docs_migrated == 1
         assert actual_summary.linked_skills_collection_action == "renamed"
@@ -69,7 +70,7 @@ class TestMigrateHarnessToConversationFlow:
 
         # AND documents are preserved in the new collections
         assert await in_memory_db.get_collection(Collections.CONVERSATION_FLOW_STATE).find_one({"session_id": 101})
-        assert await in_memory_db.get_collection(Collections.CONVERSATION_FLOW_LINKED_SKILLS).find_one(
+        assert await in_memory_db.get_collection(NEW_LINKED_SKILLS_COLLECTION).find_one(
             {"session_id": 101, "experience_id": "exp_1"}
         )
 

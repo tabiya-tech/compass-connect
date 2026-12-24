@@ -3,9 +3,9 @@ from abc import ABC, abstractmethod
 
 from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.agent.skill_linker.linker import ISkillLinker
-from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository
-from app.conversation_flows.projection import merge_and_project_linked_skills
-from app.conversation_flows.skills import link_for_frontend
+from app.application_state import ApplicationState
+from app.conversation_flows.projection import sync_linked_skills_to_explore_state
+from app.conversation_flows.skills import link_pending_experiences
 from app.conversations.experience._types import UpdateExperienceRequest, ExperienceEntity
 from app.conversations.experience.utils import update_experience_entity, compute_top_skill_changes, \
     get_work_type_from_experience
@@ -131,16 +131,20 @@ class IExperienceService(ABC):
 class ExperienceService(IExperienceService):
     def __init__(self, *,
                  application_state_metrics_recorder: IApplicationStateMetricsRecorder,
-                 metrics_service: IMetricsService,
-                 linked_skills_repository: ILinkedSkillsRepository | None = None):
-        """
-        :param linked_skills_repository: Where the frontend's link requests leave skills. Without one, the
-            experiences of a conversation flow only get skills during a turn.
-        """
+                 metrics_service: IMetricsService):
         self._logger = logging.getLogger(ExperienceService.__name__)
         self._application_state_metrics_recorder = application_state_metrics_recorder
         self._metrics_service = metrics_service
-        self._linked_skills_repository = linked_skills_repository
+
+    async def _get_synced_state(self, session_id: int) -> ApplicationState:
+        """Load application state and sync any background-linked flow skills into explore state in memory."""
+        state = await self._application_state_metrics_recorder.get_state(session_id)
+        if state.conversation_flow_state is not None:
+            sync_linked_skills_to_explore_state(
+                state.conversation_flow_state,
+                state.explore_experiences_director_state,
+            )
+        return state
 
     async def _record_experience_change(self, user_id: str, session_id: int, work_type: str, edited_fields: list[str]) -> None:
         """Record metrics for experience changes."""
@@ -184,7 +188,7 @@ class ExperienceService(IExperienceService):
 
     async def update_experience(self, user_id: str, session_id: int, experience_uuid: str,
                                 update_payload: UpdateExperienceRequest) -> tuple[ExperienceEntity, DiveInPhase]:
-        state = await self._application_state_metrics_recorder.get_state(session_id)
+        state = await self._get_synced_state(session_id)
         director_state = state.explore_experiences_director_state
 
         # find the experience to update
@@ -225,12 +229,8 @@ class ExperienceService(IExperienceService):
 
     async def get_experiences_by_session_id(self, session_id: int) -> list[tuple[ExperienceEntity, DiveInPhase]]:
         # Get the experiences from the application state
-        state = await self._application_state_metrics_recorder.get_state(session_id)
+        state = await self._get_synced_state(session_id)
         director_state = state.explore_experiences_director_state
-        if state.conversation_flow_state is not None and self._linked_skills_repository is not None:
-            # In memory only: the next turn saves them.
-            await merge_and_project_linked_skills(state.conversation_flow_state, director_state,
-                                                  self._linked_skills_repository)
 
         # experiences to return to the user.
         experiences: list[tuple[ExperienceEntity, DiveInPhase]] = []
@@ -250,15 +250,15 @@ class ExperienceService(IExperienceService):
         return experiences
 
     async def link_pending_skills(self, session_id: int, skill_linker: ISkillLinker) -> None:
-        if self._linked_skills_repository is None:
-            raise ValueError("ExperienceService: link_pending_skills() needs a linked skills repository")
         state = await self._application_state_metrics_recorder.get_state(session_id)
         if state.conversation_flow_state is None:
             return
-        await link_for_frontend(state.conversation_flow_state,
-                                repository=self._linked_skills_repository,
-                                skill_linker=skill_linker,
-                                country_of_user=state.explore_experiences_director_state.country_of_user)
+        await link_pending_experiences(
+            state.conversation_flow_state,
+            update_state=self._application_state_metrics_recorder.update_state,
+            skill_linker=skill_linker,
+            country_of_user=state.explore_experiences_director_state.country_of_user,
+        )
 
     async def get_deleted_experiences_by_session_id(self,
                                                     session_id: int) -> list[tuple[ExperienceEntity, DiveInPhase]]:
@@ -277,7 +277,7 @@ class ExperienceService(IExperienceService):
 
     async def delete_experience(self, user_id: str, session_id: int, experience_uuid: str) -> None:
         # Get the experience from the application state
-        state = await self._application_state_metrics_recorder.get_state(session_id)
+        state = await self._get_synced_state(session_id)
         director_state = state.explore_experiences_director_state
 
         # find the experience to delete
@@ -316,7 +316,7 @@ class ExperienceService(IExperienceService):
     async def get_unedited_experience_by_uuid(self,
                                               session_id: int,
                                               experience_uuid: str) -> tuple[ExperienceEntity, DiveInPhase]:
-        state = await self._application_state_metrics_recorder.get_state(session_id)
+        state = await self._get_synced_state(session_id)
         director_state = state.explore_experiences_director_state
 
         # Find the experience in the explored experiences
@@ -328,7 +328,7 @@ class ExperienceService(IExperienceService):
         raise ExperienceNotFoundError(experience_uuid)
 
     async def get_unedited_experiences(self, session_id: int) -> list[tuple[ExperienceEntity, DiveInPhase]]:
-        state = await self._application_state_metrics_recorder.get_state(session_id)
+        state = await self._get_synced_state(session_id)
         director_state = state.explore_experiences_director_state
 
         # Collect all unedited experiences

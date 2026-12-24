@@ -6,7 +6,8 @@ these are not frozen, because the harness updates them during a turn. They still
 typo in a stage fails loudly instead of being stored. Later PRs import these types and do not change them;
 new fields are added with a default so stored sessions keep loading.
 """
-from typing import Annotated, Literal, Union
+from datetime import datetime
+from typing import Annotated, Any, Literal, Union
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -15,6 +16,7 @@ from app.agent.agent_types import LLMStats
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.config.schemas import AskMode, FlowConfig
 from app.vector_search.esco_entities import SkillEntity
+from common_libs.time_utilities import get_now, mongo_date_to_datetime, truncate_microseconds
 
 EXPERIENCE_ID_PREFIX = "exp_"
 
@@ -22,6 +24,7 @@ Phase = Literal["opener", "discovery", "breadth", "depth", "closing"]
 TargetKind = Literal["topic", "topic_follow_up", "experience", "unknown_type", "breadth", "closing"]
 TopicStatus = Literal["NOT_COVERED", "PARTIAL", "COVERED", "EXHAUSTED"]
 ExperienceStatus = Literal["COLLECTING", "COMPLETE"]
+SkillLinkingStatus = Literal["NOT_READY", "PENDING", "LINKED"]
 DepthEndedBy = Literal["task_target", "no_new_info", "questions_per_experience"]
 FinishReason = Literal["all_goals_met", "budget_reached", "user_requested_stop", "error"]
 DirectiveAction = Literal["ASK_TOPIC", "ASK_TOPIC_FOLLOW_UP", "CLARIFY_TYPE", "ASK_BREADTH", "ASK_DEPTH", "CLOSE"]
@@ -35,6 +38,19 @@ ExtractionIntent = Literal[
     "VAGUE_OR_OFF_TOPIC",
     "USER_REQUESTED_STOP",
 ]
+
+
+_STATE_TIMESTAMP_FIELDS = ("created_at", "updated_at")
+
+
+def _experience_sort_key(experience: dict[str, Any]) -> tuple[int, str]:
+    """Order serialized experiences by creation order (``exp_0``, ``exp_1``, ...) despite MongoDB key sorting."""
+    exp_id = str(experience.get("experience_id", ""))
+    if exp_id.startswith(EXPERIENCE_ID_PREFIX):
+        suffix = exp_id[len(EXPERIENCE_ID_PREFIX):]
+        if suffix.isdigit():
+            return (0, f"{int(suffix):010d}")
+    return (1, exp_id)
 
 
 class _StateModel(BaseModel):
@@ -137,9 +153,15 @@ class ConversationFlowExperience(_StateModel):
     unknown_type_clarified: bool = False
     status: ExperienceStatus = "COLLECTING"
     depth_ended_by: DepthEndedBy | None = None
-    skills_linked: bool = False
+    skill_linking_status: SkillLinkingStatus = "NOT_READY"
+    """Lifecycle of skill linking: ``NOT_READY`` -> ``PENDING`` (set by turn) -> ``LINKED`` (set by linker)."""
     top_skills: list[SkillEntity] = Field(default_factory=list)
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
+
+    @property
+    def skills_linked(self) -> bool:
+        """Whether this experience has been linked to taxonomy skills."""
+        return self.skill_linking_status == "LINKED"
 
 
 class ConversationFlowState(_StateModel):
@@ -154,22 +176,83 @@ class ConversationFlowState(_StateModel):
     """How many experience IDs were handed out. Not reused when an experience is merged away."""
     finished: bool = False
     finish_reason: FinishReason | None = None
-    experiences_awaiting_skills: list[str] = Field(default_factory=list)
+    turn_revision: int = 0
     """
-    The experiences the last turn left for the frontend to link (``execution: background``), by ``experience_id``.
-    Empty when the flow links during the turn.
+    How many turns were saved. A turn is only saved over the revision it started from, so overlapping turns
+    cannot mix their changes. Background skill linking leaves it alone. Documents saved before it existed count as 0.
     """
+    created_at: datetime | None = None
+    """UTC timestamp when this flow state was created. Never overwritten on updates."""
+    updated_at: datetime | None = None
+    """UTC timestamp of the last turn or background skill-linking update."""
 
     @classmethod
     def new(cls, session_id: int, bundle: FlowBundle) -> "ConversationFlowState":
         """A fresh state for a session that starts with ``bundle``."""
         flow = bundle.flow.config
+        now = truncate_microseconds(get_now())
         return cls(
             session_id=session_id,
             pinned=PinnedSpecs.from_bundle(bundle),
             turn_tracking=TurnTracking(max_questions=flow.strategy.max_questions),
             topic_coverage={topic_id: TopicCoverage() for topic_id in flow.topic_ids},
+            created_at=now,
+            updated_at=now,
         )
+
+    @property
+    def pending_skill_experiences(self) -> list[ConversationFlowExperience]:
+        """Experiences waiting for background skill linking."""
+        return [
+            exp for exp in self.experiences
+            if exp.skill_linking_status == "PENDING"
+        ]
+
+    @property
+    def pending_skill_experience_ids(self) -> list[str]:
+        """IDs of experiences ready for background skill linking that have not been linked yet."""
+        return [exp.experience_id for exp in self.pending_skill_experiences]
+
+    def experiences_as_document(self) -> dict[str, dict[str, Any]]:
+        """Serialize ``experiences`` as a ``uuid``-keyed dict for atomic per-field MongoDB updates."""
+        return {exp.uuid: exp.model_dump() for exp in self.experiences}
+
+    @staticmethod
+    def needs_document_upgrade(document: dict[str, Any]) -> bool:
+        """Return whether a stored document still uses the legacy list-shaped ``experiences`` format."""
+        return isinstance(document.get("experiences"), list)
+
+    def document_upgrade_update(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Return ``(extra_filter, update_doc)`` to atomically upgrade legacy list-shaped ``experiences``."""
+        return (
+            {"experiences": {"$type": "array"}},
+            {"$set": {"experiences": self.experiences_as_document()}},
+        )
+
+    def to_document(self) -> dict[str, Any]:
+        """Serialize this state for MongoDB, with ``experiences`` keyed by ``uuid``."""
+        document = self.model_dump()
+        document["experiences"] = self.experiences_as_document()
+        return document
+
+    @classmethod
+    def from_document(cls, document: dict[str, Any]) -> "ConversationFlowState":
+        """
+        Deserialize a MongoDB (or JSON) document into a :class:`ConversationFlowState`.
+
+        Accepts both the current ``uuid``-keyed dict shape for ``experiences`` (restoring creation order
+        by ``experience_id``) and the legacy list shape, and ignores unknown top-level or nested fields
+        so documents written by older or newer deploys still load cleanly.
+        """
+        normalized = dict(document)
+        raw_experiences = normalized.get("experiences")
+        if isinstance(raw_experiences, dict):
+            normalized["experiences"] = sorted(raw_experiences.values(), key=_experience_sort_key)
+        for ts_field in _STATE_TIMESTAMP_FIELDS:
+            ts_value = normalized.get(ts_field)
+            if isinstance(ts_value, datetime):
+                normalized[ts_field] = mongo_date_to_datetime(ts_value)
+        return cls.model_validate(normalized, extra="ignore")
 
     def align_topic_coverage(self, flow: FlowConfig) -> None:
         """

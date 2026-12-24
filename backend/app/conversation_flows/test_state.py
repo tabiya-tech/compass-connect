@@ -64,7 +64,7 @@ def _given_full_state(bundle: FlowBundle) -> ConversationFlowState:
         reported_under_topic_id="own_account",
         status="COMPLETE",
         depth_ended_by="questions_per_experience",
-        skills_linked=True,
+        skill_linking_status="LINKED",
         top_skills=[_given_skill()],
         remaining_skills=[_given_skill()],
     ))
@@ -380,3 +380,99 @@ class TestTurnTrace:
         assert actual_trace.record is None
         assert actual_trace.diff is None
         assert not actual_trace.llm_calls
+
+
+class TestConversationFlowStateTimestampsAndDocument:
+    """Tests for timestamps, pending skills, and MongoDB document serialization."""
+
+    def test_new_sets_utc_created_at_and_updated_at(self, given_bundle: FlowBundle):
+        # GIVEN the lite flow bundle
+        # WHEN a new session state is created
+        actual_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
+
+        # THEN expect both timestamps to be set in UTC and equal
+        assert actual_state.created_at is not None
+        assert actual_state.updated_at is not None
+        assert actual_state.created_at == actual_state.updated_at
+        assert actual_state.created_at.tzinfo is not None
+
+    def test_pending_skill_experience_ids_reflects_ready_and_unlinked(self, given_bundle: FlowBundle):
+        # GIVEN a state with three experiences in different linking states
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
+        given_state.experiences.extend([
+            ConversationFlowExperience(experience_id="exp_0", title="A", experience_type="WAGED",
+                                       skill_linking_status="PENDING"),
+            ConversationFlowExperience(experience_id="exp_1", title="B", experience_type="WAGED",
+                                       skill_linking_status="LINKED"),
+            ConversationFlowExperience(experience_id="exp_2", title="C", experience_type="WAGED",
+                                       skill_linking_status="NOT_READY"),
+        ])
+
+        # WHEN reading pending_skill_experience_ids
+        # THEN expect only the ready-and-unlinked experience
+        assert given_state.pending_skill_experience_ids == ["exp_0"]
+
+    def test_to_document_and_from_document_round_trip_with_uuid_dict(self, given_bundle: FlowBundle):
+        # GIVEN a populated state
+        given_state = _given_full_state(given_bundle)
+
+        # WHEN serialized with to_document and read back with from_document
+        actual_doc = given_state.to_document()
+        assert isinstance(actual_doc["experiences"], dict)
+        assert list(actual_doc["experiences"].keys()) == [given_state.experiences[0].uuid]
+        actual_state = ConversationFlowState.from_document(actual_doc)
+
+        # THEN expect the exact same state
+        assert actual_state == given_state
+
+    def test_from_document_accepts_legacy_list_and_removed_fields(self, given_bundle: FlowBundle):
+        # GIVEN a legacy document whose experiences is a list and has experiences_awaiting_skills and no timestamps
+        given_state = _given_full_state(given_bundle)
+        given_doc = given_state.model_dump()
+        given_doc["experiences_awaiting_skills"] = ["exp_0"]
+        given_doc.pop("created_at", None)
+        given_doc.pop("updated_at", None)
+
+        # WHEN deserialized with from_document
+        actual_state = ConversationFlowState.from_document(given_doc)
+
+        # THEN expect experiences to load cleanly and timestamps to default to None
+        assert len(actual_state.experiences) == 1
+        assert actual_state.experiences[0].title == "Selling tomatoes"
+        assert actual_state.created_at is None
+        assert actual_state.updated_at is None
+
+    def test_from_document_restores_creation_order_regardless_of_uuid_key_order(self, given_bundle: FlowBundle):
+        # GIVEN a document whose experiences dict has exp_10 and exp_1 before exp_0 (lexicographical UUID order)
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
+        given_exp0 = ConversationFlowExperience(uuid="zzz", experience_id="exp_0", title="First", experience_type="WAGED")
+        given_exp1 = ConversationFlowExperience(uuid="mmm", experience_id="exp_1", title="Second", experience_type="WAGED")
+        given_exp10 = ConversationFlowExperience(uuid="aaa", experience_id="exp_10", title="Eleventh", experience_type="WAGED")
+        given_doc = given_state.to_document()
+        given_doc["experiences"] = {
+            given_exp10.uuid: given_exp10.model_dump(),
+            given_exp1.uuid: given_exp1.model_dump(),
+            given_exp0.uuid: given_exp0.model_dump(),
+        }
+
+        # WHEN deserialized with from_document
+        actual_state = ConversationFlowState.from_document(given_doc)
+
+        # THEN expect creation order (exp_0, exp_1, exp_10) to be restored
+        assert [exp.experience_id for exp in actual_state.experiences] == ["exp_0", "exp_1", "exp_10"]
+
+    def test_from_document_ignores_unknown_top_level_and_nested_fields(self, given_bundle: FlowBundle):
+        # GIVEN a persisted document with unknown top-level and nested fields (e.g. removed legacy keys)
+        given_state = _given_full_state(given_bundle)
+        given_doc = given_state.to_document()
+        given_doc["unknown_top_level_field"] = "stale"
+        given_doc["turn_tracking"]["unknown_nested_field"] = 42
+        exp_uuid = given_state.experiences[0].uuid
+        given_doc["experiences"][exp_uuid]["ready_for_skill_linking"] = False
+        given_doc["experiences"][exp_uuid]["skills_linked"] = False
+
+        # WHEN deserialized with from_document
+        actual_state = ConversationFlowState.from_document(given_doc)
+
+        # THEN expect the unknown fields to be ignored and the known state to load cleanly
+        assert actual_state == given_state

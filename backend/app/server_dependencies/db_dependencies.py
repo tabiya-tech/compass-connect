@@ -6,7 +6,6 @@ from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 from common_libs.environment_settings.mongo_db_settings import MongoDbSettings
 from app.app_config import get_application_config
-from app.conversation_flows.linked_skills_repository import LINKED_SKILLS_TTL
 from app.integration.repository import create_integration_indexes
 from app.metrics.constants import EventType
 from .database_collections import Collections
@@ -248,13 +247,6 @@ class CompassDBProvider:
             await application_db.get_collection(Collections.CONVERSATION_FLOW_STATE).create_index([
                 ("session_id", 1)
             ], unique=True)
-            # One row per experience the frontend's link request has linked, until a turn merges it (CORE-944)
-            await application_db.get_collection(Collections.CONVERSATION_FLOW_LINKED_SKILLS).create_index([
-                ("session_id", 1), ("experience_id", 1)
-            ], unique=True)
-            # Rows nothing will merge, such as a result that arrives after the interview ended, expire on their own
-            await application_db.get_collection(Collections.CONVERSATION_FLOW_LINKED_SKILLS).create_index(
-                [("linked_at", 1)], expireAfterSeconds=int(LINKED_SKILLS_TTL.total_seconds()))
 
             # Create the user feedback indexes
             await application_db.get_collection(Collections.USER_FEEDBACK).create_index([

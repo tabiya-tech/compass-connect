@@ -1,18 +1,17 @@
 # pylint: disable=missing-function-docstring  # test names describe each test
 """Tests for the ``link_skills`` milestone: linking the harness's experiences through ``ISkillLinker``."""
 import asyncio
-from datetime import datetime, timezone
 
 import pytest
 
 from app.agent.experience.work_type import WorkType
-from app.conversation_flows._test_agent_doubles import FakeLinkedSkillsRepository, FakeSkillLinker, a_skill
-from app.conversation_flows.linked_skills_repository import LinkedSkills
-from app.conversation_flows.skills import link_experiences, link_for_frontend, \
-    merge_linked_skills
+from app.application_state import StateUpdate
+from app.conversation_flows._test_agent_doubles import FakeSkillLinker
+from app.conversation_flows.skills import link_experiences, link_pending_experiences
 from app.conversation_flows.stages._test_fixtures import SELF, UNPAID, WAGED, make_bundle, make_experience, make_state
 from app.conversation_flows.state import ConversationFlowState
 from app.countries import Country
+from app.server_dependencies.database_collections import Collections
 
 WASHING_CARS = "Washing cars at a garage"
 SELLING_TOMATOES = "Selling tomatoes at the market"
@@ -143,175 +142,108 @@ class TestLinkExperiences:
         assert actual_stats == []
 
 
-def _given_linked(state: ConversationFlowState, experience_id: str, title: str) -> LinkedSkills:
-    experience = state.find_experience(experience_id)
-    return LinkedSkills(session_id=state.session_id, experience_id=experience_id,
-                        experience_uuid=experience.uuid if experience is not None else f"uuid of {experience_id}",
-                        linked_at=datetime.now(timezone.utc),
-                        top_skills=[a_skill(f"top skill of {title}")],
-                        remaining_skills=[a_skill(f"other skill of {title}")],
-                        normalized_title=f"Normalized {title}")
+class _UpdateRecorder:
+    """Test helper capturing ``update_state`` calls."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[int, list[StateUpdate]]] = []
+
+    async def __call__(self, session_id: int, updates: list[StateUpdate]) -> None:
+        self.calls.append((session_id, updates))
+
+    @property
+    def all_updates(self) -> list[StateUpdate]:
+        return [update for _, updates in self.calls for update in updates]
 
 
-class TestMergeLinkedSkills:
-    """Tests for taking the skills the frontend's link request found into the state."""
-
-    def test_the_skills_found_are_written_into_their_experience(self):
-        # GIVEN a session whose last turn left one experience to the frontend
-        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
-        given_state.experiences_awaiting_skills = ["exp_0"]
-        # AND the skills the link request found for it
-        given_linked = _given_linked(given_state, "exp_0", WASHING_CARS)
-
-        # WHEN they are merged
-        actual_merged = merge_linked_skills(given_state, [given_linked])
-
-        # THEN expect the experience to have them, and to be linked
-        actual_experience = given_state.experiences[0]
-        assert actual_experience.top_skills == given_linked.top_skills
-        assert actual_experience.remaining_skills == given_linked.remaining_skills
-        assert actual_experience.normalized_title == given_linked.normalized_title
-        assert actual_experience.skills_linked is True
-        # AND expect it to no longer wait for the frontend
-        assert not given_state.experiences_awaiting_skills
-        # AND expect the row to be reported as merged, so it can be deleted
-        assert actual_merged.applied == [given_linked.experience_id]
-        assert actual_merged.done_with == [given_linked.experience_id]
-
-    def test_an_experience_linked_since_keeps_its_skills(self):
-        # GIVEN an experience the closing turn has linked already
-        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED, skills_linked=True))
-        given_state.experiences[0].top_skills = [a_skill("the closing turn's skill")]
-        given_top_skills = list(given_state.experiences[0].top_skills)
-        # AND skills the link request found for it as well
-        given_linked = _given_linked(given_state, "exp_0", WASHING_CARS)
-
-        # WHEN they are merged
-        actual_merged = merge_linked_skills(given_state, [given_linked])
-
-        # THEN expect the experience to keep the skills it has
-        assert given_state.experiences[0].top_skills == given_top_skills
-        # AND expect the row to be reported all the same, so it does not linger
-        assert not actual_merged.applied
-        assert actual_merged.done_with == [given_linked.experience_id]
-
-    def test_the_skills_of_an_experience_that_no_longer_exists_are_dropped(self):
-        # GIVEN a session with one experience
-        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
-        # AND skills found for an experience that was merged away since
-        given_linked = _given_linked(given_state, "exp_7", SELLING_TOMATOES)
-
-        # WHEN they are merged
-        actual_merged = merge_linked_skills(given_state, [given_linked])
-
-        # THEN expect the experience that is there to be untouched
-        assert given_state.experiences[0].skills_linked is False
-        # AND expect the row to be reported, so it does not linger
-        assert not actual_merged.applied
-        assert actual_merged.done_with == [given_linked.experience_id]
-
-
-    def test_skills_found_before_the_session_was_reset_are_dropped(self):
-        # GIVEN skills a link request found for the session's first experience
-        given_old_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
-        given_linked = _given_linked(given_old_state, "exp_0", WASHING_CARS)
-        # AND the session was reset since, so its new first experience has the same ID
-        given_new_state = _given_state_with(make_experience(SELLING_TOMATOES, SELF))
-        assert given_new_state.experiences[0].experience_id == given_linked.experience_id
-        # AND the new experience is waiting for the frontend to link it
-        given_new_state.experiences_awaiting_skills = [given_new_state.experiences[0].experience_id]
-
-        # WHEN they are merged into the reset session
-        actual_merged = merge_linked_skills(given_new_state, [given_linked])
-
-        # THEN expect the new experience not to get the old one's skills
-        assert given_new_state.experiences[0].skills_linked is False
-        assert not given_new_state.experiences[0].top_skills
-        # AND expect it to still be waiting for the frontend, since it is not linked
-        assert given_new_state.experiences_awaiting_skills == [given_new_state.experiences[0].experience_id]
-        # AND expect the row to be reported, so it is deleted
-        assert not actual_merged.applied
-        assert actual_merged.done_with == [given_linked.experience_id]
-
-
-class TestLinkForFrontend:
-    """Tests for the frontend's link request, which links what the last turn left and saves it apart from the state."""
+class TestLinkPendingExperiences:
+    """Tests for background linking, which persists each linked experience via targeted update_state calls."""
 
     @pytest.mark.asyncio
-    async def test_the_experiences_left_to_the_frontend_are_linked_and_saved_apart_from_the_state(self):
-        # GIVEN a session whose last turn left two experiences to the frontend
+    async def test_pending_experiences_are_linked_and_persisted_via_update_state(self):
+        # GIVEN a session whose last turn marked two experiences PENDING for background linking
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED),
                                         make_experience(SELLING_TOMATOES, SELF))
-        given_state.experiences_awaiting_skills = ["exp_0", "exp_1"]
-        given_repository = FakeLinkedSkillsRepository()
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        given_state.experiences[1].skill_linking_status = "PENDING"
+        given_recorder = _UpdateRecorder()
         given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
 
-        # WHEN the frontend asks for them to be linked
-        await link_for_frontend(given_state, repository=given_repository, skill_linker=given_linker,
-                                country_of_user=Country.KENYA)
+        # WHEN pending experiences are linked in the background
+        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
+                                       country_of_user=Country.KENYA)
 
-        # THEN expect both to have been linked at the same time
+        # THEN expect both to have been linked concurrently
         assert given_linker.max_in_flight == 2
-        # AND expect their skills to have been saved for the next reader of the state
-        actual_linked = {row.experience_id: row for row in await given_repository.find_linked(given_state.session_id)}
-        assert sorted(actual_linked) == ["exp_0", "exp_1"]
-        assert [skill.preferredLabel for skill in actual_linked["exp_0"].top_skills] == [
+        # AND expect targeted StateUpdates for each experience uuid on CONVERSATION_FLOW_STATE
+        assert len(given_recorder.all_updates) == 2
+        updates_by_filter = {
+            next(iter(update.filter_conditions)): update
+            for update in given_recorder.all_updates
+        }
+        exp0_uuid = given_state.experiences[0].uuid
+        exp1_uuid = given_state.experiences[1].uuid
+        assert f"experiences.{exp0_uuid}" in updates_by_filter
+        assert f"experiences.{exp1_uuid}" in updates_by_filter
+        exp0_update = updates_by_filter[f"experiences.{exp0_uuid}"]
+        assert exp0_update.collection == Collections.CONVERSATION_FLOW_STATE
+        assert exp0_update.set_fields[f"experiences.{exp0_uuid}.skill_linking_status"] == "LINKED"
+        assert exp0_update.set_fields[f"experiences.{exp0_uuid}.normalized_title"] == f"Normalized {WASHING_CARS}"
+        assert [s["preferredLabel"] for s in exp0_update.set_fields[f"experiences.{exp0_uuid}.top_skills"]] == [
             f"top skill of {WASHING_CARS}"]
-        assert actual_linked["exp_0"].normalized_title == f"Normalized {WASHING_CARS}"
-        # AND expect each to name the experience it was found for, so a reset session cannot take them
-        assert actual_linked["exp_0"].experience_uuid == given_state.experiences[0].uuid
-        # AND expect the state itself to be untouched, since a turn may be saving it at the same time
+        # AND expect the in-memory state itself not to be mutated
         assert [experience.skills_linked for experience in given_state.experiences] == [False, False]
 
     @pytest.mark.asyncio
-    async def test_a_request_that_starts_while_another_is_linking_links_too_and_the_last_to_finish_wins(self):
-        # GIVEN an experience left to the frontend
+    async def test_concurrent_requests_both_link_without_blocking_each_other(self):
+        # GIVEN one pending experience
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
-        given_state.experiences_awaiting_skills = ["exp_0"]
-        given_repository = FakeLinkedSkillsRepository()
-        # AND a linker that only answers once both requests have reached it
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        given_recorder = _UpdateRecorder()
         given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
 
-        # WHEN a second request starts before the first one has finished
-        await asyncio.gather(*(link_for_frontend(given_state, repository=given_repository, skill_linker=given_linker,
-                                                 country_of_user=Country.KENYA) for _ in range(2)))
+        # WHEN two background requests run concurrently
+        await asyncio.gather(*(link_pending_experiences(given_state, update_state=given_recorder,
+                                                        skill_linker=given_linker,
+                                                        country_of_user=Country.KENYA) for _ in range(2)))
 
-        # THEN expect both to have linked it, rather than the second waiting on the first
+        # THEN expect both to have linked concurrently and emitted updates
         assert given_linker.max_in_flight == 2
-        # AND expect one row for it, with the skills the linker found
-        actual_linked = await given_repository.find_linked(given_state.session_id)
-        assert [row.experience_id for row in actual_linked] == ["exp_0"]
-        assert [skill.preferredLabel for skill in actual_linked[0].top_skills] == [f"top skill of {WASHING_CARS}"]
+        assert len(given_recorder.all_updates) == 2
 
     @pytest.mark.asyncio
     async def test_an_experience_linked_already_is_skipped(self):
-        # GIVEN an experience left to the frontend that is linked already
+        # GIVEN an experience that is already linked
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED, skills_linked=True))
-        given_state.experiences_awaiting_skills = ["exp_0"]
         given_linker = FakeSkillLinker()
+        given_recorder = _UpdateRecorder()
 
-        # WHEN the frontend asks for it to be linked
-        await link_for_frontend(given_state, repository=FakeLinkedSkillsRepository(), skill_linker=given_linker,
-                                country_of_user=Country.KENYA)
+        # WHEN pending experiences are linked
+        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
+                                       country_of_user=Country.KENYA)
 
-        # THEN expect no call
+        # THEN expect no linker call and no state update
         assert not given_linker.calls
+        assert not given_recorder.calls
 
     @pytest.mark.asyncio
     async def test_an_experience_whose_linking_fails_saves_nothing_and_the_others_are_saved(self):
-        # GIVEN two experiences left to the frontend
+        # GIVEN two pending experiences, with the linker failing on the first
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED),
                                         make_experience(SELLING_TOMATOES, SELF))
-        given_state.experiences_awaiting_skills = ["exp_0", "exp_1"]
-        given_repository = FakeLinkedSkillsRepository()
-        # AND a linker that fails on the first one
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        given_state.experiences[1].skill_linking_status = "PENDING"
+        given_recorder = _UpdateRecorder()
         given_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
 
-        # WHEN the frontend asks for them to be linked
-        await link_for_frontend(given_state, repository=given_repository, skill_linker=given_linker,
-                                country_of_user=Country.KENYA)
+        # WHEN pending experiences are linked
+        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
+                                       country_of_user=Country.KENYA)
 
-        # THEN expect the other one to be saved
-        assert [row.experience_id for row in await given_repository.find_linked(given_state.session_id)] == ["exp_1"]
-        # AND expect nothing saved for the failed one, so the next request or the closing turn links it
-        assert (given_state.session_id, "exp_0") not in given_repository.rows
+        # THEN expect only the second experience to be persisted
+        exp1_uuid = given_state.experiences[1].uuid
+        assert len(given_recorder.all_updates) == 1
+        assert given_recorder.all_updates[0].filter_conditions == {
+            f"experiences.{exp1_uuid}": {"$exists": True},
+            f"experiences.{exp1_uuid}.skill_linking_status": {"$ne": "LINKED"},
+        }

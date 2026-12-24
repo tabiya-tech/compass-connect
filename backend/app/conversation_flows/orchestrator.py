@@ -125,12 +125,14 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
         # because the planner is pure and this is I/O. In the background, the frontend links them with a
         # request of its own, so the reply does not wait; the closing turn still links them here.
         if self._links_in_background and plan.finish_reason is None:
-            state.experiences_awaiting_skills = list(plan.experiences_to_link)
+            for experience_id in plan.experiences_to_link:
+                experience = state.find_experience(experience_id)
+                if experience is not None and experience.skill_linking_status == "NOT_READY":
+                    experience.skill_linking_status = "PENDING"
         else:
             llm_calls += await link_experiences(state, plan.experiences_to_link,
                                                 skill_linker=self._skill_linker,
                                                 country_of_user=self._country_of_user)
-            state.experiences_awaiting_skills = []
 
         # Stages 5 and 6
         guardrail_result, compose_stats, interviewer_failed = await self._compose_and_verify(
@@ -149,7 +151,6 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
             # because Stage 6 or the circuit breaker is what closed the turn, and one whose linking
             # failed earlier in this very turn.
             llm_calls += await self._link_whatever_is_left(state)
-            state.experiences_awaiting_skills = []
 
         # Stage 7
         commit(state, directive=plan.directive, guardrail_result=guardrail_result, finish_reason=finish_reason)

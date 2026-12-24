@@ -267,10 +267,10 @@ class TestLinkingInTheBackground:
 
         # THEN expect the turn not to have called the linker
         assert not given_interview.linker.calls
-        # AND expect the complete experience to have been left to the frontend
+        # AND expect the complete experience to have been marked ready for background linking
         actual_complete = [experience.experience_id for experience in given_interview.state.experiences
                            if experience.status == "COMPLETE"]
-        assert given_interview.state.experiences_awaiting_skills == actual_complete
+        assert given_interview.state.pending_skill_experience_ids == actual_complete
 
     @pytest.mark.asyncio
     async def test_a_complete_experience_is_linked_during_the_turn_when_the_flow_blocks(self):
@@ -285,8 +285,8 @@ class TestLinkingInTheBackground:
         assert [call.experience_title for call in given_interview.linker.calls] == [
             experience.title for experience in actual_complete]
         assert all(experience.skills_linked for experience in actual_complete)
-        # AND expect nothing to have been left to the frontend
-        assert not given_interview.state.experiences_awaiting_skills
+        # AND expect nothing to be pending background linking
+        assert not given_interview.state.pending_skill_experience_ids
 
     @pytest.mark.asyncio
     async def test_the_closing_turn_links_whatever_the_frontend_has_not(self):
@@ -302,8 +302,8 @@ class TestLinkingInTheBackground:
         # THEN expect the closing turn to have linked the experience, once
         assert [call.experience_title for call in given_interview.linker.calls] == [WASHING_CARS]
         assert given_interview.state.experiences[0].skills_linked is True
-        # AND expect nothing to be left to the frontend once the interview is over
-        assert not given_interview.state.experiences_awaiting_skills
+        # AND expect nothing to be pending background linking once the interview is over
+        assert not given_interview.state.pending_skill_experience_ids
 
 
 class TestTurnZero:

@@ -1,10 +1,10 @@
 import asyncio
 import logging
-from typing import AsyncIterator
+from typing import Any, AsyncIterator, Awaitable
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
-from ._utils import filter_explored_experiences
+from ._utils import INSERT_ONLY_STATE_PARTS, filter_explored_experiences, serialize_state_part
 
 from app.agent.agent_director.abstract_agent_director import AgentDirectorState
 from app.agent.collect_experiences_agent import CollectExperiencesAgentState
@@ -13,7 +13,7 @@ from app.agent.skill_explorer_agent import SkillsExplorerAgentState
 from app.agent.welcome_agent import WelcomeAgentState
 from app.agent.preference_elicitation_agent import PreferenceElicitationAgentState
 from app.agent.recommender_advisor_agent import RecommenderAdvisorAgentState
-from app.application_state import ApplicationStateStore, ApplicationState
+from app.application_state import ApplicationStateStore, ApplicationState, StateConflictError, StateUpdate
 from app.conversation_flows.state import ConversationFlowState
 from app.server_dependencies.database_collections import Collections
 from app.conversation_memory.conversation_memory_types import ConversationMemoryManagerState
@@ -34,6 +34,17 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
         self._preference_elicitation_agent_state_collection = db.get_collection(Collections.PREFERENCE_ELICITATION_AGENT_STATE)
         self._recommender_advisor_agent_state_collection = db.get_collection(Collections.RECOMMENDER_ADVISOR_AGENT_STATE)
         self._conversation_flow_state_collection = db.get_collection(Collections.CONVERSATION_FLOW_STATE)
+        self._collections_by_name = {
+            Collections.AGENT_DIRECTOR_STATE: self._agent_director_collection,
+            Collections.WELCOME_AGENT_STATE: self._welcome_agent_state,
+            Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE: self._explore_experiences_director_state_collection,
+            Collections.CONVERSATION_MEMORY_MANAGER_STATE: self._conversation_memory_manager_state_collection,
+            Collections.COLLECT_EXPERIENCE_STATE: self._collect_experience_state_collection,
+            Collections.SKILLS_EXPLORER_AGENT_STATE: self._skills_explorer_agent_state_collection,
+            Collections.PREFERENCE_ELICITATION_AGENT_STATE: self._preference_elicitation_agent_state_collection,
+            Collections.RECOMMENDER_ADVISOR_AGENT_STATE: self._recommender_advisor_agent_state_collection,
+            Collections.CONVERSATION_FLOW_STATE: self._conversation_flow_state_collection,
+        }
         self._logger = logging.getLogger(self.__class__.__name__)
 
     async def get_state(self, session_id: int) -> ApplicationState | None:
@@ -163,11 +174,33 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                 recommender_advisor_agent_state=recommender_advisor_agent_state_obj,
                 # A session with no conversation flow document is a legacy session: it runs the legacy flow.
                 conversation_flow_state=(
-                    ConversationFlowState.model_validate(conversation_flow_state)
+                    ConversationFlowState.from_document(conversation_flow_state)
                     if conversation_flow_state is not None
                     else None
                 ),
             )
+
+            # Auto-upgrade legacy document shapes in conversation_flow_state so subsequent dot-path
+            # update_state() calls succeed in MongoDB. Guarded by extra_filter so concurrent reads never
+            # clobber an already-upgraded document, and wrapped so a transient write error never demotes
+            # get_state() to None.
+            if (conversation_flow_state is not None
+                    and state.conversation_flow_state is not None
+                    and ConversationFlowState.needs_document_upgrade(conversation_flow_state)):
+                try:
+                    extra_filter, update_doc = state.conversation_flow_state.document_upgrade_update()
+                    await self._conversation_flow_state_collection.update_one(
+                        {"session_id": {"$eq": session_id}, **extra_filter},
+                        update_doc,
+                    )
+                except Exception as upgrade_err:  # pylint: disable=broad-except
+                    self._logger.warning(
+                        "Failed to auto-upgrade legacy list-shaped experiences for session ID %s "
+                        "(will retry next read): %s",
+                        session_id,
+                        upgrade_err,
+                        exc_info=upgrade_err,
+                    )
 
             # Upgrade before the heal-save so both land in one write.
             state = await self._upgrade_state(state)
@@ -229,7 +262,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                 raise ValueError("All states must have the same session_id")
             # Write the component states to the database
             # Using $eq to prevent NoSQL injection
-            write_targets = [
+            write_targets: list[tuple[str, Any, Any]] = [
                 (Collections.AGENT_DIRECTOR_STATE, self._agent_director_collection, state.agent_director_state),
                 (Collections.WELCOME_AGENT_STATE, self._welcome_agent_state, state.welcome_agent_state),
                 (Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE, self._explore_experiences_director_state_collection, state.explore_experiences_director_state),
@@ -239,48 +272,107 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                 (Collections.PREFERENCE_ELICITATION_AGENT_STATE, self._preference_elicitation_agent_state_collection, state.preference_elicitation_agent_state),
                 (Collections.RECOMMENDER_ADVISOR_AGENT_STATE, self._recommender_advisor_agent_state_collection, state.recommender_advisor_agent_state),
             ]
-            # Only sessions that run a conversation flow have a conversation flow state; the others write no document.
             if state.conversation_flow_state is not None:
-                write_targets.append((Collections.CONVERSATION_FLOW_STATE,
-                                      self._conversation_flow_state_collection,
-                                      state.conversation_flow_state))
-            results = await asyncio.gather(
-                *(
+                write_targets.append((
+                    Collections.CONVERSATION_FLOW_STATE,
+                    self._conversation_flow_state_collection,
+                    state.conversation_flow_state,
+                ))
+            # Insert-only parts use $setOnInsert so save_state never clobbers concurrent partial updates
+            # from update_state(); all other collections are overwritten in full.
+            write_ops: list[tuple[str, Awaitable[Any]]] = [
+                (
+                    coll_name,
                     collection.update_one(
                         {"session_id": {"$eq": session_id}},
-                        {"$set": part_state.model_dump()},
-                        upsert=True,
-                    )
-                    for _, collection, part_state in write_targets
-                ),
-                return_exceptions=True,
-            )
-
-            failed_parts: list[str] = []
-            for (coll_name, _, _), result in zip(write_targets, results):
-                if isinstance(result, BaseException):
-                    failed_parts.append(coll_name)
-                    self._logger.error(
-                        "save_state: collection '%s' failed for session ID %s: %s",
-                        coll_name,
-                        session_id,
-                        result,
-                        exc_info=result,
-                        extra={
-                            "session_id": session_id,
-                            "failing_state_collection": coll_name,
+                        {
+                            ("$setOnInsert" if coll_name in INSERT_ONLY_STATE_PARTS else "$set"):
+                                serialize_state_part(part_state)
                         },
-                    )
-
-            if failed_parts:
-                raise RuntimeError(
-                    f"save_state failed for session ID {session_id}; failing collections: {failed_parts}"
+                        upsert=True,
+                    ),
                 )
+                for coll_name, collection, part_state in write_targets
+            ]
+
+            await self._run_collection_writes("save_state", session_id, write_ops)
 
         except Exception as e:  # pylint: disable=broad-except
             # Log the error and raise an exception so that the caller can handle it
             self._logger.error("Failed to save application state for session ID %s: %s", state.agent_director_state.session_id, e, exc_info=True)
             raise
+
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+        """
+        Apply targeted partial updates ($set / $unset) to one or more state collections for a session.
+
+        :raises StateConflictError: if an update with ``require_match`` matches nothing.
+        """
+        if not updates:
+            return
+        try:
+            write_ops: list[tuple[str, Awaitable[Any]]] = []
+            applied_updates: list[StateUpdate] = []
+            for update in updates:
+                collection = self._collections_by_name.get(update.collection)
+                if collection is None:
+                    raise ValueError(f"Unknown state collection: {update.collection!r}")
+                if "session_id" in update.filter_conditions:
+                    raise ValueError("filter_conditions must not override 'session_id'")
+                update_doc: dict[str, dict[str, Any]] = {}
+                if update.set_fields:
+                    update_doc["$set"] = update.set_fields
+                if update.unset_fields:
+                    update_doc["$unset"] = {field: "" for field in update.unset_fields}
+                if not update_doc:
+                    continue
+                query = {**update.filter_conditions, "session_id": {"$eq": session_id}}
+                write_ops.append((update.collection, collection.update_one(query, update_doc)))
+                applied_updates.append(update)
+
+            if not write_ops:
+                return
+
+            results = await self._run_collection_writes("update_state", session_id, write_ops)
+            for update, result in zip(applied_updates, results):
+                if update.require_match and result.matched_count == 0:
+                    raise StateConflictError(session_id, update.collection)
+        except StateConflictError:
+            # Expected when turns overlap: the caller decides what to do.
+            raise
+        except Exception as e:  # pylint: disable=broad-except
+            self._logger.error("Failed to update application state for session ID %s: %s", session_id, e, exc_info=True)
+            raise
+
+    async def _run_collection_writes(
+        self,
+        op_name: str,
+        session_id: int,
+        write_ops: list[tuple[str, Awaitable[Any]]],
+    ) -> list[Any]:
+        """Run per-collection MongoDB writes concurrently, raise if any fail, and return their results in order."""
+        results = await asyncio.gather(*(coro for _, coro in write_ops), return_exceptions=True)
+        failed_parts: list[str] = []
+        for (coll_name, _), result in zip(write_ops, results):
+            if isinstance(result, BaseException):
+                failed_parts.append(coll_name)
+                self._logger.error(
+                    "%s: collection '%s' failed for session ID %s: %s",
+                    op_name,
+                    coll_name,
+                    session_id,
+                    result,
+                    exc_info=result,
+                    extra={
+                        "session_id": session_id,
+                        "failing_state_collection": coll_name,
+                    },
+                )
+        if failed_parts:
+            raise RuntimeError(
+                f"{op_name} failed for session ID {session_id}; failing collections: {failed_parts}"
+            )
+        return results
 
     async def delete_state(self, session_id: int) -> None:
         """
