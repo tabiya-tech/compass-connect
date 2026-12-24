@@ -41,7 +41,9 @@ class IExperienceService(ABC):
     async def link_pending_skills(self,
                                   user_id: str,
                                   session_id: int,
-                                  skill_linker: ISkillLinker) -> LinkPendingResult:
+                                  skill_linker: ISkillLinker,
+                                  *,
+                                  retry_exhausted: bool = False) -> LinkPendingResult:
         """
         Link the experiences the last turn of a conversation flow left to the frontend (``execution: background``).
 
@@ -52,6 +54,8 @@ class IExperienceService(ABC):
         :param user_id: str - the id of the requesting user (used when recording metrics)
         :param session_id: int - id for the conversation session
         :param skill_linker: ISkillLinker - the linker this deployment is configured with
+        :param retry_exhausted: bool - whether to also link the experiences that used up their attempts, because the
+            user asked for it
         :return: LinkPendingResult describing which experiences were linked, in progress, or failed
         :raises Exception: if any error occurs
         """
@@ -260,7 +264,9 @@ class ExperienceService(IExperienceService):
     async def link_pending_skills(self,
                                   user_id: str,
                                   session_id: int,
-                                  skill_linker: ISkillLinker) -> LinkPendingResult:
+                                  skill_linker: ISkillLinker,
+                                  *,
+                                  retry_exhausted: bool = False) -> LinkPendingResult:
         state = await self._application_state_metrics_recorder.get_state(session_id)
         if state.conversation_flow_state is None:
             return LinkPendingResult()
@@ -276,6 +282,7 @@ class ExperienceService(IExperienceService):
             update_state=self._application_state_metrics_recorder.update_state,
             skill_linker=skill_linker,
             country_of_user=state.explore_experiences_director_state.country_of_user,
+            retry_exhausted=retry_exhausted,
         )
 
         if result.linked_uuids and previous_metrics_state is not None:

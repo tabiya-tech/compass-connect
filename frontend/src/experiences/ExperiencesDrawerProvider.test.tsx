@@ -689,6 +689,34 @@ describe("ExperiencesDrawerProvider", () => {
         expect(getExperiencesSpy).toHaveBeenCalledTimes(1);
       });
 
+      test("should send only the first request of a user retry as one, and not the polls after it", async () => {
+        // GIVEN an active session
+        jest.spyOn(UserPreferencesStateService.getInstance(), "getActiveSessionId").mockReturnValue(givenSessionId);
+        // AND linking is in progress at first, and then done
+        const linkSkillsSpy = jest
+          .spyOn(ExperienceService.getInstance(), "linkSkills")
+          .mockResolvedValueOnce(inProgressLinkResponse)
+          .mockResolvedValue(completedLinkResponse);
+        jest.spyOn(ExperienceService.getInstance(), "getExperiences").mockResolvedValue([givenProcessedExperience]);
+        const view = renderProvider();
+
+        // WHEN the user retries
+        await act(async () => {
+          view.context.current.retryLinkPendingSkills();
+          await flushAsync();
+        });
+        await act(async () => {
+          jest.advanceTimersByTime(LINK_SKILLS_POLL_INTERVAL_MS);
+          await flushAsync();
+        });
+
+        // THEN expect the poll not to start another attempt
+        expect(linkSkillsSpy.mock.calls).toEqual([
+          [givenSessionId, { retryExhausted: true }],
+          [givenSessionId, { retryExhausted: false }],
+        ]);
+      });
+
       test("should keep polling until a 120s backend lease left by a crashed worker expires", async () => {
         // GIVEN the backend reports in_progress until the lease expires, and then links the skills
         const givenLeaseEndsAt = Date.now() + 120_000;

@@ -281,6 +281,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
             conversation_conducted_at=state.agent_director_state.conversation_conducted_at,
             experiences_explored=get_total_explored_experiences(state),
             experiences_pending_skills=_experiences_pending_skills(state),
+            experiences_failed_skills=_experiences_failed_skills(state),
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
 
@@ -327,6 +328,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
             conversation_conducted_at=state.agent_director_state.conversation_conducted_at,
             experiences_explored=experiences_explored,
             experiences_pending_skills=_experiences_pending_skills(state),
+            experiences_failed_skills=_experiences_failed_skills(state),
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
 
@@ -413,7 +415,14 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
 
 
 def _experiences_pending_skills(state: ApplicationState) -> list[str]:
-    """The experiences that background skill linking can still link."""
+    """The experiences that background skill linking still links without the user asking for it."""
     if state.conversation_flow_state is None:
         return []
     return state.conversation_flow_state.pending_skill_experience_ids
+
+
+def _experiences_failed_skills(state: ApplicationState) -> list[str]:
+    """The experiences that used up their linking attempts, and are only linked when the user asks for it."""
+    if state.conversation_flow_state is None:
+        return []
+    return state.conversation_flow_state.failed_skill_experience_ids

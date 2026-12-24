@@ -229,7 +229,7 @@ class TestLinkingTimeoutAndAttempts:
         assert actual_experience.linking_started_at is None
         assert actual_experience.linking_attempts == 1
         # AND expect the log to say which attempt it was and why it failed
-        assert "attempt 1 of 3 after 0.0s: TimeoutError()" in caplog.text
+        assert "attempt 1 after 0.0s: TimeoutError()" in caplog.text
 
     @pytest.mark.asyncio
     async def test_logs_how_long_linking_took(self, caplog):
@@ -243,7 +243,7 @@ class TestLinkingTimeoutAndAttempts:
             skill_linker=FakeSkillLinker(), country_of_user=Country.KENYA)
 
         # THEN expect the attempt to be logged when it starts, and its duration when it is done
-        assert "attempt 1 of 3." in caplog.text
+        assert "attempt 1 (limit without a user retry: 3)." in caplog.text
         assert "1 top skills in background in 0.0s on attempt 1." in caplog.text
 
     @pytest.mark.asyncio
@@ -308,6 +308,53 @@ class TestLinkingTimeoutAndAttempts:
         actual_experience = (await _load_flow_state(given_store, given_session_id)).experiences[0]
         assert actual_experience.skill_linking_status == "LINKED"
         assert [skill.preferredLabel for skill in actual_experience.top_skills] == ["wash vehicles"]
+
+    @pytest.mark.asyncio
+    async def test_a_user_retry_links_an_experience_that_used_up_its_attempts(self):
+        # GIVEN an experience that used up its attempts
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        for _ in range(MAX_LINKING_ATTEMPTS):
+            await link_pending_experiences(
+                await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+                skill_linker=FakeSkillLinker(fails_for=(WASHING_CARS,)), country_of_user=Country.KENYA)
+
+        # WHEN the user retries, and the linker still fails
+        given_failing_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_failing_linker, country_of_user=Country.KENYA, retry_exhausted=True)
+
+        # THEN expect one more attempt, which failed
+        assert len(given_failing_linker.calls) == 1
+        assert len(actual_result.failed_uuids) == 1
+
+        # WHEN the user retries again, and the linker works
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=FakeSkillLinker(), country_of_user=Country.KENYA, retry_exhausted=True)
+
+        # THEN expect the experience to be linked
+        assert len(actual_result.linked_uuids) == 1
+        assert (await _load_flow_state(given_store, given_session_id)).experiences[0].skill_linking_status == "LINKED"
+
+    @pytest.mark.asyncio
+    async def test_a_user_retry_does_not_start_a_second_attempt_while_one_is_running(self):
+        # GIVEN an experience whose last attempt is still running
+        given_now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        given_state.experiences[0].linking_attempts = MAX_LINKING_ATTEMPTS
+        given_state.experiences[0].linking_started_at = given_now - timedelta(seconds=30)
+        given_linker = FakeSkillLinker()
+
+        # WHEN the user retries
+        actual_result = await link_pending_experiences(
+            given_state, update_state=_UpdateRecorder(), skill_linker=given_linker, country_of_user=Country.KENYA,
+            now=given_now, retry_exhausted=True)
+
+        # THEN expect it to be reported as in progress, without another attempt
+        assert actual_result == LinkPendingResult(in_progress_uuids=(given_state.experiences[0].uuid,))
+        assert not given_linker.calls
 
     @pytest.mark.asyncio
     async def test_attempts_that_kill_the_process_count(self):

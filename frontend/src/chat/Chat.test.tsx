@@ -1909,7 +1909,7 @@ describe("Chat", () => {
 
       // THEN expect the skills of the session to be linked
       await waitFor(() => {
-        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId);
+        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId, { retryExhausted: false });
       });
       // AND WHEN the linking is done
       const fetchesBeforeLinking = mockGetExperiences.mock.calls.length;
@@ -1984,7 +1984,7 @@ describe("Chat", () => {
       await waitFor(() => {
         expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
       });
-      expect(linkSkillsSpy).toHaveBeenLastCalledWith(givenActiveSessionId);
+      expect(linkSkillsSpy).toHaveBeenLastCalledWith(givenActiveSessionId, { retryExhausted: false });
       // Settle the follow-up request so the active linking lock for session 123 is released before later tests run
       await act(async () => {
         resolvers[1]();
@@ -2033,7 +2033,7 @@ describe("Chat", () => {
 
       // THEN expect the pending skills to be linked without the user sending a message
       await waitFor(() => {
-        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId);
+        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId, { retryExhausted: false });
       });
       expect(ChatService.getInstance().sendMessage).not.toHaveBeenCalled();
     });
@@ -2092,6 +2092,45 @@ describe("Chat", () => {
       });
       // AND expect the user not to be told about it
       expect(useSnackbar().enqueueSnackbar).not.toHaveBeenCalled();
+    });
+
+    test("should offer to try again when the chat is loaded with an experience that used up its attempts", async () => {
+      // GIVEN a completed conversation with an experience that is only linked when the user retries
+      const givenActiveSessionId = 123;
+      givenAConversationThatStartsWith(
+        {
+          ...getMockConversationResponse([], ConversationPhase.ENDED, 100),
+          conversation_completed: true,
+          experiences_failed_skills: ["exp_0"],
+        },
+        givenActiveSessionId
+      );
+      // AND the backend reports it as failed
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockResolvedValue({ status: "failed", linked_count: 0, in_progress_count: 0, failed_count: 1 });
+      // AND another experience has its skills
+      mockGetExperiences.mockResolvedValue([
+        { ...mockExperiences[0], exploration_phase: DiveInPhase.LINKING_RANKING },
+        { ...mockExperiences[0], UUID: "exp-processed", exploration_phase: DiveInPhase.PROCESSED },
+      ]);
+
+      // WHEN the chat is rendered
+      render(
+        <ExperiencesDrawerProvider>
+          <Chat />
+        </ExperiencesDrawerProvider>
+      );
+      await assertChatInitialized();
+
+      // THEN expect the failure to be shown, which offers the user to try again
+      await waitFor(() => {
+        expect((ChatProvider as jest.Mock).mock.calls.at(-1)?.[0].linkingSkillsFailed).toBe(true);
+      });
+      // AND expect the report to stay available for the experience that has its skills
+      expect((ChatProvider as jest.Mock).mock.calls.at(-1)?.[0].hasProcessedExperiences).toBe(true);
+      // AND expect no attempt to have been started for the user
+      expect(linkSkillsSpy.mock.calls).toEqual([[givenActiveSessionId, { retryExhausted: false }]]);
     });
 
     test("should expose isLinkingSkills and linkingSkillsFailed via ChatProvider and allow retrying on failure", async () => {
@@ -2162,6 +2201,9 @@ describe("Chat", () => {
       await waitFor(() => {
         expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
       });
+      // AND expect the retry to also link experiences that used up their attempts
+      expect(linkSkillsSpy).toHaveBeenNthCalledWith(1, givenActiveSessionId, { retryExhausted: false });
+      expect(linkSkillsSpy).toHaveBeenNthCalledWith(2, givenActiveSessionId, { retryExhausted: true });
       const retryInFlightProps = (ChatProvider as jest.Mock).mock.calls.at(-1)?.[0];
       expect({
         isLinkingSkills: retryInFlightProps?.isLinkingSkills,
@@ -2246,7 +2288,7 @@ describe("Chat", () => {
 
       // THEN expect linkSkills to be triggered for the active session
       await waitFor(() => {
-        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId);
+        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId, { retryExhausted: false });
       });
     });
 

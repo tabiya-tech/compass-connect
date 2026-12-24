@@ -157,6 +157,11 @@ class ConversationResponse(BaseModel):
     The experiences whose skills the frontend is to link with ``POST /experiences/link-skills``.
     Only a conversation flow that links in the background has any.
     """
+    experiences_failed_skills: list[str] = []
+    """
+    The experiences whose skills could not be linked after several attempts. They are linked again only when the user
+    asks for it, with ``POST /experiences/link-skills?retry_exhausted=true``.
+    """
     current_phase: ConversationPhaseResponse
     """The current phase of the conversation"""
 

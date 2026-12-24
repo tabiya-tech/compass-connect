@@ -28,7 +28,9 @@ may run, so a worker can still save its result or release the lease before anoth
 The frontend polls for longer than this: see ``MAX_LINK_SKILLS_IN_PROGRESS_POLLS``.
 """
 MAX_LINKING_ATTEMPTS = 3
-"""How many times background skill linking is tried on the same inputs of an experience."""
+"""
+How many times background skill linking is tried on the same inputs of an experience without the user asking for it.
+"""
 
 Phase = Literal["opener", "discovery", "breadth", "depth", "closing"]
 TargetKind = Literal["topic", "topic_follow_up", "experience", "unknown_type", "breadth", "closing"]
@@ -247,10 +249,17 @@ class ConversationFlowState(_StateModel):
 
     @property
     def pending_skill_experience_ids(self) -> list[str]:
-        """IDs of experiences that background skill linking can still link."""
+        """IDs of experiences that background skill linking still links without the user asking for it."""
         now = get_now()
         return [exp.experience_id for exp in self.pending_skill_experiences
                 if not exp.has_exhausted_linking_attempts(now)]
+
+    @property
+    def failed_skill_experience_ids(self) -> list[str]:
+        """IDs of experiences that used up their linking attempts, and are only linked when the user asks for it."""
+        now = get_now()
+        return [exp.experience_id for exp in self.pending_skill_experiences
+                if exp.has_exhausted_linking_attempts(now)]
 
     def experiences_as_document(self) -> dict[str, dict[str, Any]]:
         """Serialize ``experiences`` as a ``uuid``-keyed dict for atomic per-field MongoDB updates."""

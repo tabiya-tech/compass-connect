@@ -311,6 +311,21 @@ describe("ExperienceService", () => {
       expect(console.warn).not.toHaveBeenCalled();
     });
 
+    test("should ask the backend to link the exhausted experiences too when the user retries", async () => {
+      // GIVEN the API will return a successful JSON response
+      const givenResponse = { status: "completed", linked_count: 1, in_progress_count: 0, failed_count: 0 };
+      const fetchSpy = setupAPIServiceSpy(StatusCodes.OK, givenResponse, "application/json;charset=UTF-8");
+
+      // WHEN the linkSkills function is called for a user retry
+      await ExperienceService.getInstance().linkSkills(1234, { retryExhausted: true });
+
+      // THEN expect the request to say so
+      expect(fetchSpy).toHaveBeenCalledWith(
+        `${givenApiServerUrl}/conversations/1234/experiences/link-skills?retry_exhausted=true`,
+        expect.anything()
+      );
+    });
+
     test("should throw the same error thrown by the customFetch method", async () => {
       // GIVEN the API will fail
       const givenFetchError = new Error("some error");

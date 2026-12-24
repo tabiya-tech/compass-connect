@@ -36,5 +36,6 @@ export interface ConversationResponse {
   conversation_conducted_at: string | null; // ISO formatted datetime string
   experiences_explored: number; // a count for all the experiences explored (processed)
   experiences_pending_skills?: string[]; // experiences whose skills the frontend is to link (background linking)
+  experiences_failed_skills?: string[]; // experiences whose skills are linked again only when the user retries
   current_phase: CurrentPhase; // The current conversation phase
 }

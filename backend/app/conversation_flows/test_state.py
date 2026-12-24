@@ -417,7 +417,7 @@ class TestConversationFlowStateTimestampsAndDocument:
         # THEN expect only the ready-and-unlinked experience
         assert given_state.pending_skill_experience_ids == ["exp_0"]
 
-    def test_pending_skill_experience_ids_leaves_out_exhausted_experiences(self, given_bundle: FlowBundle):
+    def test_exhausted_experiences_are_failed_and_not_pending(self, given_bundle: FlowBundle):
         # GIVEN a pending experience that used up its attempts, and one whose last attempt is still running
         given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
         given_state.experiences.extend([
@@ -428,9 +428,11 @@ class TestConversationFlowStateTimestampsAndDocument:
                                        linking_started_at=datetime.now(timezone.utc)),
         ])
 
-        # WHEN reading pending_skill_experience_ids
-        # THEN expect only the one that can still be linked
+        # WHEN reading which experiences are pending and which failed
+        # THEN expect only the one that is still being linked to be pending
         assert given_state.pending_skill_experience_ids == ["exp_1"]
+        # AND expect the other one to have failed
+        assert given_state.failed_skill_experience_ids == ["exp_0"]
 
     def test_linking_lease_outlives_the_linker_timeout(self):
         # GIVEN the linker timeout and the lease

@@ -45,7 +45,11 @@ describe("ConversationConclusionFooter", () => {
 
   const givenMockRetryLinkPendingSkills = jest.fn();
 
-  const renderWithChatProvider = (props?: { isLinkingSkills?: boolean; linkingSkillsFailed?: boolean }) => {
+  const renderWithChatProvider = (props?: {
+    isLinkingSkills?: boolean;
+    linkingSkillsFailed?: boolean;
+    hasProcessedExperiences?: boolean;
+  }) => {
     return render(
       <ChatProvider
         handleOpenExperiencesDrawer={givenMockHandleOpenExperiencesDrawer}
@@ -53,6 +57,7 @@ describe("ConversationConclusionFooter", () => {
         addMessageToChat={givenMockAddMessage}
         isLinkingSkills={props?.isLinkingSkills}
         linkingSkillsFailed={props?.linkingSkillsFailed}
+        hasProcessedExperiences={props?.hasProcessedExperiences}
         retryLinkPendingSkills={givenMockRetryLinkPendingSkills}
       >
         <ConversationConclusionFooter />
@@ -566,6 +571,24 @@ describe("ConversationConclusionFooter", () => {
       expect(screen.getByRole("button", { name: "Try again" })).toBe(
         screen.getByTestId(DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON)
       );
+    });
+
+    test("should keep the skills report link next to the retry when some experiences have their skills", async () => {
+      // GIVEN skill linking failed, but some experiences have their skills
+      // WHEN the component is rendered
+      renderWithChatProvider({ linkingSkillsFailed: true, hasProcessedExperiences: true });
+
+      // THEN expect the user to be able to try again
+      expect(screen.getByTestId(DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON)).toBeInTheDocument();
+      // AND expect the failure alert not to contain the skills report link
+      const actualReportLink = screen.getByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_BUTTON);
+      expect(screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_FAILED)).not.toContainElement(actualReportLink);
+
+      // WHEN the user clicks the skills report link
+      await userEvent.click(actualReportLink);
+
+      // THEN expect the experiences drawer to open
+      expect(givenMockHandleOpenExperiencesDrawer).toHaveBeenCalledTimes(1);
     });
   });
 });

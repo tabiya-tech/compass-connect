@@ -11,7 +11,7 @@ so the planner hands it back on the next turn and on the closing turn.
 With ``execution: background`` neither mid-conversation turns nor the closing turn block on linking. A separate
 request calls :func:`link_pending_experiences`, which links every pending experience and persists its skills
 directly into ``conversation_flow_state`` via targeted ``update_state`` calls (releasing its lease on failure
-so the next request can retry, up to ``MAX_LINKING_ATTEMPTS`` times).
+so the next request can retry, up to ``MAX_LINKING_ATTEMPTS`` times unless the user asks for another attempt).
 """
 import asyncio
 from dataclasses import dataclass
@@ -203,7 +203,8 @@ async def link_pending_experiences(state: ConversationFlowState,  # pylint: disa
                                    country_of_user: Country,
                                    now: datetime | None = None,
                                    lease_seconds: int = LINKING_LEASE_SECONDS,
-                                   linker_timeout_seconds: float = LINKER_TIMEOUT_SECONDS) -> LinkPendingResult:
+                                   linker_timeout_seconds: float = LINKER_TIMEOUT_SECONDS,
+                                   retry_exhausted: bool = False) -> LinkPendingResult:
     """
     Link every ``PENDING`` experience that does not already have an active lease, and persist each
     experience's skills into ``conversation_flow_state`` and ``explore_experiences_director_state`` via
@@ -213,6 +214,7 @@ async def link_pending_experiences(state: ConversationFlowState,  # pylint: disa
     both touch disjoint fields in ``conversation_flow_state``. One failure does not stop the others, and a
     failed experience releases its lease and stays unlinked for the next request. One that used up its attempts is
     reported as failed without running the linker again, so an experience that always fails is not retried forever.
+    Only a user who asks for it (``retry_exhausted``) gets another attempt.
 
     :param state: The session state as it was loaded.
     :param update_state: Targeted partial-update callback (e.g. ``ApplicationStateStore.update_state``).
@@ -221,6 +223,7 @@ async def link_pending_experiences(state: ConversationFlowState,  # pylint: disa
     :param now: Optional reference UTC timestamp (defaults to current UTC time).
     :param lease_seconds: Duration in seconds before an in-flight lease is treated as stale.
     :param linker_timeout_seconds: How long the linker may run on one experience. Must be shorter than the lease.
+    :param retry_exhausted: Whether to also link the experiences that used up their attempts.
     :return: The UUIDs of experiences that were linked, left in progress (active lease), or failed.
     """
     current_time = truncate_microseconds(now or get_now())
@@ -235,7 +238,7 @@ async def link_pending_experiences(state: ConversationFlowState,  # pylint: disa
                         state.session_id, experience.experience_id, experience.title)
             in_progress_uuids.append(experience.uuid)
             continue
-        if experience.has_exhausted_linking_attempts(current_time, lease_seconds=lease_seconds):
+        if not retry_exhausted and experience.has_exhausted_linking_attempts(current_time, lease_seconds=lease_seconds):
             logger.warning("Session %s: not linking experience %s ('%s') again after %d attempts.",
                            state.session_id, experience.experience_id, experience.title, experience.linking_attempts)
             failed_uuids.append(experience.uuid)
@@ -314,7 +317,7 @@ async def _link_and_persist(session_id: int,  # pylint: disable=too-many-argumen
 
     attempt = experience.linking_attempts + 1
     # Logged before the linker runs, so an attempt that kills the process leaves a trace.
-    logger.info("Session %s: linking experience %s ('%s'), attempt %d of %d.",
+    logger.info("Session %s: linking experience %s ('%s'), attempt %d (limit without a user retry: %d).",
                 session_id, experience.experience_id, experience.title, attempt, MAX_LINKING_ATTEMPTS)
     linker_started_at = time.monotonic()
     try:
@@ -322,9 +325,9 @@ async def _link_and_persist(session_id: int,  # pylint: disable=too-many-argumen
             response = await _call_linker(experience, skill_linker=skill_linker, country_of_user=country_of_user)
     except Exception as error:  # pylint: disable=broad-exception-caught  # one failure must not stop the others
         # %r because the message of a TimeoutError is empty
-        logger.error("Session %s: could not link skills for experience %s ('%s') on attempt %d of %d after %.1fs: %r. "
+        logger.error("Session %s: could not link skills for experience %s ('%s') on attempt %d after %.1fs: %r. "
                      "Releasing its lease.",
-                     session_id, experience.experience_id, experience.title, attempt, MAX_LINKING_ATTEMPTS,
+                     session_id, experience.experience_id, experience.title, attempt,
                      time.monotonic() - linker_started_at, error, exc_info=error)
         await _release_lease(session_id, experience, update_state=update_state, started_at=started_at)
         return "failed"
