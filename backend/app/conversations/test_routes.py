@@ -11,7 +11,7 @@ from app.conversations.types import ConversationResponse, ConversationMessage, C
     ConversationMessageSender, ConversationPhaseResponse, CurrentConversationPhaseResponse
 from app.conversations.constants import MAX_MESSAGE_LENGTH
 from app.conversations.routes import get_conversation_service, add_conversation_routes
-from app.conversations.service import IConversationService, ConversationAlreadyConcludedError
+from app.conversations.service import ConcurrentTurnError, IConversationService, ConversationAlreadyConcludedError
 from app.users.auth import UserInfo
 
 from fastapi.testclient import TestClient
@@ -311,6 +311,43 @@ class TestConversationsRoutes:
 
         # THEN the response is BAD_REQUEST
         assert response.status_code == HTTPStatus.BAD_REQUEST
+
+        # AND the conversation service was called with the correct arguments
+        send_spy.assert_called_once_with(
+            mocked_user.user_id,
+            given_session_id,
+            given_user_message.user_input,
+            False,  # clear_memory
+            False  # filter_pii
+        )
+
+    @pytest.mark.asyncio
+    async def test_send_while_another_turn_is_saved(self, authenticated_client_with_mocks: TestClientWithMocks,
+                                                    setup_application_config,
+                                                    mocker: pytest_mock.MockerFixture):
+        client, mocked_service, mocked_preferences_repository, mocked_user = authenticated_client_with_mocks
+        # GIVEN a payload to send a message
+        given_user_message = ConversationInput(
+            user_input="foo"
+        )
+
+        # AND the user has a valid session
+        given_session_id = 123
+
+        # AND a ConversationService that will raise a ConcurrentTurnError
+        mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
+            return_value=get_mock_user_preferences(given_session_id))
+        send_spy = mocker.spy(mocked_service, "send")
+        send_spy.side_effect = ConcurrentTurnError(given_session_id)
+
+        # WHEN a POST request where the session_id is in the Path
+        response = client.post(
+            f"/conversations/{given_session_id}/messages",
+            json=given_user_message.model_dump(),
+        )
+
+        # THEN the response is CONFLICT
+        assert response.status_code == HTTPStatus.CONFLICT
 
         # AND the conversation service was called with the correct arguments
         send_spy.assert_called_once_with(

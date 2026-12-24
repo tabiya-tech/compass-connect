@@ -93,6 +93,8 @@ def _matches_operator(exists: bool, value: Any, operator: str, expected: Any) ->
         return exists and _coerce_comparable(value, expected) == expected
     if operator == "$ne":
         return not _matches_operator(exists, value, "$eq", expected)
+    if operator == "$in":
+        return any(_matches_operator(exists, value, "$eq", item) for item in expected)
     if operator == "$lt":
         return _matches_lt(exists, value, expected)
     raise NotImplementedError(f"Unsupported filter operator in StateUpdate: {operator!r}")
@@ -102,8 +104,9 @@ def matches_filter_conditions(doc: dict[str, Any], filter_conditions: dict[str, 
     """
     Evaluate MongoDB-style ``filter_conditions`` against a dict document.
 
-    Supports ``$or``, ``$exists``, ``$eq``, ``$ne``, ``$lt``, and direct value equality. Raises
-    ``NotImplementedError`` for unsupported MongoDB operators so unknown filters never silently pass.
+    Supports ``$or``, ``$exists``, ``$eq``, ``$ne``, ``$in`` (where ``None`` matches a missing field),
+    ``$lt``, and direct value equality. Raises ``NotImplementedError`` for unsupported MongoDB operators
+    so unknown filters never silently pass.
     """
     for path, condition in filter_conditions.items():
         if path == "$or":

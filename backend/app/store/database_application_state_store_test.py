@@ -1,3 +1,4 @@
+import asyncio
 import logging.config
 import random
 from datetime import datetime, timedelta, timezone
@@ -15,8 +16,8 @@ from app.agent.experience.experience_entity import ResponsibilitiesData
 from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.explore_experiences_agent_director import ConversationPhase as ExploreExperiencesConversationPhase, \
     ExperienceState, DiveInPhase
-from app.application_state import ApplicationState, StateUpdate
-from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowExperience
+from app.application_state import ApplicationState, StateConflictError, StateUpdate
+from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowExperience, next_experience_id
 from app.conversation_flows.state_updates import (
     claim_skill_linking_update,
     diff_flow_state,
@@ -700,6 +701,92 @@ class TestDatabaseApplicationStateStore:
         assert [s.preferredLabel for s in actual_flow.experiences[0].top_skills] == ["wash vehicles"]
         assert actual_flow.created_at == given_state.conversation_flow_state.created_at
         assert actual_flow.updated_at == given_turn_time
+
+    @pytest.mark.asyncio
+    async def test_an_edit_of_an_experience_an_overlapping_turn_merged_away_is_rejected(
+            self,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a saved session with two experiences
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_before = given_state.conversation_flow_state
+        for title in ("Cook", "Chef"):
+            given_before.experiences.append(ConversationFlowExperience(
+                experience_id=next_experience_id(given_before), title=title,
+                experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT"))
+        await database_application_state_store.save_state(given_state)
+        # AND two turns that started from it: one merges the second experience away, the other edits it
+        given_merging, given_editing = given_before.snapshot(), given_before.snapshot()
+        given_merging.experiences.pop()
+        given_editing.experiences[1].depth_questions_asked = 1
+
+        # WHEN both are saved
+        await database_application_state_store.update_state(
+            given_session_id, [diff_flow_state(given_before, given_merging)])
+        # THEN expect the second one to be rejected
+        with pytest.raises(StateConflictError):
+            await database_application_state_store.update_state(
+                given_session_id, [diff_flow_state(given_before, given_editing)])
+
+        # AND expect the session to still load, with the merge kept
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state is not None
+        assert [exp.title for exp in actual_state.conversation_flow_state.experiences] == ["Cook"]
+
+    @pytest.mark.asyncio
+    async def test_overlapping_turns_that_both_add_an_experience_keep_one(
+            self,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN two turns that started from the same saved state and both add an experience
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        await database_application_state_store.save_state(given_state)
+        given_before = given_state.conversation_flow_state
+        given_updates = []
+        for _ in range(2):
+            given_after = given_before.snapshot()
+            given_after.experiences.append(ConversationFlowExperience(
+                experience_id=next_experience_id(given_after), title="Cook",
+                experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT"))
+            given_updates.append(diff_flow_state(given_before, given_after))
+
+        # WHEN both are saved at the same time
+        actual_results = await asyncio.gather(
+            *(database_application_state_store.update_state(given_session_id, [update]) for update in given_updates),
+            return_exceptions=True)
+
+        # THEN expect one to succeed and one to be rejected
+        assert [result for result in actual_results if not isinstance(result, BaseException)] == [[True]]
+        assert [type(result) for result in actual_results if isinstance(result, BaseException)] == [StateConflictError]
+        # AND expect one experience
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert [exp.experience_id for exp in actual_state.conversation_flow_state.experiences] == ["exp_0"]
+
+    @pytest.mark.asyncio
+    async def test_a_turn_is_saved_over_a_document_without_a_revision(
+            self,
+            in_memory_db,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a session saved before flow states had a revision
+        given_session_id = generate_new_session_id()
+        await database_application_state_store.save_state(
+            ApplicationState.new_state(session_id=given_session_id, conversation_flow_id=A_CONVERSATION_FLOW_ID))
+        await in_memory_db.get_collection(Collections.CONVERSATION_FLOW_STATE).update_one(
+            {"session_id": given_session_id}, {"$unset": {"turn_revision": ""}})
+
+        # WHEN a turn loads and saves it
+        given_before = (await database_application_state_store.get_state(given_session_id)).conversation_flow_state
+        given_after = given_before.snapshot()
+        given_after.turn_tracking.questions_used = 1
+        await database_application_state_store.update_state(
+            given_session_id, [diff_flow_state(given_before, given_after)])
+
+        # THEN expect the turn to be saved, and the document to have a revision from now on
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.turn_tracking.questions_used == 1
+        assert actual_state.conversation_flow_state.turn_revision == 1
 
     @pytest.mark.asyncio
     async def test_update_state_does_not_clobber_already_linked_skills(

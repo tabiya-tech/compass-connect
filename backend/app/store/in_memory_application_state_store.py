@@ -1,7 +1,7 @@
 import logging
 from typing import AsyncIterator
 
-from app.application_state import ApplicationStateStore, ApplicationState, StateUpdate
+from app.application_state import ApplicationStateStore, ApplicationState, StateConflictError, StateUpdate
 from app.store._utils import (
     INSERT_ONLY_STATE_PARTS,
     apply_state_update_to_dict,
@@ -50,6 +50,9 @@ class InMemoryApplicationStateStore(ApplicationStateStore):
             return []
         state = self._store.get(session_id)
         if state is None:
+            for update in updates:
+                if update.require_match:
+                    raise StateConflictError(session_id, update.collection)
             return [False] * len(updates)
         results: list[bool] = []
         for update in updates:
@@ -57,12 +60,16 @@ class InMemoryApplicationStateStore(ApplicationStateStore):
                 raise ValueError(f"Unknown state collection: {update.collection!r}")
             part = getattr(state, update.collection)
             if part is None:
+                if update.require_match:
+                    raise StateConflictError(session_id, update.collection)
                 results.append(False)
                 continue
             doc = serialize_state_part(part)
             matched = apply_state_update_to_dict(doc, update)
             if matched:
                 setattr(state, update.collection, deserialize_state_part(type(part), doc))
+            elif update.require_match:
+                raise StateConflictError(session_id, update.collection)
             results.append(matched)
         return results
 

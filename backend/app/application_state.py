@@ -120,6 +120,15 @@ class ApplicationState(BaseModel):
         )
 
 
+class StateConflictError(Exception):
+    """
+    Raised when an update that requires a match finds the stored state is not the one it was built from.
+    """
+
+    def __init__(self, session_id: int, collection: str):
+        super().__init__(f"The {collection} of session {session_id} changed since it was loaded")
+
+
 class StateUpdate(BaseModel):
     """
     A targeted partial update to one state collection for a session.
@@ -131,6 +140,8 @@ class StateUpdate(BaseModel):
     set_fields: dict[str, Any] = Field(default_factory=dict)
     unset_fields: list[str] = Field(default_factory=list)
     filter_conditions: dict[str, Any] = Field(default_factory=dict)
+    require_match: bool = False
+    """Raise :class:`StateConflictError` when ``filter_conditions`` match nothing, instead of doing nothing."""
 
 
 class ApplicationStateStore(ABC):
@@ -157,6 +168,7 @@ class ApplicationStateStore(ABC):
         Apply targeted partial updates to one or more state collections for a session.
 
         :return: One boolean per ``StateUpdate`` indicating whether its filter matched and the update was applied.
+        :raises StateConflictError: if an update with ``require_match`` matches nothing.
         """
         raise NotImplementedError
 
@@ -203,6 +215,7 @@ class IApplicationStateManager(ABC):
         Apply targeted partial updates to one or more state collections for a session.
 
         :return: One boolean per ``StateUpdate`` indicating whether its filter matched and the update was applied.
+        :raises StateConflictError: if an update with ``require_match`` matches nothing.
         """
         raise NotImplementedError()
 
