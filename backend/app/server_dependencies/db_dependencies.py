@@ -245,15 +245,15 @@ class CompassDBProvider:
                 ("session_id", 1)
             ], unique=True)
 
-            await application_db.get_collection(Collections.HARNESS_SESSION_STATE).create_index([
+            await application_db.get_collection(Collections.CONVERSATION_FLOW_STATE).create_index([
                 ("session_id", 1)
             ], unique=True)
             # One row per experience the frontend's link request has linked, until a turn merges it (CORE-944)
-            await application_db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS).create_index([
+            await application_db.get_collection(Collections.CONVERSATION_FLOW_LINKED_SKILLS).create_index([
                 ("session_id", 1), ("experience_id", 1)
             ], unique=True)
             # Rows nothing will merge, such as a result that arrives after the interview ended, expire on their own
-            await application_db.get_collection(Collections.HARNESS_SESSION_LINKED_SKILLS).create_index(
+            await application_db.get_collection(Collections.CONVERSATION_FLOW_LINKED_SKILLS).create_index(
                 [("linked_at", 1)], expireAfterSeconds=int(LINKED_SKILLS_TTL.total_seconds()))
 
             # Create the user feedback indexes

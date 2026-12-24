@@ -7,7 +7,7 @@ and never downgrades a stronger status.
 """
 from app.conversation_flows.config.schemas import ExperienceTypesConfig, FlowConfig
 from app.conversation_flows.state import (
-    HarnessSessionState,
+    ConversationFlowState,
     MarkTopicCoveredCall,
     ToolResult,
 )
@@ -16,7 +16,7 @@ _ALLOWED_REASONS = frozenset({"none_reported", "user_confirmed_complete"})
 """The two ``reason`` values the Extractor is allowed to emit for this tool."""
 
 
-def mark_topic_covered(state: HarnessSessionState,
+def mark_topic_covered(state: ConversationFlowState,
                        call: MarkTopicCoveredCall,
                        *,
                        types: ExperienceTypesConfig,  # noqa: ARG001 — kept for the uniform tool signature

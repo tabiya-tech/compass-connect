@@ -19,7 +19,7 @@ from app.agent.config import ModelTier
 from app.conversation_flows.config.schemas import AgentModelConfig, FlowConfig, ModelEffort
 from common_libs.llm.models_utils import JSON_GENERATION_CONFIG, LLMConfig
 
-HarnessAgent = Literal["extractor", "interviewer"]
+ConversationFlowAgent = Literal["extractor", "interviewer"]
 """The two agents of the harness that call an LLM: Stage 2 and Stage 5."""
 
 EFFORT_TO_MODEL_TIER: dict[ModelEffort, ModelTier] = {
@@ -29,13 +29,13 @@ EFFORT_TO_MODEL_TIER: dict[ModelEffort, ModelTier] = {
 }
 """``models.<agent>.effort`` -> the capability tier the call runs on."""
 
-DEFAULT_MODEL_TIER_BY_AGENT: dict[HarnessAgent, ModelTier] = {
+DEFAULT_MODEL_TIER_BY_AGENT: dict[ConversationFlowAgent, ModelTier] = {
     "extractor": ModelTier.DEFAULT,
     "interviewer": ModelTier.DEFAULT,
 }
 """The tier an agent runs on when its flow sets no ``effort``. Both agents are on the conversation path."""
 
-DEFAULT_TEMPERATURE_BY_AGENT: dict[HarnessAgent, float] = {
+DEFAULT_TEMPERATURE_BY_AGENT: dict[ConversationFlowAgent, float] = {
     "extractor": 0.0,
     "interviewer": 0.5,
 }
@@ -56,7 +56,7 @@ ceiling against a repetition trap rather than a target.
 """
 
 
-def resolve_llm_config(agent: HarnessAgent, flow: FlowConfig) -> LLMConfig:
+def resolve_llm_config(agent: ConversationFlowAgent, flow: FlowConfig) -> LLMConfig:
     """
     The :class:`~common_libs.llm.models_utils.LLMConfig` one agent of ``flow`` runs with.
 
@@ -90,7 +90,7 @@ def resolve_llm_config(agent: HarnessAgent, flow: FlowConfig) -> LLMConfig:
     )
 
 
-def _overrides_for(agent: HarnessAgent, flow: FlowConfig) -> AgentModelConfig | None:
+def _overrides_for(agent: ConversationFlowAgent, flow: FlowConfig) -> AgentModelConfig | None:
     """The flow's overrides for one agent, or ``None`` when it has none."""
     if flow.models is None:
         return None

@@ -23,8 +23,8 @@ from app.conversation_flows._test_doubles import with_region_overrides
 from app.conversation_flows.config.loader import FlowBundle, load_flow_bundle
 from app.conversation_flows.state import (
     CurrentTarget,
-    HarnessExperience,
-    HarnessSessionState,
+    ConversationFlowExperience,
+    ConversationFlowState,
     NextDirective,
 )
 from app.conversation_flows.stages.interviewer import LLMInterviewer
@@ -39,7 +39,7 @@ SESSION_ID = 1
 DEPLOYED_CONVERSATION_MODEL = "gemini-3.5-flash-lite"
 """The model the deployment sets for LLM_DEFAULT_MODEL and LLM_REASONING_MODEL, the Interviewer's tiers."""
 
-WASHING_CARS = HarnessExperience(experience_id="exp_0",
+WASHING_CARS = ConversationFlowExperience(experience_id="exp_0",
                                  title="Washing cars at a garage",
                                  experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
                                  responsibilities=["I rinse the cars with a hose"],
@@ -123,9 +123,9 @@ def _a_depth_question(bundle: FlowBundle) -> NextDirective:
                          target_experience_id=WASHING_CARS.experience_id)
 
 
-def _a_state_partway(bundle: FlowBundle) -> HarnessSessionState:
+def _a_state_partway(bundle: FlowBundle) -> ConversationFlowState:
     """A session two questions in, with the car washing recorded."""
-    state = HarnessSessionState.new(SESSION_ID, bundle)
+    state = ConversationFlowState.new(SESSION_ID, bundle)
     state.turn_tracking.questions_used = len(A_TRANSCRIPT)
     state.turn_tracking.previous_questions = [question for question, _ in A_TRANSCRIPT]
     state.turn_tracking.last_assistant_message = A_TRANSCRIPT[-1][0]
@@ -143,7 +143,7 @@ async def _assert_written_in(message: str, *, case: LocaleCase) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.evaluation_test("harness_lite_interviewer")
+@pytest.mark.evaluation_test("compass_lite_interviewer")
 @pytest.mark.parametrize("given_case", LOCALE_CASES, ids=[case.locale for case in LOCALE_CASES])
 async def test_the_opener_is_written_in_the_language_of_the_locale(
         given_case: LocaleCase, deployed_conversation_model):  # pylint: disable=unused-argument
@@ -157,7 +157,7 @@ async def test_the_opener_is_written_in_the_language_of_the_locale(
     given_interviewer = LLMInterviewer(given_bundle)
 
     # WHEN it writes the opener
-    actual_output, _ = await given_interviewer.compose(state=HarnessSessionState.new(SESSION_ID, given_bundle),
+    actual_output, _ = await given_interviewer.compose(state=ConversationFlowState.new(SESSION_ID, given_bundle),
                                                        directive=_the_opener(given_bundle),
                                                        transcript=[])
     logger.info("Under %s the opener was: %s", given_case.locale, actual_output.message)
@@ -167,7 +167,7 @@ async def test_the_opener_is_written_in_the_language_of_the_locale(
 
 
 @pytest.mark.asyncio
-@pytest.mark.evaluation_test("harness_lite_interviewer")
+@pytest.mark.evaluation_test("compass_lite_interviewer")
 @pytest.mark.parametrize("given_case", LOCALE_CASES, ids=[case.locale for case in LOCALE_CASES])
 async def test_a_question_partway_through_is_written_in_the_language_of_the_locale(
         given_case: LocaleCase, deployed_conversation_model):  # pylint: disable=unused-argument

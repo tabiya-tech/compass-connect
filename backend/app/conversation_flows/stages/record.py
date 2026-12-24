@@ -7,13 +7,13 @@ that reads the pinned experience types and flow from the bundle and skips error 
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.state import (
     ExtractionResult,
-    HarnessSessionState,
+    ConversationFlowState,
     RecordResult,
 )
 from app.conversation_flows.tools.executor import execute_tool_calls
 
 
-def record(state: HarnessSessionState, extraction: ExtractionResult, bundle: FlowBundle) -> RecordResult:
+def record(state: ConversationFlowState, extraction: ExtractionResult, bundle: FlowBundle) -> RecordResult:
     """Apply ``extraction.tool_calls`` to ``state`` in order. No-op on error turns."""
     if extraction.is_error_turn:
         return RecordResult()

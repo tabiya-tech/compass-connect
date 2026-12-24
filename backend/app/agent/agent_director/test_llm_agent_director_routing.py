@@ -35,7 +35,7 @@ STUBBED_AGENTS: dict[str, AgentType] = {
     "PreferenceElicitationAgent": AgentType.PREFERENCE_ELICITATION_AGENT,
     "RecommenderAdvisorAgent": AgentType.RECOMMENDER_ADVISOR_AGENT,
     "FarewellAgent": AgentType.FAREWELL_AGENT,
-    "HarnessAgent": AgentType.FLOW_HARNESS_AGENT,
+    "ConversationFlowAgent": AgentType.CONVERSATION_FLOW_AGENT,
 }
 """The agent classes the director builds, and the type each of them answers as."""
 
@@ -107,12 +107,12 @@ class TestRoutingASessionWithAConversationFlow:
     """Tests for a session pinned to a conversation flow, which runs the harness and stops there."""
 
     @pytest.mark.asyncio
-    async def test_the_conversation_goes_from_the_harness_to_the_farewell_without_the_welcome(self, given_agents):
+    async def test_the_conversation_goes_from_the_flow_agent_to_the_farewell_without_the_welcome(self, given_agents):
         # GIVEN a session pinned to a conversation flow, at the start of the conversation
         given_state = AgentDirectorState(session_id=SESSION_ID, conversation_flow_id=A_FLOW_ID)
         given_director = _given_director(given_state)
         # AND a flow that closes on its third turn
-        given_agents[AgentType.FLOW_HARNESS_AGENT].finishes_after = 3
+        given_agents[AgentType.CONVERSATION_FLOW_AGENT].finishes_after = 3
 
         # WHEN the person sends a first message, and keeps answering until the conversation ends
         for _ in range(3):
@@ -123,7 +123,7 @@ class TestRoutingASessionWithAConversationFlow:
 
         # AND expect the harness and the farewell to have run, and nothing else: the flow's opener is the welcome
         assert given_agents[AgentType.WELCOME_AGENT].calls == 0
-        assert given_agents[AgentType.FLOW_HARNESS_AGENT].calls == 3
+        assert given_agents[AgentType.CONVERSATION_FLOW_AGENT].calls == 3
         assert given_agents[AgentType.FAREWELL_AGENT].calls == 1
         assert given_agents[AgentType.EXPLORE_EXPERIENCES_AGENT].calls == 0
         assert given_agents[AgentType.PREFERENCE_ELICITATION_AGENT].calls == 0
@@ -135,23 +135,23 @@ class TestRoutingASessionWithAConversationFlow:
         given_state = AgentDirectorState(session_id=SESSION_ID, conversation_flow_id=A_FLOW_ID)
         given_director = _given_director(given_state)
         # AND a flow that does not close on its opener
-        given_agents[AgentType.FLOW_HARNESS_AGENT].finishes_after = 2
+        given_agents[AgentType.CONVERSATION_FLOW_AGENT].finishes_after = 2
 
         # WHEN the conversation starts
         await given_director.execute(AgentInput(message=""))
 
         # THEN expect the harness to have opened it, once, and the welcome agent not to have run
-        assert given_agents[AgentType.FLOW_HARNESS_AGENT].calls == 1
+        assert given_agents[AgentType.CONVERSATION_FLOW_AGENT].calls == 1
         assert given_agents[AgentType.WELCOME_AGENT].calls == 0
 
         # AND expect the opener to be what the person reads
-        assert await _history_messages(given_director) == ["FLOW_HARNESS_AGENT, turn 1"]
+        assert await _history_messages(given_director) == ["CONVERSATION_FLOW_AGENT, turn 1"]
 
         # AND expect the conversation to be under way
         assert given_state.current_phase == ConversationPhase.COUNSELING
 
     @pytest.mark.asyncio
-    async def test_the_counseling_phase_is_routed_to_the_harness(self, given_agents):  # pylint: disable=unused-argument
+    async def test_the_counseling_phase_is_routed_to_the_flow_agent(self, given_agents):  # pylint: disable=unused-argument
         # GIVEN a session pinned to a conversation flow that is being counseled
         given_state = AgentDirectorState(session_id=SESSION_ID,
                                          conversation_flow_id=A_FLOW_ID,
@@ -165,10 +165,10 @@ class TestRoutingASessionWithAConversationFlow:
             context=MagicMock())
 
         # THEN expect the harness
-        assert actual_agent_type == AgentType.FLOW_HARNESS_AGENT
+        assert actual_agent_type == AgentType.CONVERSATION_FLOW_AGENT
 
     @pytest.mark.asyncio
-    async def test_a_finished_harness_goes_straight_to_checkout(self, given_agents):  # pylint: disable=unused-argument
+    async def test_a_finished_flow_agent_goes_straight_to_checkout(self, given_agents):  # pylint: disable=unused-argument
         # GIVEN a session pinned to a conversation flow that is being counseled
         given_state = AgentDirectorState(session_id=SESSION_ID,
                                          conversation_flow_id=A_FLOW_ID,
@@ -179,7 +179,7 @@ class TestRoutingASessionWithAConversationFlow:
         actual_phase = given_director._get_new_phase(  # pylint: disable=protected-access
             AgentOutput(message_for_user="Thank you for sharing all of that with me.",
                         finished=True,
-                        agent_type=AgentType.FLOW_HARNESS_AGENT,
+                        agent_type=AgentType.CONVERSATION_FLOW_AGENT,
                         agent_response_time_in_sec=0,
                         llm_stats=[]))
 
@@ -199,7 +199,7 @@ class TestRoutingASessionWithAConversationFlow:
         await given_director.execute(AgentInput(message="No, that is all"))
 
         # THEN expect the farewell to have been handed the closing message the harness composed
-        assert given_agents[AgentType.FAREWELL_AGENT].given_closing_message == "FLOW_HARNESS_AGENT, turn 1"
+        assert given_agents[AgentType.FAREWELL_AGENT].given_closing_message == "CONVERSATION_FLOW_AGENT, turn 1"
 
         # AND expect the person to read the farewell's message once, not the harness's copy of it as well
         assert await _history_messages(given_director) == ["FAREWELL_AGENT, turn 1"]

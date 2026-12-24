@@ -3,7 +3,7 @@ import pytest
 
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.stages._test_fixtures import make_bundle, make_experience, make_state
-from app.conversation_flows.state import AddResponsibilitiesCall, HarnessSessionState, ToolResult
+from app.conversation_flows.state import AddResponsibilitiesCall, ConversationFlowState, ToolResult
 from app.conversation_flows.tools.responsibilities import (
     add_responsibilities,
     dedupe_responsibilities,
@@ -19,7 +19,7 @@ def _given_bundle() -> FlowBundle:
     return make_bundle()
 
 
-def _call(state: HarnessSessionState, bundle: FlowBundle, call: AddResponsibilitiesCall) -> ToolResult:
+def _call(state: ConversationFlowState, bundle: FlowBundle, call: AddResponsibilitiesCall) -> ToolResult:
     """Run the tool with the bundle's pinned types and flow."""
     return add_responsibilities(state, call, types=bundle.experience_types.config, flow=bundle.flow.config)
 

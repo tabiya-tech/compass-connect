@@ -11,7 +11,7 @@ import re
 from app.conversation_flows.config.schemas import TITLE_PLACEHOLDER, FlowConfig
 from app.conversation_flows.state import (
     GuardrailResult,
-    HarnessSessionState,
+    ConversationFlowState,
     NextDirective,
 )
 
@@ -28,7 +28,7 @@ _QUESTION_MARK = "?"
 def verify(draft: str,
            *,
            directive: NextDirective,
-           state: HarnessSessionState,
+           state: ConversationFlowState,
            flow: FlowConfig) -> GuardrailResult:
     """
     Run the Stage 6 checks, in spec order, over the Interviewer's draft.
@@ -67,7 +67,7 @@ def verify(draft: str,
 
 def fallback_message(*,
                      directive: NextDirective,
-                     state: HarnessSessionState,
+                     state: ConversationFlowState,
                      flow: FlowConfig) -> str:
     """
     A safe message to send when the Interviewer could not produce an acceptable one.
@@ -110,7 +110,7 @@ def _trim_extra_questions(message: str, max_questions: int | None) -> tuple[str,
     return message[:cut_at + 1].strip(), True
 
 
-def _repeats_a_previous_question(message: str, state: HarnessSessionState) -> bool:
+def _repeats_a_previous_question(message: str, state: ConversationFlowState) -> bool:
     """``True`` when the message is a near-verbatim repeat of something we already asked."""
     normalized = _normalize(message)
     return any(
@@ -135,7 +135,7 @@ def _phase_fallbacks(directive: NextDirective, flow: FlowConfig) -> tuple[str, .
     return ()
 
 
-def _target_title(directive: NextDirective, state: HarnessSessionState) -> str:
+def _target_title(directive: NextDirective, state: ConversationFlowState) -> str:
     experience_id = directive.target_experience_id or (directive.target.id if directive.target else None)
     experience = state.find_experience(experience_id or "")
     return experience.title if experience is not None else ""

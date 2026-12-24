@@ -3,8 +3,8 @@
 Run the conversation evaluations over every persona and write one report.
 
     cd backend
-    poetry run python -m evaluation_tests.conversation_flows.run_harness_eval \\
-        --flow compass_lite --personas all --repeats 3 --out logs/harness_eval/$(date +%F)
+    poetry run python -m evaluation_tests.conversation_flows.run_eval \\
+        --flow compass_lite --personas all --repeats 3 --out logs/flow_eval/$(date +%F)
 
 This is the same code the pytest layer runs, over more conversations at once and with the results
 gathered into a report a person can read. It exits non-zero when a threshold is missed, so it can
@@ -30,7 +30,7 @@ from app.i18n.types import SUPPORTED_LOCALES, Locale
 from app.version.types import Version
 from common_libs.test_utilities import get_random_session_id
 from evaluation_tests.conversation_flows import reporting, thresholds
-from evaluation_tests.conversation_flows.harness_chat_executor import run_conversation
+from evaluation_tests.conversation_flows.chat_executor import run_conversation
 from evaluation_tests.conversation_flows.judges import Judge
 from evaluation_tests.conversation_flows.personas import Persona, load_personas
 from evaluation_tests.conversation_flows.scoring import score_conversation
@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 
 ALL_PERSONAS = "all"
 
-DEFAULT_OUTPUT_DIR = "logs/harness_eval"
+DEFAULT_OUTPUT_DIR = "logs/flow_eval"
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:

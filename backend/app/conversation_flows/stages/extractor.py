@@ -28,7 +28,7 @@ from app.conversation_flows.state import (
     AddResponsibilitiesCall,
     ExtractionIntent,
     ExtractionResult,
-    HarnessSessionState,
+    ConversationFlowState,
     MarkTopicCoveredCall,
     UpdateExperienceCall,
 )
@@ -148,7 +148,7 @@ class LLMExtractor:
 
     async def extract(self,
                       *,
-                      state: HarnessSessionState,
+                      state: ConversationFlowState,
                       transcript: list[tuple[str, str]],
                       user_message: str) -> tuple[ExtractionResult, list[LLMStats]]:
         """

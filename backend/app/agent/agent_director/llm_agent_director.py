@@ -9,7 +9,7 @@ from app.agent.explore_experiences_agent_director import ExploreExperiencesAgent
 from app.agent.farewell_agent import FarewellAgent
 from app.agent.skill_linker.linker import ISkillLinker
 from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig, PipelineSkillLinker
-from app.conversation_flows.harness_agent import HarnessAgent
+from app.conversation_flows.agent import ConversationFlowAgent
 from app.agent.preference_elicitation_agent.agent import PreferenceElicitationAgent
 from app.agent.recommender_advisor_agent.agent import RecommenderAdvisorAgent
 from app.matching.get_service import get_matching_service
@@ -47,7 +47,7 @@ class LLMAgentDirector(AbstractAgentDirector):
 
         # The two agents a conversation flow hands its closing message between, see _hand_closing_to_farewell.
         self._farewell_agent = FarewellAgent()
-        self._harness_agent = HarnessAgent(
+        self._conversation_flow_agent = ConversationFlowAgent(
             skill_linker=skill_linker or PipelineSkillLinker(config=experience_pipeline_config,
                                                              search_services=search_services)
         )
@@ -75,7 +75,7 @@ class LLMAgentDirector(AbstractAgentDirector):
             ),
             AgentType.FAREWELL_AGENT: self._farewell_agent,
             # Only sessions with a pinned conversation flow are routed here; see get_suitable_agent_type.
-            AgentType.FLOW_HARNESS_AGENT: self._harness_agent,
+            AgentType.CONVERSATION_FLOW_AGENT: self._conversation_flow_agent,
         }
         self._llm_router = LLMRouter(self._logger)
 
@@ -100,11 +100,11 @@ class LLMAgentDirector(AbstractAgentDirector):
             raise ValueError("The agent is not an instance of PreferenceElicitationAgent")
         return agent
 
-    def get_harness_agent(self) -> HarnessAgent:
-        # cast the agent to the HarnessAgent
-        agent = self._agents[AgentType.FLOW_HARNESS_AGENT]
-        if not isinstance(agent, HarnessAgent):
-            raise ValueError("The agent is not an instance of HarnessAgent")
+    def get_conversation_flow_agent(self) -> ConversationFlowAgent:
+        # cast the agent to the ConversationFlowAgent
+        agent = self._agents[AgentType.CONVERSATION_FLOW_AGENT]
+        if not isinstance(agent, ConversationFlowAgent):
+            raise ValueError("The agent is not an instance of ConversationFlowAgent")
         return agent
 
     def get_recommender_advisor_agent(self) -> RecommenderAdvisorAgent:
@@ -122,7 +122,7 @@ class LLMAgentDirector(AbstractAgentDirector):
         to the conversation by its Interviewer when it is ``adapted``), and the farewell agent is the one that
         sends it, so the person reads it once. A legacy session gets None, and its farewell is unchanged.
         """
-        closing_message = self._harness_agent.closing_message if self._state.conversation_flow_id else None
+        closing_message = self._conversation_flow_agent.closing_message if self._state.conversation_flow_id else None
         self._farewell_agent.set_closing_message(closing_message)
 
     # pylint: disable=too-many-return-statements  # a routing table: one return per case it routes
@@ -138,7 +138,7 @@ class LLMAgentDirector(AbstractAgentDirector):
         # welcomes the person, so the welcome agent is skipped, and the flow never reaches preference
         # elicitation or recommendations.
         if self._state.conversation_flow_id and phase in (ConversationPhase.INTRO, ConversationPhase.COUNSELING):
-            return AgentType.FLOW_HARNESS_AGENT
+            return AgentType.CONVERSATION_FLOW_AGENT
 
         if phase == ConversationPhase.INTRO:
             return AgentType.WELCOME_AGENT
@@ -191,7 +191,7 @@ class LLMAgentDirector(AbstractAgentDirector):
             return ConversationPhase.COUNSELING
 
         if (current_phase in (ConversationPhase.INTRO, ConversationPhase.COUNSELING)
-                and agent_output.agent_type == AgentType.FLOW_HARNESS_AGENT):
+                and agent_output.agent_type == AgentType.CONVERSATION_FLOW_AGENT):
             if agent_output.finished:
                 # A conversation flow ends the counseling phase on its own: straight to checkout, so no
                 # preference elicitation, no matching and no recommendations.
@@ -291,7 +291,7 @@ class LLMAgentDirector(AbstractAgentDirector):
                     and self._state.counseling_sub_phase == CounselingSubPhase.PREFERENCE_ELICITATION
                 )
                 _transitioning = _will_transition or _will_transition_to_preference
-                if agent_output.agent_type == AgentType.FLOW_HARNESS_AGENT:
+                if agent_output.agent_type == AgentType.CONVERSATION_FLOW_AGENT:
                     # The flow's opener is the first thing the person reads, so it is kept. Its closing is
                     # handed over: the farewell agent sends it, see _hand_closing_to_farewell.
                     _transitioning = agent_output.finished
@@ -329,7 +329,7 @@ class LLMAgentDirector(AbstractAgentDirector):
                 if _will_transition_to_preference:
                     transitioned_to_new_phase = True
                     user_input = AgentInput(message="", is_artificial=True)
-                elif transitioned_to_new_phase and agent_output.agent_type == AgentType.FLOW_HARNESS_AGENT:
+                elif transitioned_to_new_phase and agent_output.agent_type == AgentType.CONVERSATION_FLOW_AGENT:
                     # Out of the intro, the harness carries on with the person's next message. Into checkout,
                     # the farewell sends the flow's closing now, whatever inline_phase_transition says: the
                     # harness's own copy of it was not kept, so this turn would otherwise show nothing.

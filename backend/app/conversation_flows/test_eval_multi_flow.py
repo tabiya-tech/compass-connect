@@ -23,7 +23,7 @@ async def an_interview_through(flow_id: str) -> ScriptedInterview:
     return await ScriptedInterview(make_bundle(flow_id), a_jobseeker_with_several_jobs()).run()
 
 
-class TestTheSameHarnessRunsBothBundledFlows:
+class TestTheSameOrchestratorRunsBothBundledFlows:
     """Tests that both flows produce a valid interview from the very same code and the very same person."""
 
     @pytest.mark.asyncio

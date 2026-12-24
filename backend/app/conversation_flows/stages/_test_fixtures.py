@@ -14,8 +14,8 @@ from app.conversation_flows.state import (
     ExperienceStatus,
     ExtractionIntent,
     ExtractionResult,
-    HarnessExperience,
-    HarnessSessionState,
+    ConversationFlowExperience,
+    ConversationFlowState,
     NextDirective,
     Phase,
     PlanResult,
@@ -61,14 +61,14 @@ def make_bundle(flow_id: str = LITE_FLOW_ID, **overrides: Any) -> FlowBundle:
 def make_state(bundle: FlowBundle,  # pylint: disable=too-many-arguments  # a builder: every field is an opt-in
                *,
                session_id: int = 1,
-               experiences: list[HarnessExperience] | None = None,
+               experiences: list[ConversationFlowExperience] | None = None,
                questions_used: int = 0,
                phase: Phase = "discovery",
                active_topic_index: int = 0,
                current_target: CurrentTarget | None = None,
-               last_assistant_message: str | None = "The previous question?") -> HarnessSessionState:
+               last_assistant_message: str | None = "The previous question?") -> ConversationFlowState:
     """A session state partway through an interview, with the experiences a test needs."""
-    state = HarnessSessionState.new(session_id=session_id, bundle=bundle)
+    state = ConversationFlowState.new(session_id=session_id, bundle=bundle)
     state.turn_tracking.questions_used = questions_used
     state.turn_tracking.phase = phase
     state.turn_tracking.active_topic_index = active_topic_index
@@ -88,9 +88,9 @@ def make_experience(title: str,  # pylint: disable=too-many-arguments  # a build
                     status: ExperienceStatus = "COLLECTING",
                     depth_questions_asked: int = 0,
                     unknown_type_clarified: bool = False,
-                    skills_linked: bool = False) -> HarnessExperience:
+                    skills_linked: bool = False) -> ConversationFlowExperience:
     """An experience whose ID :func:`make_state` hands out when it is added to the ledger."""
-    return HarnessExperience(
+    return ConversationFlowExperience(
         experience_id="exp_placeholder",
         title=title,
         experience_type=experience_type,

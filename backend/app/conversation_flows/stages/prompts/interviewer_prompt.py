@@ -13,7 +13,7 @@ from textwrap import dedent
 
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.config.schemas import FlowConfig, GuardrailsConfig, RegionContextConfig
-from app.conversation_flows.state import DirectiveAction, HarnessExperience, HarnessSessionState, NextDirective
+from app.conversation_flows.state import DirectiveAction, ConversationFlowExperience, ConversationFlowState, NextDirective
 from app.conversation_flows.stages.prompts import cached_by_bundle, transcript
 
 _ROLE = dedent("""\
@@ -84,7 +84,7 @@ def build_system_prompt(bundle: FlowBundle) -> str:
 
 
 def build_user_message(*,
-                       state: HarnessSessionState,
+                       state: ConversationFlowState,
                        directive: NextDirective,
                        conversation: list[tuple[str, str]],
                        retry_feedback: str | None = None) -> str:
@@ -164,7 +164,7 @@ def _render_action_guide() -> str:
     return "\n".join(lines)
 
 
-def _render_directive(state: HarnessSessionState, directive: NextDirective) -> str:
+def _render_directive(state: ConversationFlowState, directive: NextDirective) -> str:
     lines = [f"- Move: `{directive.action}`"]
     if directive.base_text:
         lines.append(f"- The canonical wording of this move: {directive.base_text}")
@@ -178,7 +178,7 @@ def _render_directive(state: HarnessSessionState, directive: NextDirective) -> s
     return "\n".join(lines)
 
 
-def _render_target_experience(state: HarnessSessionState, directive: NextDirective) -> list[str]:
+def _render_target_experience(state: ConversationFlowState, directive: NextDirective) -> list[str]:
     if directive.target_experience_id is None:
         return []
     experience = state.find_experience(directive.target_experience_id)
@@ -189,14 +189,14 @@ def _render_target_experience(state: HarnessSessionState, directive: NextDirecti
     return lines
 
 
-def _render_known_tasks(experience: HarnessExperience) -> str:
+def _render_known_tasks(experience: ConversationFlowExperience) -> str:
     if not experience.responsibilities:
         return "- Nothing is recorded yet about what they did in it."
     tasks = "; ".join(experience.responsibilities)
     return f"- Already recorded about it, so do not ask for it again: {tasks}"
 
 
-def _render_previous_questions(state: HarnessSessionState) -> str:
+def _render_previous_questions(state: ConversationFlowState) -> str:
     if not state.turn_tracking.previous_questions:
         return "# Questions already asked\n\n(none yet)"
     lines = ["# Questions already asked", "", "Do not ask any of these again:", ""]

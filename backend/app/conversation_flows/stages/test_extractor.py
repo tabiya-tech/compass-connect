@@ -21,7 +21,7 @@ from app.conversation_flows._test_doubles import (
 from app.conversation_flows.llm.model_resolution import resolve_llm_config
 from app.conversation_flows.protocols import Extractor
 from app.conversation_flows.stages.extractor import ERROR_TURN_RESULT, LLMExtractor, build_output_model
-from app.conversation_flows.state import HarnessSessionState
+from app.conversation_flows.state import ConversationFlowState
 from common_libs.llm.anthropic_llm import _json_schema_for_tool
 from common_libs.llm.factory import get_llm
 from common_libs.llm.generative_models import response_format_for
@@ -30,9 +30,9 @@ PROMPT_MODULES = ("extractor_prompt.py", "interviewer_prompt.py", "extractor_dec
 """The prompt builders. None of them may contain text that belongs in a spec file."""
 
 
-def _empty_state() -> HarnessSessionState:
+def _empty_state() -> ConversationFlowState:
     """A fresh session on the bundled lite flow, with nothing recorded yet."""
-    return HarnessSessionState.new(session_id=1, bundle=load_bundle())
+    return ConversationFlowState.new(session_id=1, bundle=load_bundle())
 
 
 def _answer(reasoning: str = "The person named one piece of work.",

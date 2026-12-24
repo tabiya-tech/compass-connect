@@ -14,9 +14,9 @@ from app.conversation_flows.state import (
     DirectiveAction,
     FinishReason,
     GuardrailResult,
-    HarnessExperience,
-    HarnessSessionState,
-    HarnessTurnTrace,
+    ConversationFlowExperience,
+    ConversationFlowState,
+    TurnTrace,
     NextDirective,
     TopicStatus,
 )
@@ -39,14 +39,14 @@ UNKNOWN_TYPE = "UNKNOWN"
 
 
 def a_state(*,  # pylint: disable=too-many-arguments  # a builder: every field is an opt-in
-            experiences: list[HarnessExperience] | None = None,
+            experiences: list[ConversationFlowExperience] | None = None,
             topic_statuses: dict[str, TopicStatus] | None = None,
             questions_used: int = 0,
             max_questions: int | None = None,
             finished: bool = True,
-            finish_reason: FinishReason | None = "all_goals_met") -> HarnessSessionState:
+            finish_reason: FinishReason | None = "all_goals_met") -> ConversationFlowState:
     """A finished session state, with only what the test is about filled in."""
-    state = HarnessSessionState.new(SESSION_ID, load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID))
+    state = ConversationFlowState.new(SESSION_ID, load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID))
     state.experiences = list(experiences or [])
     state.turn_tracking.questions_used = questions_used
     if max_questions is not None:
@@ -63,10 +63,10 @@ def an_experience(title: str,
                   experience_type: str = "FORMAL_SECTOR_WAGED_EMPLOYMENT",
                   responsibilities: list[str] | None = None,
                   skills_linked: bool = True,
-                  top_skills: list[str] | None = None) -> HarnessExperience:
+                  top_skills: list[str] | None = None) -> ConversationFlowExperience:
     """One experience in the harness's own ledger. ``top_skills=[]`` builds one the linker returned nothing for."""
     labels = ["a linked skill"] if top_skills is None else top_skills
-    return HarnessExperience(experience_id=f"exp_{abs(hash(title)) % 1000}",
+    return ConversationFlowExperience(experience_id=f"exp_{abs(hash(title)) % 1000}",
                              title=title,
                              experience_type=experience_type,
                              responsibilities=list(responsibilities or []),
@@ -101,9 +101,9 @@ def a_trace(*,  # pylint: disable=too-many-arguments  # a builder: every field i
             is_error_turn: bool = False,
             llm_calls: int = 1,
             prompt_tokens: int = 100,
-            response_tokens: int = 20) -> HarnessTurnTrace:
+            response_tokens: int = 20) -> TurnTrace:
     """One turn as the orchestrator logs it."""
-    return HarnessTurnTrace(
+    return TurnTrace(
         directive=NextDirective(action=action,
                                 ask_mode=ask_mode,
                                 target=CurrentTarget(kind="experience", id=target_experience_id)

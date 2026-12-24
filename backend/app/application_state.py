@@ -12,7 +12,7 @@ from app.agent.preference_elicitation_agent import PreferenceElicitationAgentSta
 from app.agent.recommender_advisor_agent import RecommenderAdvisorAgentState
 from app.app_config import DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
 from app.conversation_flows.config.loader import load_flow_bundle
-from app.conversation_flows.state import HarnessSessionState
+from app.conversation_flows.state import ConversationFlowState
 from app.conversation_memory.conversation_memory_types import ConversationMemoryManagerState
 from app.countries import Country
 
@@ -31,9 +31,9 @@ class ApplicationState(BaseModel):
     skills_explorer_agent_state: SkillsExplorerAgentState
     preference_elicitation_agent_state: PreferenceElicitationAgentState
     recommender_advisor_agent_state: RecommenderAdvisorAgentState
-    harness_session_state: Optional[HarnessSessionState] = None
+    conversation_flow_state: Optional[ConversationFlowState] = None
     """
-    The state of the conversation flow harness, for sessions that run one. None for legacy sessions,
+    The state of the conversation flow runner, for sessions that run one. None for legacy sessions,
     which is every session unless a flow is configured. See `app/conversation_flows/`.
     """
 
@@ -47,7 +47,7 @@ class ApplicationState(BaseModel):
                  skills_explorer_agent_state: SkillsExplorerAgentState,
                  preference_elicitation_agent_state: PreferenceElicitationAgentState,
                  recommender_advisor_agent_state: RecommenderAdvisorAgentState,
-                 harness_session_state: Optional[HarnessSessionState] = None):
+                 conversation_flow_state: Optional[ConversationFlowState] = None):
         if session_id != agent_director_state.session_id:
             raise ValueError("Session ID mismatch in Agent Director State")
         if session_id != welcome_agent_state.session_id:
@@ -64,8 +64,8 @@ class ApplicationState(BaseModel):
             raise ValueError("Session ID mismatch in Preference Elicitation Agent State")
         if session_id != recommender_advisor_agent_state.session_id:
             raise ValueError("Session ID mismatch in Recommender Advisor Agent State")
-        if harness_session_state is not None and session_id != harness_session_state.session_id:
-            raise ValueError("Session ID mismatch in Harness Session State")
+        if conversation_flow_state is not None and session_id != conversation_flow_state.session_id:
+            raise ValueError("Session ID mismatch in Conversation Flow State")
 
         super().__init__(session_id=session_id,
                          agent_director_state=agent_director_state,
@@ -76,7 +76,7 @@ class ApplicationState(BaseModel):
                          skills_explorer_agent_state=skills_explorer_agent_state,
                          preference_elicitation_agent_state=preference_elicitation_agent_state,
                          recommender_advisor_agent_state=recommender_advisor_agent_state,
-                         harness_session_state=harness_session_state
+                         conversation_flow_state=conversation_flow_state
                          )
 
     @classmethod
@@ -92,16 +92,16 @@ class ApplicationState(BaseModel):
         :param session_id:
         :param country_of_user: The country of the user
         :param conversation_flow_id: The conversation flow the session runs, or None for the legacy flow.
-            When set, it is pinned on the agent director state and the harness state is created from its specs.
+            When set, it is pinned on the agent director state and the conversation flow state is created from its specs.
         :param conversation_flow_region_context_id: The region context the conversation flow runs with.
         :raises FlowSpecError: when conversation_flow_id or conversation_flow_region_context_id names
             a spec that does not exist or is invalid.
         """
         if country_of_user is None:
             country_of_user = Country.UNSPECIFIED
-        harness_session_state: Optional[HarnessSessionState] = None
+        conversation_flow_state: Optional[ConversationFlowState] = None
         if conversation_flow_id:
-            harness_session_state = HarnessSessionState.new(
+            conversation_flow_state = ConversationFlowState.new(
                 session_id,
                 load_flow_bundle(conversation_flow_id, conversation_flow_region_context_id))
         return cls(
@@ -115,7 +115,7 @@ class ApplicationState(BaseModel):
             skills_explorer_agent_state=SkillsExplorerAgentState(session_id=session_id, country_of_user=country_of_user),
             preference_elicitation_agent_state=PreferenceElicitationAgentState(session_id=session_id),
             recommender_advisor_agent_state=RecommenderAdvisorAgentState(session_id=session_id),
-            harness_session_state=harness_session_state
+            conversation_flow_state=conversation_flow_state
         )
 
 

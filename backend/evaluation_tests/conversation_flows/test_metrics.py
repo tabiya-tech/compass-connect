@@ -137,7 +137,7 @@ class TestSpecAdherenceMetrics:
         assert metrics.unknown_clarified_once(given_traces) is False
 
 
-class TestMatchingWhatTheHarnessHeardAgainstWhatWasSaid:
+class TestMatchingWhatTheFlowHeardAgainstWhatWasSaid:
     """Tests for pairing the harness's ledger with the persona's ground truth."""
 
     def test_work_told_in_different_words_is_still_the_same_work(self):
@@ -153,7 +153,7 @@ class TestMatchingWhatTheHarnessHeardAgainstWhatWasSaid:
         assert actual_matching.recall == 1.0
         assert actual_matching.precision == 1.0
 
-    def test_work_the_harness_never_heard_about_is_counted_as_missed(self):
+    def test_work_the_flow_never_heard_about_is_counted_as_missed(self):
         # GIVEN a persona with two pieces of work, of which the harness recorded one
         given_truth = [ground_truth("Washing cars at a garage"), ground_truth("Selling tomatoes at the market")]
         given_extracted = [an_experience("Washing cars at a garage")]
@@ -168,7 +168,7 @@ class TestMatchingWhatTheHarnessHeardAgainstWhatWasSaid:
         # AND expect precision to be untouched: what it did record was real
         assert actual_matching.precision == 1.0
 
-    def test_work_the_harness_invented_is_counted_against_its_precision(self):
+    def test_work_the_flow_invented_is_counted_against_its_precision(self):
         # GIVEN a persona with one piece of work, and a harness that recorded two
         given_truth = [ground_truth("Washing cars at a garage")]
         given_extracted = [an_experience("Washing cars at a garage"), an_experience("Teaching at a school")]
@@ -302,7 +302,7 @@ class TestExtractionQualityMetrics:
 class TestQuestionQualityMetrics:
     """Tests for the metrics that say whether the harness asked good questions."""
 
-    def test_guardrail_violation_rate_counts_only_the_questions_the_harness_phrased_itself(self):
+    def test_guardrail_violation_rate_counts_only_the_questions_the_interviewer_phrased_itself(self):
         # GIVEN two questions the harness phrased, one of which was rejected, and one read from the spec
         given_traces = [a_trace(ask_mode="adapted", violations=["repeated_question"]),
                         a_trace(ask_mode="adapted"),
@@ -382,7 +382,7 @@ class TestOutcomeMetrics:
 
     def test_a_conversation_that_stayed_inside_the_flow_recommended_nothing(self):
         # GIVEN a conversation answered only by the welcome, the flow and the farewell
-        given_agents = ["WELCOME_AGENT", "FLOW_HARNESS_AGENT", "FLOW_HARNESS_AGENT", "FAREWELL_AGENT"]
+        given_agents = ["WELCOME_AGENT", "CONVERSATION_FLOW_AGENT", "CONVERSATION_FLOW_AGENT", "FAREWELL_AGENT"]
 
         # WHEN the agents that ran are checked
         # THEN expect nothing that could recommend anything to have run
@@ -390,7 +390,7 @@ class TestOutcomeMetrics:
 
     def test_reaching_preference_elicitation_means_the_session_left_the_flow(self):
         # GIVEN a conversation that reached preference elicitation
-        given_agents = ["WELCOME_AGENT", "FLOW_HARNESS_AGENT", "PREFERENCE_ELICITATION_AGENT"]
+        given_agents = ["WELCOME_AGENT", "CONVERSATION_FLOW_AGENT", "PREFERENCE_ELICITATION_AGENT"]
 
         # WHEN the agents that ran are checked
         # THEN expect the metric to fail, as the flow must stop at the Skills Report

@@ -23,8 +23,8 @@ from app.conversation_flows.state import (
     CurrentTarget,
     ExtractionIntent,
     ExtractionResult,
-    HarnessExperience,
-    HarnessSessionState,
+    ConversationFlowExperience,
+    ConversationFlowState,
 )
 from evaluation_tests.conversation_flows._test_builders import (
     LITE_FLOW_ID,
@@ -58,16 +58,16 @@ class ExtractionCase:  # pylint: disable=too-many-instance-attributes  # one cas
     expects_responsibilities: tuple[str, ...] = ()
     """What the person said they do, which the Extractor should record however it words it."""
     expects_no_tool_calls: bool = False
-    ledger: tuple[HarnessExperience, ...] = field(default=())
+    ledger: tuple[ConversationFlowExperience, ...] = field(default=())
     """What has already been collected, when the answer only makes sense against it."""
     target: CurrentTarget | None = None
     """What the last question was about. Defaults to the first topic."""
 
 
 def an_experience(experience_id: str, title: str, experience_type: str,
-                  *responsibilities: str) -> HarnessExperience:
+                  *responsibilities: str) -> ConversationFlowExperience:
     """One experience already in the ledger when the answer arrives."""
-    return HarnessExperience(experience_id=experience_id, title=title, experience_type=experience_type,
+    return ConversationFlowExperience(experience_id=experience_id, title=title, experience_type=experience_type,
                              responsibilities=list(responsibilities),
                              reported_under_topic_id=PAID_TOPIC)
 
@@ -165,9 +165,9 @@ def _the_extractor(bundle: FlowBundle) -> DecisionGatedExtractor:
     return DecisionGatedExtractor(bundle, inner=LLMExtractor(bundle))
 
 
-def _a_state(case: ExtractionCase) -> HarnessSessionState:
+def _a_state(case: ExtractionCase) -> ConversationFlowState:
     """The session state the Extractor would have had when that answer arrived."""
-    state = HarnessSessionState.new(SESSION_ID, load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID))
+    state = ConversationFlowState.new(SESSION_ID, load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID))
     state.turn_tracking.current_target = case.target or CurrentTarget(kind="topic", id=PAID_TOPIC)
     state.turn_tracking.last_assistant_message = case.question
     state.turn_tracking.questions_used = 1
@@ -191,7 +191,7 @@ def _responsibilities(result: ExtractionResult) -> list[str]:
 
 
 @pytest.mark.asyncio
-@pytest.mark.evaluation_test("harness_lite_extractor")
+@pytest.mark.evaluation_test("compass_lite_extractor")
 @pytest.mark.parametrize("given_case", CASES, ids=[case.id for case in CASES])
 async def test_the_extractor_reads_an_answer_the_way_the_spec_asks(given_case: ExtractionCase,
                                                                    setup_multi_locale_app_config):  # pylint: disable=unused-argument
@@ -242,7 +242,7 @@ async def test_the_extractor_reads_an_answer_the_way_the_spec_asks(given_case: E
 
 
 @pytest.mark.asyncio
-@pytest.mark.evaluation_test("harness_lite_extractor")
+@pytest.mark.evaluation_test("compass_lite_extractor")
 @pytest.mark.parametrize("given_case", [case for case in CASES if case.expects_responsibilities],
                          ids=[case.id for case in CASES if case.expects_responsibilities])
 async def test_the_extractor_captures_what_the_person_said_they_do(given_case: ExtractionCase,

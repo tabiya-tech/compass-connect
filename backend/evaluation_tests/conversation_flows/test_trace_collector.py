@@ -22,7 +22,7 @@ from app.conversation_flows._test_eval_support import (
     ScriptedJobseeker,
 )
 from app.conversation_flows.stages._test_fixtures import PAID_TOPIC, WAGED, make_bundle
-from evaluation_tests.conversation_flows.harness_chat_executor import HarnessTraceCollector
+from evaluation_tests.conversation_flows.chat_executor import TurnTraceCollector
 
 ANOTHER_SESSION_ID = 99
 
@@ -45,7 +45,7 @@ class TestReadingTheTracesOutOfTheLogs:
         given_interview = ScriptedInterview(make_bundle(), a_jobseeker())
 
         # WHEN a whole interview is run while it listens
-        with HarnessTraceCollector(given_interview.state.session_id) as actual_collector:
+        with TurnTraceCollector(given_interview.state.session_id) as actual_collector:
             await given_interview.run()
 
         # THEN expect one trace per turn, in the order the turns happened
@@ -65,7 +65,7 @@ class TestReadingTheTracesOutOfTheLogs:
         given_interview = ScriptedInterview(make_bundle(), a_jobseeker())
 
         # WHEN a whole interview is run while it listens
-        with HarnessTraceCollector(given_interview.state.session_id) as actual_collector:
+        with TurnTraceCollector(given_interview.state.session_id) as actual_collector:
             await given_interview.run()
 
         # THEN expect the intents the Extractor reported to be readable, which is what the
@@ -88,7 +88,7 @@ class TestReadingTheTracesOutOfTheLogs:
 
         try:
             # WHEN a whole interview is run while it listens
-            with HarnessTraceCollector(given_interview.state.session_id) as actual_collector:
+            with TurnTraceCollector(given_interview.state.session_id) as actual_collector:
                 await given_interview.run()
         finally:
             logging.getLogger().removeHandler(given_app_handler)
@@ -102,7 +102,7 @@ class TestReadingTheTracesOutOfTheLogs:
         given_interview = ScriptedInterview(make_bundle(), a_jobseeker())
 
         # WHEN an interview of a different session is run while it listens
-        with HarnessTraceCollector(ANOTHER_SESSION_ID) as actual_collector:
+        with TurnTraceCollector(ANOTHER_SESSION_ID) as actual_collector:
             await given_interview.run()
 
         # THEN expect it to have collected nothing, so two conversations never mix
@@ -112,7 +112,7 @@ class TestReadingTheTracesOutOfTheLogs:
     async def test_the_collector_stops_listening_once_the_conversation_is_over(self):
         # GIVEN a collector that has already listened to one interview
         given_interview = ScriptedInterview(make_bundle(), a_jobseeker())
-        with HarnessTraceCollector(given_interview.state.session_id) as given_collector:
+        with TurnTraceCollector(given_interview.state.session_id) as given_collector:
             await given_interview.run()
         given_collected = len(given_collector.traces)
 
@@ -125,16 +125,16 @@ class TestReadingTheTracesOutOfTheLogs:
 
     def test_a_log_record_the_collector_cannot_read_does_not_break_the_conversation(self, caplog):
         # GIVEN a collector listening for one session
-        given_collector = HarnessTraceCollector(1)
+        given_collector = TurnTraceCollector(1)
 
         # WHEN something logs a turn it cannot make sense of
         # (the level is set to INFO, not to ERROR: the bad record is logged at INFO, and raising the
         #  capture level would filter it out before the collector ever saw it)
         caplog.set_level(logging.INFO)
         with given_collector:
-            logging.getLogger(__name__).info("a turn", extra={"harness_turn": {"not": "a turn"},
-                                                              "harness_session_id": 1})
+            logging.getLogger(__name__).info("a turn", extra={"turn_trace": {"not": "a turn"},
+                                                              "trace_session_id": 1})
 
         # THEN expect it to be left out of the scoring and said so, rather than to end the run
         assert not given_collector.traces
-        assert "Could not read a harness turn trace" in caplog.text
+        assert "Could not read a turn trace" in caplog.text

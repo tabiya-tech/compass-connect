@@ -1,6 +1,6 @@
 """Small lookups over the pinned flow and the ledger that every planner step shares."""
 from app.conversation_flows.config.schemas import DepthConfig, FlowConfig, TopicConfig
-from app.conversation_flows.state import DepthEndedBy, HarnessExperience, HarnessSessionState
+from app.conversation_flows.state import DepthEndedBy, ConversationFlowExperience, ConversationFlowState
 
 
 def active_depth(flow: FlowConfig) -> DepthConfig | None:
@@ -13,7 +13,7 @@ def topic_by_id(flow: FlowConfig, topic_id: str | None) -> TopicConfig | None:
     return next((topic for topic in flow.topics if topic.id == topic_id), None)
 
 
-def active_topic(flow: FlowConfig, state: HarnessSessionState) -> TopicConfig | None:
+def active_topic(flow: FlowConfig, state: ConversationFlowState) -> TopicConfig | None:
     """The topic the interview is on, or ``None`` once it is past the topic list."""
     index = state.turn_tracking.active_topic_index
     return flow.topics[index] if 0 <= index < len(flow.topics) else None
@@ -28,7 +28,7 @@ def topic_ids_by_experience_type(flow: FlowConfig) -> dict[str, list[str]]:
     return mapping
 
 
-def pending_topics(flow: FlowConfig, state: HarnessSessionState) -> list[TopicConfig]:
+def pending_topics(flow: FlowConfig, state: ConversationFlowState) -> list[TopicConfig]:
     """The topics still worth asking, in flow order, per each topic's ``policy``."""
     pending: list[TopicConfig] = []
     for topic in flow.topics:
@@ -41,7 +41,7 @@ def pending_topics(flow: FlowConfig, state: HarnessSessionState) -> list[TopicCo
     return pending
 
 
-def complete(experience: HarnessExperience, ended_by: DepthEndedBy) -> None:
+def complete(experience: ConversationFlowExperience, ended_by: DepthEndedBy) -> None:
     """Close out an experience's depth phase."""
     experience.status = "COMPLETE"
     experience.depth_ended_by = ended_by

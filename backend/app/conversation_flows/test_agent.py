@@ -11,18 +11,18 @@ import pytest
 
 from app.agent.agent_types import AgentInput, AgentType
 from app.agent.explore_experiences_agent_director import DiveInPhase, ExploreExperiencesAgentDirectorState
-from app.conversation_flows import harness_agent as harness_agent_module
-from app.conversation_flows._test_harness_doubles import (
+from app.conversation_flows import agent as flow_agent_module
+from app.conversation_flows._test_agent_doubles import (
     FakeSkillLinker,
     InterviewerLLMFactory,
     ScriptedExtractor,
     a_conversation_context,
 )
 from app.conversation_flows.config.loader import clear_spec_cache, load_flow_bundle
-from app.conversation_flows.harness_agent import HarnessAgent
+from app.conversation_flows.agent import ConversationFlowAgent
 from app.conversation_flows.stages._test_fixtures import LITE_FLOW_ID, REGION_CONTEXT_ID, WAGED, added, fake_extraction
 from app.conversation_flows.stages.interviewer import LLMInterviewer
-from app.conversation_flows.state import HarnessSessionState
+from app.conversation_flows.state import ConversationFlowState
 from app.countries import Country
 
 SESSION_ID = 1
@@ -33,21 +33,21 @@ WASHING_CARS = "Washing cars at a garage"
 def _given_offline_stages(monkeypatch) -> ScriptedExtractor:
     """Make the agent's two LLM stages answer from doubles instead of a model."""
     extractor = ScriptedExtractor()
-    monkeypatch.setattr(harness_agent_module, "LLMExtractor", lambda bundle, logger=None: extractor)
-    monkeypatch.setattr(harness_agent_module, "DecisionGatedExtractor", lambda bundle, inner, logger=None: inner)
-    monkeypatch.setattr(harness_agent_module, "LLMInterviewer",
+    monkeypatch.setattr(flow_agent_module, "LLMExtractor", lambda bundle, logger=None: extractor)
+    monkeypatch.setattr(flow_agent_module, "DecisionGatedExtractor", lambda bundle, inner, logger=None: inner)
+    monkeypatch.setattr(flow_agent_module, "LLMInterviewer",
                         lambda bundle, logger=None: LLMInterviewer(bundle, llm_factory=InterviewerLLMFactory()))
     return extractor
 
 
-def _given_agent() -> tuple[HarnessAgent, HarnessSessionState, ExploreExperiencesAgentDirectorState]:
+def _given_agent() -> tuple[ConversationFlowAgent, ConversationFlowState, ExploreExperiencesAgentDirectorState]:
     clear_spec_cache()
     bundle = load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID)
-    harness_state = HarnessSessionState.new(SESSION_ID, bundle)
+    flow_state = ConversationFlowState.new(SESSION_ID, bundle)
     explore_state = ExploreExperiencesAgentDirectorState(session_id=SESSION_ID, country_of_user=Country.KENYA)
-    agent = HarnessAgent(skill_linker=FakeSkillLinker())
-    agent.set_state(harness_state, explore_state)
-    return agent, harness_state, explore_state
+    agent = ConversationFlowAgent(skill_linker=FakeSkillLinker())
+    agent.set_state(flow_state, explore_state)
+    return agent, flow_state, explore_state
 
 
 class TestExecute:
@@ -56,7 +56,7 @@ class TestExecute:
     @pytest.mark.asyncio
     async def test_the_opening_turn_asks_the_flows_first_question(self, given_offline_stages):  # pylint: disable=unused-argument
         # GIVEN an agent on a session that has not started
-        given_agent, given_harness_state, _ = _given_agent()
+        given_agent, given_flow_state, _ = _given_agent()
 
         # WHEN the director wakes it up
         actual_output = await given_agent.execute(AgentInput(message="", is_artificial=True),
@@ -65,8 +65,8 @@ class TestExecute:
         # THEN expect a message from the harness, with the interview still open
         assert actual_output.message_for_user
         assert actual_output.finished is False
-        assert actual_output.agent_type == AgentType.FLOW_HARNESS_AGENT
-        assert given_harness_state.turn_tracking.last_assistant_message == actual_output.message_for_user
+        assert actual_output.agent_type == AgentType.CONVERSATION_FLOW_AGENT
+        assert given_flow_state.turn_tracking.last_assistant_message == actual_output.message_for_user
 
     @pytest.mark.asyncio
     async def test_an_experience_the_person_reports_is_projected_for_the_rest_of_the_backend(
@@ -89,7 +89,7 @@ class TestExecute:
     @pytest.mark.asyncio
     async def test_the_first_turn_is_the_opener_whatever_the_person_sent(self, given_offline_stages):
         # GIVEN an agent on a session that has not started
-        given_agent, given_harness_state, _ = _given_agent()
+        given_agent, given_flow_state, _ = _given_agent()
 
         # WHEN the conversation starts with a message from the person, as it does without a welcome agent
         actual_output = await given_agent.execute(AgentInput(message="Hello"), a_conversation_context([]))
@@ -97,7 +97,7 @@ class TestExecute:
         # THEN expect the flow's opener, with nothing extracted from the message
         assert not given_offline_stages.user_messages
         assert actual_output.message_for_user
-        assert given_harness_state.turn_tracking.phase == "opener"
+        assert given_flow_state.turn_tracking.phase == "opener"
 
     @pytest.mark.asyncio
     async def test_an_empty_message_that_starts_the_conversation_is_marked_artificial(
@@ -133,7 +133,7 @@ class TestExecute:
     @pytest.mark.asyncio
     async def test_the_closing_message_is_what_the_flow_closed_with(self, given_offline_stages):
         # GIVEN an agent on a session that has opened
-        given_agent, given_harness_state, _ = _given_agent()
+        given_agent, given_flow_state, _ = _given_agent()
         given_offline_stages.next_result = fake_extraction()
         await given_agent.execute(AgentInput(message="", is_artificial=True), a_conversation_context([]))
 
@@ -146,13 +146,13 @@ class TestExecute:
 
         # THEN expect the closing message to be the message the interview closed with
         assert actual_output.finished is True
-        assert given_harness_state.finished is True
+        assert given_flow_state.finished is True
         assert given_agent.closing_message == actual_output.message_for_user
 
     @pytest.mark.asyncio
     async def test_a_turn_before_the_state_is_set_is_refused(self):
         # GIVEN an agent that has not been given a session
-        given_agent = HarnessAgent(skill_linker=FakeSkillLinker())
+        given_agent = ConversationFlowAgent(skill_linker=FakeSkillLinker())
 
         # WHEN a turn is run
         # THEN expect it to be refused, rather than running against no session
@@ -167,8 +167,8 @@ class TestPinnedSpecs:
     async def test_a_spec_that_changed_since_the_session_started_is_warned_about_and_carried_on_with(
             self, given_offline_stages, caplog):  # pylint: disable=unused-argument
         # GIVEN a session that started on an older version of its flow
-        given_agent, given_harness_state, _ = _given_agent()
-        given_harness_state.pinned.flow_hash = "a hash from before the spec was reworded"
+        given_agent, given_flow_state, _ = _given_agent()
+        given_flow_state.pinned.flow_hash = "a hash from before the spec was reworded"
 
         # WHEN a turn is run
         with caplog.at_level(logging.WARNING):

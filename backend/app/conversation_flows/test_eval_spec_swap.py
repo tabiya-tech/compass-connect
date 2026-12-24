@@ -49,7 +49,7 @@ class TestChangingTheSpecChangesTheConversation:
     """Tests that one edit to the YAML moves the conversation, with no change to the harness."""
 
     @pytest.mark.asyncio
-    async def test_dropping_a_topic_stops_the_harness_asking_about_it(self, tmp_path: Path):
+    async def test_dropping_a_topic_stops_the_orchestrator_asking_about_it(self, tmp_path: Path):
         # GIVEN the lite flow with its unpaid topic removed
         def drop_the_unpaid_topic(spec: dict[str, Any]) -> None:
             spec["topics"] = [topic for topic in spec["topics"] if topic["id"] != UNPAID_TOPIC]
@@ -139,7 +139,7 @@ class TestChangingTheSpecChangesTheConversation:
                actual_interview.state.turn_tracking.max_questions
 
 
-class TestTheHarnessItselfDoesNotChange:
+class TestTheOrchestratorItselfDoesNotChange:
     """A guard on the point of the exercise: the code under all of this is the same code."""
 
     @pytest.mark.asyncio

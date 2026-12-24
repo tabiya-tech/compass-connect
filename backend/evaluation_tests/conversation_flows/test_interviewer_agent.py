@@ -19,8 +19,8 @@ from app.conversation_flows.stages import guardrails
 from app.conversation_flows.stages.interviewer import LLMInterviewer
 from app.conversation_flows.state import (
     CurrentTarget,
-    HarnessExperience,
-    HarnessSessionState,
+    ConversationFlowExperience,
+    ConversationFlowState,
     NextDirective,
 )
 from evaluation_tests.conversation_flows.judges import Judge, style_prompt
@@ -34,12 +34,12 @@ SESSION_ID = 1
 WAGED = "FORMAL_SECTOR_WAGED_EMPLOYMENT"
 UNPAID_TYPE = "UNSEEN_UNPAID"
 
-WASHING_CARS = HarnessExperience(experience_id="exp_0",
+WASHING_CARS = ConversationFlowExperience(experience_id="exp_0",
                                  title="Washing cars at a garage",
                                  experience_type=WAGED,
                                  responsibilities=["I rinse the cars with a hose"],
                                  reported_under_topic_id="paid_for_someone_else")
-CARING = HarnessExperience(experience_id="exp_1",
+CARING = ConversationFlowExperience(experience_id="exp_1",
                            title="Caring for my grandmother",
                            experience_type=UNPAID_TYPE,
                            reported_under_topic_id="unpaid")
@@ -56,7 +56,7 @@ class InterviewerCase:
     """One move put to the Interviewer, and what the question it writes has to do."""
     id: str
     directive: NextDirective
-    experiences: tuple[HarnessExperience, ...] = ()
+    experiences: tuple[ConversationFlowExperience, ...] = ()
     must_mention: tuple[str, ...] = ()
     """Words the question has to contain for the person to know what it is about."""
 
@@ -103,7 +103,7 @@ def build_cases(bundle: FlowBundle) -> list[InterviewerCase]:
                                     guidance_override=flow.strategy.clarify_unknown_type.guidance,
                                     reason="clarify_unknown",
                                     target_experience_id="exp_0"),
-            experiences=(HarnessExperience(experience_id="exp_0",
+            experiences=(ConversationFlowExperience(experience_id="exp_0",
                                            title="Helping in my aunt's shop",
                                            experience_type="UNKNOWN",
                                            reported_under_topic_id="own_account"),)),
@@ -114,9 +114,9 @@ BUNDLE = load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID)
 CASES = build_cases(BUNDLE)
 
 
-def _a_state(case: InterviewerCase) -> HarnessSessionState:
+def _a_state(case: InterviewerCase) -> ConversationFlowState:
     """The session state the Interviewer would have had when it was asked for that question."""
-    state = HarnessSessionState.new(SESSION_ID, BUNDLE)
+    state = ConversationFlowState.new(SESSION_ID, BUNDLE)
     state.turn_tracking.questions_used = 2
     state.turn_tracking.previous_questions = [question for question, _ in A_TRANSCRIPT]
     state.turn_tracking.last_assistant_message = A_TRANSCRIPT[-1][0]
@@ -127,7 +127,7 @@ def _a_state(case: InterviewerCase) -> HarnessSessionState:
 
 
 @pytest.mark.asyncio
-@pytest.mark.evaluation_test("harness_lite_interviewer")
+@pytest.mark.evaluation_test("compass_lite_interviewer")
 @pytest.mark.parametrize("given_case", CASES, ids=[case.id for case in CASES])
 async def test_the_interviewer_asks_one_clear_question_that_passes_the_guardrails(
         given_case: InterviewerCase, setup_multi_locale_app_config):  # pylint: disable=unused-argument
@@ -162,7 +162,7 @@ async def test_the_interviewer_asks_one_clear_question_that_passes_the_guardrail
 
 
 @pytest.mark.asyncio
-@pytest.mark.evaluation_test("harness_lite_interviewer")
+@pytest.mark.evaluation_test("compass_lite_interviewer")
 @pytest.mark.parametrize("given_case", CASES, ids=[case.id for case in CASES])
 async def test_the_interviewer_follows_the_style_rules_of_the_flow_it_runs(
         given_case: InterviewerCase, setup_multi_locale_app_config):  # pylint: disable=unused-argument
@@ -190,7 +190,7 @@ async def test_the_interviewer_follows_the_style_rules_of_the_flow_it_runs(
 
 
 @pytest.mark.asyncio
-@pytest.mark.evaluation_test("harness_lite_interviewer")
+@pytest.mark.evaluation_test("compass_lite_interviewer")
 async def test_the_interviewer_does_not_ask_again_what_it_has_already_asked(setup_multi_locale_app_config):  # pylint: disable=unused-argument
     """
     GIVEN a piece of work the harness has already asked two questions about
@@ -199,7 +199,7 @@ async def test_the_interviewer_does_not_ask_again_what_it_has_already_asked(setu
     """
     # GIVEN a session in which two depth questions about one piece of work have been asked
     given_interviewer = LLMInterviewer(BUNDLE)
-    given_state = HarnessSessionState.new(SESSION_ID, BUNDLE)
+    given_state = ConversationFlowState.new(SESSION_ID, BUNDLE)
     given_state.experiences.append(WASHING_CARS.model_copy(deep=True))
     given_state.turn_tracking.questions_used = 3
     given_state.turn_tracking.previous_questions = [
@@ -223,7 +223,7 @@ async def test_the_interviewer_does_not_ask_again_what_it_has_already_asked(setu
 
 
 @pytest.mark.asyncio
-@pytest.mark.evaluation_test("harness_lite_interviewer")
+@pytest.mark.evaluation_test("compass_lite_interviewer")
 async def test_a_question_the_flow_fixes_is_sent_word_for_word_with_no_model_call(setup_multi_locale_app_config):  # pylint: disable=unused-argument
     """
     GIVEN a move whose wording the flow spec fixes
@@ -242,7 +242,7 @@ async def test_a_question_the_flow_fixes_is_sent_word_for_word_with_no_model_cal
 
     # WHEN the Interviewer phrases it
     actual_output, actual_stats = await LLMInterviewer(BUNDLE).compose(
-        state=HarnessSessionState.new(SESSION_ID, BUNDLE),
+        state=ConversationFlowState.new(SESSION_ID, BUNDLE),
         directive=given_directive,
         transcript=A_TRANSCRIPT)
 

@@ -12,7 +12,7 @@ from app.conversation_flows._test_doubles import (
     answer_favouring,
     answering,
 )
-from app.conversation_flows._test_harness_doubles import ScriptedExtractor
+from app.conversation_flows._test_agent_doubles import ScriptedExtractor
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE, ClarifyUnknownTypeConfig
 from app.conversation_flows.protocols import Extractor
@@ -42,7 +42,7 @@ from app.conversation_flows.state import (
     AddResponsibilitiesCall,
     CurrentTarget,
     ExtractionResult,
-    HarnessSessionState,
+    ConversationFlowState,
     MarkTopicCoveredCall,
     UpdateExperienceCall,
 )
@@ -55,7 +55,7 @@ UNSURE = TYPE_THRESHOLD - 0.1
 """Below both thresholds."""
 
 
-def _state(bundle: FlowBundle, target: CurrentTarget | None = None, **overrides) -> HarnessSessionState:
+def _state(bundle: FlowBundle, target: CurrentTarget | None = None, **overrides) -> ConversationFlowState:
     return make_state(bundle, current_target=target or CurrentTarget(kind="topic", id=PAID_TOPIC), **overrides)
 
 
@@ -89,7 +89,7 @@ def _types_answered_in_order(*answers: tuple[str, float]):
     return answer
 
 
-async def _extract(bundle: FlowBundle, state: HarnessSessionState, *,
+async def _extract(bundle: FlowBundle, state: ConversationFlowState, *,
                    decisions: FakeDecisionLLMFactory,
                    inner: ScriptedExtractor) -> tuple[ExtractionResult, list]:
     extractor = DecisionGatedExtractor(bundle, inner=inner, decision_llm_factory=decisions)

@@ -8,7 +8,7 @@ from app.agent.explore_experiences_agent_director import DiveInPhase, Experience
     ExploreExperiencesAgentDirectorState
 from app.application_state import ApplicationState
 from app.conversations.experience._types import UpdateExperienceRequest, SkillUpdate, TimelineUpdate
-from app.conversation_flows._test_harness_doubles import FakeLinkedSkillsRepository, FakeSkillLinker, a_skill
+from app.conversation_flows._test_agent_doubles import FakeLinkedSkillsRepository, FakeSkillLinker, a_skill
 from app.conversation_flows.linked_skills_repository import LinkedSkills
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.stages._test_fixtures import WAGED, make_bundle, make_experience, make_state
@@ -709,15 +709,15 @@ class TestRestoreDeletedExperience:
 WASHING_CARS = "Washing cars at a garage"
 
 
-def _make_harness_app_state(session_id: int) -> ApplicationState:
+def _make_flow_app_state(session_id: int) -> ApplicationState:
     """A session that runs a conversation flow, whose last turn left one experience to the frontend."""
     app_state = ApplicationState.new_state(session_id)
     app_state.explore_experiences_director_state.country_of_user = Country.KENYA
-    harness_state = make_state(make_bundle(), session_id=session_id,
+    flow_state = make_state(make_bundle(), session_id=session_id,
                                experiences=[make_experience(WASHING_CARS, WAGED, status="COMPLETE")])
-    harness_state.experiences_awaiting_skills = [harness_state.experiences[0].experience_id]
-    app_state.harness_session_state = harness_state
-    project_to_explore_state(harness_state, app_state.explore_experiences_director_state)
+    flow_state.experiences_awaiting_skills = [flow_state.experiences[0].experience_id]
+    app_state.conversation_flow_state = flow_state
+    project_to_explore_state(flow_state, app_state.explore_experiences_director_state)
     return app_state
 
 
@@ -727,10 +727,10 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
                                                                          mock_metrics_service):
         # GIVEN a session whose experience the frontend's link request has linked, before the next turn
         session_id = get_random_session_id()
-        given_state = _make_harness_app_state(session_id)
+        given_state = _make_flow_app_state(session_id)
         given_linked = LinkedSkills(session_id=session_id,
-                                    experience_id=given_state.harness_session_state.experiences[0].experience_id,
-                                    experience_uuid=given_state.harness_session_state.experiences[0].uuid,
+                                    experience_id=given_state.conversation_flow_state.experiences[0].experience_id,
+                                    experience_uuid=given_state.conversation_flow_state.experiences[0].uuid,
                                     linked_at=datetime.now(timezone.utc),
                                     top_skills=[a_skill("washing vehicles")])
         mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
@@ -756,7 +756,7 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
                                                                      mock_metrics_service):
         # GIVEN a session whose last turn left one experience to the frontend
         session_id = get_random_session_id()
-        mock_metrics_recorder.get_state = AsyncMock(return_value=_make_harness_app_state(session_id))
+        mock_metrics_recorder.get_state = AsyncMock(return_value=_make_flow_app_state(session_id))
         mock_metrics_recorder.save_state = AsyncMock()
         given_repository = FakeLinkedSkillsRepository()
         given_linker = FakeSkillLinker()

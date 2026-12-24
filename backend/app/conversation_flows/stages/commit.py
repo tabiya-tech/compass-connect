@@ -11,7 +11,7 @@ are the orchestrator's caller's job.
 from app.conversation_flows.state import (
     FinishReason,
     GuardrailResult,
-    HarnessSessionState,
+    ConversationFlowState,
     NextDirective,
 )
 
@@ -26,7 +26,7 @@ budget left to hear the answer to.
 """
 
 
-def commit(state: HarnessSessionState,
+def commit(state: ConversationFlowState,
            *,
            directive: NextDirective,
            guardrail_result: GuardrailResult,

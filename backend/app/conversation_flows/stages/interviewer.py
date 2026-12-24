@@ -17,7 +17,7 @@ from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.llm.model_resolution import resolve_llm_config
 from app.conversation_flows.llm.structured_call import LLMFactory, call_structured
 from app.conversation_flows.stages.prompts import interviewer_prompt
-from app.conversation_flows.state import HarnessSessionState, InterviewerOutput, NextDirective
+from app.conversation_flows.state import ConversationFlowState, InterviewerOutput, NextDirective
 from common_libs.llm.factory import get_llm
 
 
@@ -52,7 +52,7 @@ class LLMInterviewer:
 
     async def compose(self,
                       *,
-                      state: HarnessSessionState,
+                      state: ConversationFlowState,
                       directive: NextDirective,
                       transcript: list[tuple[str, str]],
                       retry_feedback: str | None = None) -> tuple[InterviewerOutput | None, list[LLMStats]]:

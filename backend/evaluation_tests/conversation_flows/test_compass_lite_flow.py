@@ -7,11 +7,11 @@ missed. Nothing is mocked: this is the only layer that can tell you whether the 
 as opposed to whether it does what it was told.
 
     cd backend
-    poetry run pytest -m "evaluation_test" evaluation_tests/conversation_flows/test_harness_lite_flow.py
-    poetry run pytest -k lite_terse_answers evaluation_tests/conversation_flows/test_harness_lite_flow.py
+    poetry run pytest -m "evaluation_test" evaluation_tests/conversation_flows/test_compass_lite_flow.py
+    poetry run pytest -k lite_terse_answers evaluation_tests/conversation_flows/test_compass_lite_flow.py
 
 To run every persona several times and get one report over the lot, use the CLI instead:
-``poetry run python -m evaluation_tests.conversation_flows.run_harness_eval`` (see ``README.md``).
+``poetry run python -m evaluation_tests.conversation_flows.run_eval`` (see ``README.md``).
 """
 import json
 import logging
@@ -24,7 +24,7 @@ from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig
 from app.vector_search.vector_search_dependencies import SearchServices
 from common_libs.test_utilities import get_random_session_id
 from evaluation_tests.conversation_flows import thresholds
-from evaluation_tests.conversation_flows.harness_chat_executor import ConversationRun, run_conversation
+from evaluation_tests.conversation_flows.chat_executor import ConversationRun, run_conversation
 from evaluation_tests.conversation_flows.judges import Judge
 from evaluation_tests.conversation_flows.personas import Persona, load_personas
 from evaluation_tests.conversation_flows.reporting import save_run
@@ -34,11 +34,11 @@ logger = logging.getLogger(__name__)
 
 PERSONAS = load_personas()
 
-THRESHOLD_PROFILE = "harness_lite"
+THRESHOLD_PROFILE = "compass_lite"
 
 
 @pytest.mark.asyncio
-@pytest.mark.evaluation_test("harness_lite")
+@pytest.mark.evaluation_test("compass_lite")
 @pytest.mark.parametrize("given_persona", PERSONAS, ids=[persona.id for persona in PERSONAS])
 async def test_the_lite_flow_interviews_a_jobseeker_well(given_persona: Persona,
                                                           setup_search_services: Awaitable[SearchServices],
@@ -65,7 +65,7 @@ async def test_the_lite_flow_interviews_a_jobseeker_well(given_persona: Persona,
     actual_metrics = await score_conversation(actual_run, judge=judge)
 
     # The transcript and the trace are saved before anything is asserted, so a failure can be read.
-    actual_output_folder = os.path.join(f"{common_folder_path}harness_lite", given_persona.id)
+    actual_output_folder = os.path.join(f"{common_folder_path}compass_lite", given_persona.id)
     save_run(actual_run, metrics=actual_metrics, folder=actual_output_folder)
     logger.info("Scored '%s': %s", given_persona.id, json.dumps(actual_metrics, indent=2, sort_keys=True))
 
@@ -90,7 +90,7 @@ def _assert_the_conversation_actually_happened(run: ConversationRun) -> None:
     Several metrics are deliberately forgiving when there is nothing to measure, so an empty run
     would score perfectly. These assertions are what stop that passing for a good interview.
     """
-    assert run.harness_state is not None, "the session never ran the flow; check the flow id on the persona"
+    assert run.flow_state is not None, "the session never ran the flow; check the flow id on the persona"
     assert run.traces, "the harness logged no turns; check that the trace collector still matches the log format"
     assert run.records, "the conversation has no transcript"
     assert run.completed, (f"the conversation did not end within {run.persona.max_turns} turns; "

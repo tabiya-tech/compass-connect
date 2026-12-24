@@ -9,8 +9,8 @@ from app.conversation_flows.config.schemas import (
 from app.conversation_flows.stages.planner.reasons import PlannerReason
 from app.conversation_flows.state import (
     CurrentTarget,
-    HarnessExperience,
-    HarnessSessionState,
+    ConversationFlowExperience,
+    ConversationFlowState,
     NextDirective,
     Phase,
 )
@@ -20,7 +20,7 @@ TOPIC_LABEL_PLACEHOLDER = "{topic_label}"
 
 
 def ask_topic(topic: TopicConfig,
-              state: HarnessSessionState,
+              state: ConversationFlowState,
               *,
               reason: PlannerReason,
               phase: Phase = "discovery") -> NextDirective:
@@ -60,7 +60,7 @@ def ask_topic_follow_up(follow_up: TopicFollowUpConfig, topic: TopicConfig) -> N
     )
 
 
-def clarify_type(experience: HarnessExperience, clarify: ClarifyUnknownTypeConfig) -> NextDirective:
+def clarify_type(experience: ConversationFlowExperience, clarify: ClarifyUnknownTypeConfig) -> NextDirective:
     """One question to resolve an experience whose type is ``UNKNOWN``."""
     return NextDirective(
         action="CLARIFY_TYPE",
@@ -84,7 +84,7 @@ def ask_breadth() -> NextDirective:
     )
 
 
-def ask_depth(experience: HarnessExperience, depth: DepthConfig, *, reason: PlannerReason) -> NextDirective:
+def ask_depth(experience: ConversationFlowExperience, depth: DepthConfig, *, reason: PlannerReason) -> NextDirective:
     """A depth question about one experience."""
     return NextDirective(
         action="ASK_DEPTH",

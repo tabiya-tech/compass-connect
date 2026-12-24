@@ -2,15 +2,15 @@
 from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE, FlowConfig
 from app.conversation_flows.stages.planner.lookups import topic_by_id, topic_ids_by_experience_type
 from app.conversation_flows.state import (
-    HarnessSessionState,
+    ConversationFlowState,
     ToolCall,
     TurnDiff,
     UpdateExperienceCall,
 )
 
 
-def compute_diff(before: HarnessSessionState,
-                 after: HarnessSessionState,
+def compute_diff(before: ConversationFlowState,
+                 after: ConversationFlowState,
                  *,
                  flow: FlowConfig,
                  tool_calls: list[ToolCall] | None = None) -> TurnDiff:
@@ -75,8 +75,8 @@ def resolve_experience_id(experience_id: str | None, experiences_merged: dict[st
     return experience_id
 
 
-def _experiences_merged(before: HarnessSessionState,
-                        after: HarnessSessionState,
+def _experiences_merged(before: ConversationFlowState,
+                        after: ConversationFlowState,
                         tool_calls: list[ToolCall]) -> dict[str, str]:
     """Source -> survivor, for every merge this turn that took effect."""
     before_ids = {exp.experience_id for exp in before.experiences}
@@ -92,8 +92,8 @@ def _experiences_merged(before: HarnessSessionState,
             if (survivor := resolve_experience_id(source, merged)) in after_ids}
 
 
-def _topics_touched_indirectly(before: HarnessSessionState,
-                               after: HarnessSessionState,
+def _topics_touched_indirectly(before: ConversationFlowState,
+                               after: ConversationFlowState,
                                experience_ids: list[str],
                                flow: FlowConfig) -> list[str]:
     """
@@ -115,8 +115,8 @@ def _topics_touched_indirectly(before: HarnessSessionState,
     return touched
 
 
-def _was_target_addressed(before: HarnessSessionState,  # pylint: disable=too-many-arguments
-                          after: HarnessSessionState,
+def _was_target_addressed(before: ConversationFlowState,  # pylint: disable=too-many-arguments
+                          after: ConversationFlowState,
                           flow: FlowConfig,
                           *,
                           experiences_added: list[str],
@@ -150,7 +150,7 @@ def _was_target_addressed(before: HarnessSessionState,  # pylint: disable=too-ma
     return after_exp is not None and after_exp.experience_type != UNKNOWN_EXPERIENCE_TYPE
 
 
-def experiences_fit_topic(state: HarnessSessionState,
+def experiences_fit_topic(state: ConversationFlowState,
                           experience_ids: list[str],
                           topic_id: str,
                           flow: FlowConfig,

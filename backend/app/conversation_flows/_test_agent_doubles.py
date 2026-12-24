@@ -15,7 +15,7 @@ from app.agent.experience.work_type import WorkType
 from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse
 from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository, LinkedSkills
 from app.conversation_flows.protocols import Transcript
-from app.conversation_flows.state import ExtractionResult, HarnessSessionState, InterviewerOutput
+from app.conversation_flows.state import ExtractionResult, ConversationFlowState, InterviewerOutput
 from app.conversation_memory.conversation_memory_types import (
     ConversationContext,
     ConversationHistory,
@@ -151,7 +151,7 @@ class ScriptedExtractor:
         self.transcripts: list[Transcript] = []
 
     async def extract(self, *,
-                      state: HarnessSessionState,  # pylint: disable=unused-argument  # it implements Extractor
+                      state: ConversationFlowState,  # pylint: disable=unused-argument  # it implements Extractor
                       transcript: Transcript,
                       user_message: str) -> tuple[ExtractionResult, list[LLMStats]]:
         """What the test lined up, plus the stats of the call it stands in for."""

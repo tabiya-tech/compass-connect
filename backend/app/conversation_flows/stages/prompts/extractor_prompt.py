@@ -19,7 +19,7 @@ from app.conversation_flows.config.schemas import (
     FlowConfig,
     RegionContextConfig,
 )
-from app.conversation_flows.state import CurrentTarget, ExtractionIntent, HarnessSessionState
+from app.conversation_flows.state import CurrentTarget, ExtractionIntent, ConversationFlowState
 from app.conversation_flows.stages.prompts import cached_by_bundle, ledger, transcript
 
 _ROLE_AND_CORE_RULES_HEAD = dedent("""\
@@ -111,7 +111,7 @@ def build_system_prompt(bundle: FlowBundle) -> str:
 
 
 def build_user_message(*,
-                       state: HarnessSessionState,
+                       state: ConversationFlowState,
                        conversation: list[tuple[str, str]],
                        user_message: str) -> str:
     """
@@ -139,7 +139,7 @@ def build_user_message(*,
     return "\n\n".join(block for block in blocks if block)
 
 
-def render_current_target(state: HarnessSessionState) -> str:
+def render_current_target(state: ConversationFlowState) -> str:
     """
     What the question the latest answer replies to asked about, so the model does not have to work out
     from the wording which topic a "no, none" rules out or which experience a list of tasks belongs to.
@@ -151,7 +151,7 @@ def render_current_target(state: HarnessSessionState) -> str:
     return "\n\n".join(["# What the last question asked about", description])
 
 
-def _describe_target(state: HarnessSessionState, target: CurrentTarget) -> str:
+def _describe_target(state: ConversationFlowState, target: CurrentTarget) -> str:
     if target.kind in ("topic", "topic_follow_up") and target.id is not None:
         return (f"The topic `{target.id}`. This is the topic `PROVIDED_TARGET_INFO` and `RULED_OUT_TOPIC` "
                 f"refer to, and the one to mark covered if the person says there is nothing (more) of it.")

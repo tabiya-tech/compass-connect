@@ -25,7 +25,7 @@ from app.conversations.utils import (
 from app.agent.explore_experiences_agent_director import ConversationPhase as CounselingConversationPhase
 from common_libs.test_utilities import get_random_session_id
 
-from app.conversation_flows.state import HarnessExperience
+from app.conversation_flows.state import ConversationFlowExperience
 
 logger = logging.getLogger(__name__)
 
@@ -208,10 +208,10 @@ class TestConversationPhaseOfASessionWithAConversationFlow:
         given_state = ApplicationState.new_state(session_id=get_random_session_id(),
                                                  conversation_flow_id=A_CONVERSATION_FLOW_ID)
         given_state.agent_director_state.current_phase = ConversationPhase.COUNSELING
-        given_state.harness_session_state.turn_tracking.questions_used = questions_used
+        given_state.conversation_flow_state.turn_tracking.questions_used = questions_used
 
         # GUARD the flow's budget is the one the expected percentages were worked out from
-        assert given_state.harness_session_state.turn_tracking.max_questions == 30
+        assert given_state.conversation_flow_state.turn_tracking.max_questions == 30
 
         # WHEN the conversation phase is calculated
         actual_phase = get_current_conversation_phase_response(given_state, logger)
@@ -224,10 +224,10 @@ class TestConversationPhaseOfASessionWithAConversationFlow:
         given_state = ApplicationState.new_state(session_id=get_random_session_id(),
                                                  conversation_flow_id=A_CONVERSATION_FLOW_ID)
         given_state.agent_director_state.current_phase = ConversationPhase.COUNSELING
-        given_state.harness_session_state.experiences = [
-            HarnessExperience(experience_id="exp_0", title="Washing cars", experience_type=A_WORK_TYPE,
+        given_state.conversation_flow_state.experiences = [
+            ConversationFlowExperience(experience_id="exp_0", title="Washing cars", experience_type=A_WORK_TYPE,
                               top_skills=[]),
-            HarnessExperience(experience_id="exp_1", title="Selling tomatoes", experience_type=A_WORK_TYPE,
+            ConversationFlowExperience(experience_id="exp_1", title="Selling tomatoes", experience_type=A_WORK_TYPE,
                               top_skills=[]),
         ]
 

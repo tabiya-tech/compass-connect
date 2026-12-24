@@ -23,14 +23,14 @@ from app.agent.experience.timeline import Timeline
 from app.agent.experience.work_type import WorkType
 from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse
 from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository, LinkedSkills
-from app.conversation_flows.state import HarnessExperience, HarnessSessionState
+from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
 from app.countries import Country
 from app.vector_search.esco_entities import SkillEntity
 
 logger = logging.getLogger(__name__)
 
 
-def work_type_of(experience: HarnessExperience) -> WorkType | None:
+def work_type_of(experience: ConversationFlowExperience) -> WorkType | None:
     """
     The legacy :class:`WorkType` of a harness experience, or ``None`` when there is no equal.
 
@@ -42,7 +42,7 @@ def work_type_of(experience: HarnessExperience) -> WorkType | None:
     return WorkType.from_string_key(experience.experience_type)
 
 
-def timeline_of(experience: HarnessExperience) -> Timeline:
+def timeline_of(experience: ConversationFlowExperience) -> Timeline:
     """
     The experience's timeline as the linker and the rest of the backend take it.
 
@@ -53,7 +53,7 @@ def timeline_of(experience: HarnessExperience) -> Timeline:
     return Timeline(start=experience.timeline or None)
 
 
-async def link_experiences(state: HarnessSessionState,
+async def link_experiences(state: ConversationFlowState,
                            experience_ids: list[str],
                            *,
                            skill_linker: ISkillLinker,
@@ -99,7 +99,7 @@ async def link_experiences(state: HarnessSessionState,
     return llm_stats
 
 
-async def _link_one(experience: HarnessExperience,
+async def _link_one(experience: ConversationFlowExperience,
                     *,
                     skill_linker: ISkillLinker,
                     country_of_user: Country) -> list[LLMStats]:
@@ -114,7 +114,7 @@ async def _link_one(experience: HarnessExperience,
     return list(response.llm_stats)
 
 
-async def _call_linker(experience: HarnessExperience,
+async def _call_linker(experience: ConversationFlowExperience,
                        *,
                        skill_linker: ISkillLinker,
                        country_of_user: Country) -> SkillLinkerResponse:
@@ -135,7 +135,7 @@ def _normalized_title_of(response: SkillLinkerResponse) -> str | None:
     return response.title_candidates[0] if response.title_candidates else None
 
 
-def apply_skills(experience: HarnessExperience,
+def apply_skills(experience: ConversationFlowExperience,
                  *,
                  top_skills: list[SkillEntity],
                  remaining_skills: list[SkillEntity],
@@ -163,7 +163,7 @@ class MergedLinkedSkills(BaseModel):
     """
 
 
-def merge_linked_skills(state: HarnessSessionState, linked: list[LinkedSkills]) -> MergedLinkedSkills:
+def merge_linked_skills(state: ConversationFlowState, linked: list[LinkedSkills]) -> MergedLinkedSkills:
     """
     Move the skills the link request found into the state.
 
@@ -191,7 +191,7 @@ def merge_linked_skills(state: HarnessSessionState, linked: list[LinkedSkills]) 
     return merged
 
 
-async def link_for_frontend(state: HarnessSessionState,
+async def link_for_frontend(state: ConversationFlowState,
                             *,
                             repository: ILinkedSkillsRepository,
                             skill_linker: ISkillLinker,
@@ -218,7 +218,7 @@ async def link_for_frontend(state: HarnessSessionState,
 
 
 async def _link_and_save(session_id: int,
-                         experience: HarnessExperience,
+                         experience: ConversationFlowExperience,
                          *,
                          repository: ILinkedSkillsRepository,
                          skill_linker: ISkillLinker,

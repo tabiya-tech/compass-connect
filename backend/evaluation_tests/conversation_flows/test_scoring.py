@@ -26,7 +26,7 @@ from evaluation_tests.conversation_flows._test_builders import (
     an_entity,
     an_experience,
 )
-from evaluation_tests.conversation_flows.harness_chat_executor import ConversationRun
+from evaluation_tests.conversation_flows.chat_executor import ConversationRun
 from evaluation_tests.conversation_flows.judges import Judge, Verdict
 from evaluation_tests.conversation_flows.personas import GroundTruth, GroundTruthExperience, Persona
 from evaluation_tests.conversation_flows.scoring import score_conversation
@@ -77,7 +77,7 @@ def a_conversation(*, agent_types: list[str] | None = None,
     return ConversationRun(
         persona=persona,
         repeat=1,
-        harness_state=state,
+        flow_state=state,
         traces=[a_trace(action="ASK_TOPIC", ask_mode="fixed"),
                 a_trace(action="ASK_DEPTH", ask_mode="adapted", target_experience_id="exp_0"),
                 a_trace(action="CLOSE", ask_mode="fixed", message="Thank you for sharing all of that.")],
@@ -85,7 +85,7 @@ def a_conversation(*, agent_types: list[str] | None = None,
                  ConversationRecord(message="I wash cars at a garage. I rinse them with a hose.",
                                     actor=Actor.SIMULATED_USER)],
         experiences=[an_entity(WASHING_CARS)],
-        agent_types=agent_types or ["WELCOME_AGENT", "FLOW_HARNESS_AGENT", "FAREWELL_AGENT"],
+        agent_types=agent_types or ["WELCOME_AGENT", "CONVERSATION_FLOW_AGENT", "FAREWELL_AGENT"],
         turn_latencies_s=[1.0, 2.0, 3.0],
         completed=completed)
 
@@ -155,7 +155,7 @@ class TestScoringAWholeConversation:
     @pytest.mark.asyncio
     async def test_a_session_that_left_the_flow_fails_the_no_recommendations_metric(self):
         # GIVEN a conversation that reached preference elicitation
-        given_run = a_conversation(agent_types=["WELCOME_AGENT", "FLOW_HARNESS_AGENT",
+        given_run = a_conversation(agent_types=["WELCOME_AGENT", "CONVERSATION_FLOW_AGENT",
                                                 "PREFERENCE_ELICITATION_AGENT"])
 
         # WHEN it is scored
@@ -170,7 +170,7 @@ class TestScoringAWholeConversation:
     async def test_a_conversation_that_never_ran_the_flow_is_rejected_rather_than_scored(self):
         # GIVEN a conversation whose session never started the flow
         given_run = a_conversation()
-        given_run.harness_state = None
+        given_run.flow_state = None
 
         # WHEN it is scored
         # THEN expect it to be refused, because an empty conversation scores perfectly on most metrics
@@ -285,36 +285,36 @@ class TestTheRunnerCommandLine:
 
     def test_asking_for_a_flow_no_persona_runs_fails_with_a_useful_message(self):
         # GIVEN the runner asked for a flow that no persona is pinned to
-        from evaluation_tests.conversation_flows import run_harness_eval  # pylint: disable=import-outside-toplevel
+        from evaluation_tests.conversation_flows import run_eval  # pylint: disable=import-outside-toplevel
 
         # WHEN the personas are chosen
         # THEN expect it to say what to do about it, rather than run nothing and report a pass
         with pytest.raises(SystemExit, match="no persona runs flow"):
-            run_harness_eval._choose_personas(  # pylint: disable=protected-access
-                run_harness_eval._parse_args(["--flow", "a_flow_with_no_personas"]))  # pylint: disable=protected-access
+            run_eval._choose_personas(  # pylint: disable=protected-access
+                run_eval._parse_args(["--flow", "a_flow_with_no_personas"]))  # pylint: disable=protected-access
 
     def test_the_default_arguments_run_every_persona_once(self):
         # GIVEN the runner invoked with no arguments
-        from evaluation_tests.conversation_flows import run_harness_eval  # pylint: disable=import-outside-toplevel
+        from evaluation_tests.conversation_flows import run_eval  # pylint: disable=import-outside-toplevel
 
         # WHEN the arguments are parsed
-        actual_args = run_harness_eval._parse_args([])  # pylint: disable=protected-access
+        actual_args = run_eval._parse_args([])  # pylint: disable=protected-access
 
         # THEN expect every persona, once each, against the bundled thresholds
-        assert actual_args.personas == run_harness_eval.ALL_PERSONAS
+        assert actual_args.personas == run_eval.ALL_PERSONAS
         assert actual_args.repeats == 1
         assert actual_args.profile == thresholds.DEFAULT_PROFILE
-        assert len(run_harness_eval._choose_personas(actual_args)) >= 5  # pylint: disable=protected-access
+        assert len(run_eval._choose_personas(actual_args)) >= 5  # pylint: disable=protected-access
 
 
 def test_the_output_folder_of_a_run_is_named_after_the_flow():
     # GIVEN the runner invoked for one flow with no output folder given
-    from evaluation_tests.conversation_flows import run_harness_eval  # pylint: disable=import-outside-toplevel
-    given_args = run_harness_eval._parse_args(["--flow", "compass_lite"])  # pylint: disable=protected-access
+    from evaluation_tests.conversation_flows import run_eval  # pylint: disable=import-outside-toplevel
+    given_args = run_eval._parse_args(["--flow", "compass_lite"])  # pylint: disable=protected-access
 
     # THEN expect the default folder to name the flow, so two flows do not overwrite each other
-    assert os.path.join(run_harness_eval.DEFAULT_OUTPUT_DIR, "compass_lite") == \
-           os.path.join(run_harness_eval.DEFAULT_OUTPUT_DIR, given_args.flow)
+    assert os.path.join(run_eval.DEFAULT_OUTPUT_DIR, "compass_lite") == \
+           os.path.join(run_eval.DEFAULT_OUTPUT_DIR, given_args.flow)
 
 
 def test_an_llm_stat_is_what_the_cost_metrics_are_counted_from():

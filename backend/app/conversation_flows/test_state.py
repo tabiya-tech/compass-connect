@@ -10,9 +10,9 @@ from app.conversation_flows.state import (
     CurrentTarget,
     ExtractionResult,
     GuardrailResult,
-    HarnessExperience,
-    HarnessSessionState,
-    HarnessTurnTrace,
+    ConversationFlowExperience,
+    ConversationFlowState,
+    TurnTrace,
     MarkTopicCoveredCall,
     NextDirective,
     RecordResult,
@@ -45,9 +45,9 @@ def _given_skill() -> SkillEntity:
     )
 
 
-def _given_full_state(bundle: FlowBundle) -> HarnessSessionState:
+def _given_full_state(bundle: FlowBundle) -> ConversationFlowState:
     """A state with every nested model filled in, to exercise serialization."""
-    state = HarnessSessionState.new(session_id=42, bundle=bundle)
+    state = ConversationFlowState.new(session_id=42, bundle=bundle)
     state.turn_tracking.questions_used = 3
     state.turn_tracking.phase = "depth"
     state.turn_tracking.current_target = CurrentTarget(kind="experience", id="exp_0", is_rephrase=True)
@@ -55,7 +55,7 @@ def _given_full_state(bundle: FlowBundle) -> HarnessSessionState:
     state.turn_tracking.last_assistant_message = "What work have you done?"
     state.topic_coverage["own_account"].status = "COVERED"
     state.topic_coverage["own_account"].reason = "experience_added"
-    state.experiences.append(HarnessExperience(
+    state.experiences.append(ConversationFlowExperience(
         experience_id=next_experience_id(state),
         title="Selling tomatoes",
         experience_type="SELF_EMPLOYMENT",
@@ -73,13 +73,13 @@ def _given_full_state(bundle: FlowBundle) -> HarnessSessionState:
     return state
 
 
-class TestHarnessSessionStateNew:
+class TestConversationFlowStateNew:
     """Tests for creating the state of a new session from a flow bundle."""
 
     def test_creates_one_not_covered_entry_per_topic(self, given_bundle: FlowBundle):
         # GIVEN the lite flow bundle
         # WHEN a new session state is created
-        actual_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        actual_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
 
         # THEN expect one coverage entry per topic, in flow order
         assert list(actual_state.topic_coverage) == list(given_bundle.flow.config.topic_ids)
@@ -91,7 +91,7 @@ class TestHarnessSessionStateNew:
     def test_pins_the_specs_it_started_with(self, given_bundle: FlowBundle):
         # GIVEN the lite flow bundle
         # WHEN a new session state is created
-        actual_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        actual_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
 
         # THEN expect the ids, version and hashes of every spec to be pinned
         assert actual_state.pinned.flow_id == given_bundle.flow.config.id
@@ -105,7 +105,7 @@ class TestHarnessSessionStateNew:
     def test_starts_at_the_opener_with_the_full_budget(self, given_bundle: FlowBundle):
         # GIVEN the lite flow bundle
         # WHEN a new session state is created
-        actual_state = HarnessSessionState.new(session_id=7, bundle=given_bundle)
+        actual_state = ConversationFlowState.new(session_id=7, bundle=given_bundle)
 
         # THEN expect the session to be at the opener, with the flow's whole budget left
         assert actual_state.session_id == 7
@@ -124,7 +124,7 @@ class TestAlignTopicCoverage:
     def test_a_topic_added_to_the_spec_starts_not_covered_and_the_rest_keep_their_coverage(
             self, given_bundle: FlowBundle):
         # GIVEN a session that covered its first topic, saved before its last topic was added to the spec
-        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
         given_first_topic, *_, given_new_topic = given_bundle.flow.config.topic_ids
         given_state.topic_coverage[given_first_topic].status = "COVERED"
         del given_state.topic_coverage[given_new_topic]
@@ -141,7 +141,7 @@ class TestAlignTopicCoverage:
 
     def test_a_topic_removed_from_the_spec_is_dropped(self, given_bundle: FlowBundle):
         # GIVEN a session that still has coverage for a topic the spec no longer has
-        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
         given_state.topic_coverage["a_removed_topic"] = given_state.topic_coverage[
             given_bundle.flow.config.topic_ids[0]].model_copy()
 
@@ -153,7 +153,7 @@ class TestAlignTopicCoverage:
         assert list(given_state.topic_coverage) == list(given_bundle.flow.config.topic_ids)
 
 
-class TestHarnessSessionStateSerialization:
+class TestConversationFlowStateSerialization:
     """Tests that the session state survives being stored and read back."""
 
     def test_round_trips_through_model_dump_and_model_validate(self, given_bundle: FlowBundle):
@@ -161,7 +161,7 @@ class TestHarnessSessionStateSerialization:
         given_state = _given_full_state(given_bundle)
 
         # WHEN it is dumped (as it would be stored in Mongo) and read back
-        actual_state = HarnessSessionState.model_validate(given_state.model_dump())
+        actual_state = ConversationFlowState.model_validate(given_state.model_dump())
 
         # THEN expect the same state
         assert actual_state == given_state
@@ -174,7 +174,7 @@ class TestHarnessSessionStateSerialization:
         given_state = _given_full_state(given_bundle)
 
         # WHEN it is dumped to JSON and read back
-        actual_state = HarnessSessionState.model_validate_json(given_state.model_dump_json())
+        actual_state = ConversationFlowState.model_validate_json(given_state.model_dump_json())
 
         # THEN expect the same state, with Q&A pairs back as tuples
         assert actual_state == given_state
@@ -182,13 +182,13 @@ class TestHarnessSessionStateSerialization:
 
     def test_unknown_key_is_rejected(self, given_bundle: FlowBundle):
         # GIVEN a dumped state with a key the model does not know
-        given_data = HarnessSessionState.new(session_id=1, bundle=given_bundle).model_dump()
+        given_data = ConversationFlowState.new(session_id=1, bundle=given_bundle).model_dump()
         given_data["turn_tracking"]["unexpected_key"] = 1
 
         # WHEN it is read back
         # THEN expect a validation error
         with pytest.raises(ValidationError, match="unexpected_key"):
-            HarnessSessionState.model_validate(given_data)
+            ConversationFlowState.model_validate(given_data)
 
 
 class TestSnapshot:
@@ -216,7 +216,7 @@ class TestExperienceIds:
 
     def test_ids_follow_creation_order(self, given_bundle: FlowBundle):
         # GIVEN a new state
-        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
 
         # WHEN three experience ids are handed out
         actual_ids = [next_experience_id(given_state) for _ in range(3)]
@@ -226,9 +226,9 @@ class TestExperienceIds:
 
     def test_ids_are_not_reused_after_an_experience_is_removed(self, given_bundle: FlowBundle):
         # GIVEN a state with two experiences
-        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
         for given_title in ("first", "second"):
-            given_state.experiences.append(HarnessExperience(
+            given_state.experiences.append(ConversationFlowExperience(
                 experience_id=next_experience_id(given_state), title=given_title, experience_type="UNKNOWN"))
         # AND the last one was merged away
         given_state.experiences.pop()
@@ -254,8 +254,8 @@ class TestExperienceIds:
     def test_each_experience_gets_its_own_uuid(self):
         # GIVEN two experiences created without a uuid
         # WHEN they are created
-        actual_first = HarnessExperience(experience_id="exp_0", title="a", experience_type="UNKNOWN")
-        actual_second = HarnessExperience(experience_id="exp_1", title="b", experience_type="UNKNOWN")
+        actual_first = ConversationFlowExperience(experience_id="exp_0", title="a", experience_type="UNKNOWN")
+        actual_second = ConversationFlowExperience(experience_id="exp_1", title="b", experience_type="UNKNOWN")
 
         # THEN expect each to get a different uuid
         assert actual_first.uuid
@@ -268,7 +268,7 @@ class TestQuestionsRemaining:
     @pytest.mark.parametrize("given_used, expected_remaining", [(0, 5), (3, 2), (5, 0), (7, 0)])
     def test_is_the_budget_left_and_never_negative(self, given_bundle: FlowBundle, given_used: int, expected_remaining: int):
         # GIVEN a state with a budget of 5 questions, of which some were used
-        given_state = HarnessSessionState.new(session_id=1, bundle=given_bundle)
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
         given_state.turn_tracking.max_questions = 5
         given_state.turn_tracking.questions_used = given_used
 
@@ -347,12 +347,12 @@ class TestToolCallDiscriminator:
             ExtractionResult.model_validate(given_data)
 
 
-class TestHarnessTurnTrace:
+class TestTurnTrace:
     """Tests for the per-turn trace."""
 
     def test_round_trips_a_full_turn(self):
         # GIVEN a trace with the output of every stage
-        given_trace = HarnessTurnTrace(
+        given_trace = TurnTrace(
             extraction=ExtractionResult(reasoning="r", intent="PROVIDED_TARGET_INFO", tool_calls=[
                 AddExperienceCall(title="Selling tomatoes", experience_type="SELF_EMPLOYMENT")]),
             record=RecordResult(tool_results=[ToolResult(ok=True, tool="add_experience", experience_id="exp_0")]),
@@ -364,7 +364,7 @@ class TestHarnessTurnTrace:
         )
 
         # WHEN it is dumped and read back
-        actual_trace = HarnessTurnTrace.model_validate(given_trace.model_dump())
+        actual_trace = TurnTrace.model_validate(given_trace.model_dump())
 
         # THEN expect the same trace
         assert actual_trace == given_trace
@@ -372,7 +372,7 @@ class TestHarnessTurnTrace:
     def test_turn_zero_has_no_extraction(self):
         # GIVEN the opener turn, which skips the Extractor and the record stage
         # WHEN its trace is created with only a directive
-        actual_trace = HarnessTurnTrace(
+        actual_trace = TurnTrace(
             directive=NextDirective(action="ASK_TOPIC", ask_mode="fixed", phase="opener", reason="opener", base_text="Hello."))
 
         # THEN expect the skipped stages to be empty

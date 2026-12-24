@@ -114,7 +114,7 @@ class TopicCoverage(_StateModel):
     note: str | None = None
 
 
-class HarnessExperience(_StateModel):
+class ConversationFlowExperience(_StateModel):
     """One experience the person told us about."""
     uuid: str = Field(default_factory=lambda: str(uuid4()))
     """Stable ID used to project this experience into the legacy ``ExperienceEntity``."""
@@ -142,14 +142,14 @@ class HarnessExperience(_StateModel):
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
 
 
-class HarnessSessionState(_StateModel):
+class ConversationFlowState(_StateModel):
     """Everything the harness persists for one session."""
     session_id: int
     pinned: PinnedSpecs
     turn_tracking: TurnTracking
     topic_coverage: dict[str, TopicCoverage]
     """Topic ID -> coverage. Has one entry per topic of the pinned flow."""
-    experiences: list[HarnessExperience] = Field(default_factory=list)
+    experiences: list[ConversationFlowExperience] = Field(default_factory=list)
     experience_id_counter: int = 0
     """How many experience IDs were handed out. Not reused when an experience is merged away."""
     finished: bool = False
@@ -161,7 +161,7 @@ class HarnessSessionState(_StateModel):
     """
 
     @classmethod
-    def new(cls, session_id: int, bundle: FlowBundle) -> "HarnessSessionState":
+    def new(cls, session_id: int, bundle: FlowBundle) -> "ConversationFlowState":
         """A fresh state for a session that starts with ``bundle``."""
         flow = bundle.flow.config
         return cls(
@@ -182,16 +182,16 @@ class HarnessSessionState(_StateModel):
         self.topic_coverage = {topic_id: self.topic_coverage.get(topic_id) or TopicCoverage()
                                for topic_id in flow.topic_ids}
 
-    def snapshot(self) -> "HarnessSessionState":
+    def snapshot(self) -> "ConversationFlowState":
         """A deep copy, taken before Stage 3 so Stage 4 can compare before and after."""
         return self.model_copy(deep=True)
 
-    def find_experience(self, experience_id: str) -> HarnessExperience | None:
+    def find_experience(self, experience_id: str) -> ConversationFlowExperience | None:
         """The experience with this ID, or ``None``."""
         return next((exp for exp in self.experiences if exp.experience_id == experience_id), None)
 
 
-def next_experience_id(state: HarnessSessionState) -> str:
+def next_experience_id(state: ConversationFlowState) -> str:
     """
     Hand out the next experience ID (``exp_0``, ``exp_1``, …) and advance the counter.
 
@@ -345,7 +345,7 @@ class GuardrailResult(_StateModel):
 # Trace (written in PR 4, read by evaluations in PR 5)
 # ==============================================================================
 
-class HarnessTurnTrace(_StateModel):
+class TurnTrace(_StateModel):
     """One record per turn, for logs, replay and offline scoring. Stage outputs are ``None`` on turns that skip them."""
     extraction: ExtractionResult | None = None
     record: RecordResult | None = None

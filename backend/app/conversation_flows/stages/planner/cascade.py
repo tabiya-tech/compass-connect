@@ -21,10 +21,10 @@ from app.conversation_flows.stages.planner.directives import (
     rephrase_topic,
 )
 from app.conversation_flows.stages.planner.lookups import active_topic, pending_topics, topic_by_id
-from app.conversation_flows.state import ExtractionResult, HarnessSessionState, NextDirective, TurnDiff
+from app.conversation_flows.state import ExtractionResult, ConversationFlowState, NextDirective, TurnDiff
 
 
-def check_hard_stops(state: HarnessSessionState,
+def check_hard_stops(state: ConversationFlowState,
                      extraction: ExtractionResult,
                      flow: FlowConfig) -> NextDirective | None:
     """Close when the budget is spent or the person asked to stop."""
@@ -35,7 +35,7 @@ def check_hard_stops(state: HarnessSessionState,
     return None
 
 
-def priority_cascade(state: HarnessSessionState,
+def priority_cascade(state: ConversationFlowState,
                      extraction: ExtractionResult,
                      diff: TurnDiff,
                      flow: FlowConfig) -> NextDirective:
@@ -51,7 +51,7 @@ def priority_cascade(state: HarnessSessionState,
             or _run_strategy(state, flow))
 
 
-def _rephrase_candidate(state: HarnessSessionState,
+def _rephrase_candidate(state: ConversationFlowState,
                         extraction: ExtractionResult,
                         diff: TurnDiff,
                         flow: FlowConfig) -> TopicConfig | None:
@@ -67,7 +67,7 @@ def _rephrase_candidate(state: HarnessSessionState,
     return topic
 
 
-def _rephrase_topic(state: HarnessSessionState,
+def _rephrase_topic(state: ConversationFlowState,
                     extraction: ExtractionResult,
                     diff: TurnDiff,
                     flow: FlowConfig) -> NextDirective | None:
@@ -76,7 +76,7 @@ def _rephrase_topic(state: HarnessSessionState,
     return rephrase_topic(topic) if topic is not None else None
 
 
-def _clarify_unknown_type(state: HarnessSessionState, flow: FlowConfig) -> NextDirective | None:
+def _clarify_unknown_type(state: ConversationFlowState, flow: FlowConfig) -> NextDirective | None:
     """One question, once per experience, to resolve an UNKNOWN type."""
     clarify = flow.strategy.clarify_unknown_type
     if clarify is None or not clarify.enabled:
@@ -86,7 +86,7 @@ def _clarify_unknown_type(state: HarnessSessionState, flow: FlowConfig) -> NextD
     return clarify_type(experience, clarify) if experience is not None else None
 
 
-def _reserve_deadline(state: HarnessSessionState,
+def _reserve_deadline(state: ConversationFlowState,
                       extraction: ExtractionResult,
                       diff: TurnDiff,
                       flow: FlowConfig) -> NextDirective | None:
@@ -112,7 +112,7 @@ def _reserve_deadline(state: HarnessSessionState,
 # Strategies (spec section 5.3 step 4.5)
 # ==============================================================================
 
-def _run_strategy(state: HarnessSessionState, flow: FlowConfig) -> NextDirective:
+def _run_strategy(state: ConversationFlowState, flow: FlowConfig) -> NextDirective:
     if flow.strategy.order == "breadth_first":
         # The schema guarantees a flow with this order has an enabled breadth block.
         return _run_breadth_first(state, flow.breadth, flow)
@@ -121,7 +121,7 @@ def _run_strategy(state: HarnessSessionState, flow: FlowConfig) -> NextDirective
     return _run_by_topic(state, flow, follow_up_before_depth=flow.strategy.order == "by_topic")
 
 
-def _run_by_topic(state: HarnessSessionState, flow: FlowConfig, *, follow_up_before_depth: bool) -> NextDirective:
+def _run_by_topic(state: ConversationFlowState, flow: FlowConfig, *, follow_up_before_depth: bool) -> NextDirective:
     pending = pending_topics(flow, state)
     topic = active_topic(flow, state)
 
@@ -142,7 +142,7 @@ def _run_by_topic(state: HarnessSessionState, flow: FlowConfig, *, follow_up_bef
     return depth_anywhere(state, flow) or close(flow, "all_goals_met")
 
 
-def _topic_follow_up(state: HarnessSessionState, topic: TopicConfig, flow: FlowConfig) -> NextDirective | None:
+def _topic_follow_up(state: ConversationFlowState, topic: TopicConfig, flow: FlowConfig) -> NextDirective | None:
     """The one "anything else?" question per topic. Repeats only while the flow keeps finding new experiences."""
     follow_up = flow.strategy.topic_follow_up
     if follow_up is None:
@@ -157,7 +157,7 @@ def _topic_follow_up(state: HarnessSessionState, topic: TopicConfig, flow: FlowC
     return ask_topic_follow_up(follow_up, topic)
 
 
-def _run_breadth_first(state: HarnessSessionState, breadth: BreadthConfig, flow: FlowConfig) -> NextDirective:
+def _run_breadth_first(state: ConversationFlowState, breadth: BreadthConfig, flow: FlowConfig) -> NextDirective:
     if not _breadth_phase_over(state, breadth, flow):
         pending = pending_topics(flow, state)
         if pending:
@@ -166,7 +166,7 @@ def _run_breadth_first(state: HarnessSessionState, breadth: BreadthConfig, flow:
     return depth_anywhere(state, flow) or close(flow, "all_goals_met")
 
 
-def _breadth_phase_over(state: HarnessSessionState, breadth: BreadthConfig, flow: FlowConfig) -> bool:
+def _breadth_phase_over(state: ConversationFlowState, breadth: BreadthConfig, flow: FlowConfig) -> bool:
     """
     Breadth is over once its question budget is spent, or once every ``ends_early_when`` condition holds.
 
@@ -184,7 +184,7 @@ def _breadth_phase_over(state: HarnessSessionState, breadth: BreadthConfig, flow
     return all(_breadth_condition_met(state, condition, breadth, flow) for condition in breadth.ends_early_when)
 
 
-def _breadth_condition_met(state: HarnessSessionState,
+def _breadth_condition_met(state: ConversationFlowState,
                            condition: BreadthEndCondition,
                            breadth: BreadthConfig,
                            flow: FlowConfig) -> bool:

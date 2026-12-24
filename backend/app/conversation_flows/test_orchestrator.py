@@ -8,7 +8,7 @@ and the skill linker are doubles, so nothing leaves the process and every run is
 import pytest
 
 from app.agent.agent_types import AgentInput, AgentOutput
-from app.conversation_flows._test_harness_doubles import (
+from app.conversation_flows._test_agent_doubles import (
     FakeSkillLinker,
     InterviewerLLMFactory,
     ScriptedExtractor,
@@ -16,7 +16,7 @@ from app.conversation_flows._test_harness_doubles import (
 )
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.llm.structured_call import MAX_PARSE_ATTEMPTS
-from app.conversation_flows.orchestrator import MAX_CONSECUTIVE_LLM_FAILURES, HarnessOrchestrator
+from app.conversation_flows.orchestrator import MAX_CONSECUTIVE_LLM_FAILURES, ConversationFlowOrchestrator
 from app.conversation_flows.stages._test_fixtures import (
     SELF,
     WAGED,
@@ -29,8 +29,8 @@ from app.conversation_flows.stages.planner import YamlFlowPlanner
 from app.conversation_flows.state import (
     AddResponsibilitiesCall,
     ExtractionResult,
-    HarnessSessionState,
-    HarnessTurnTrace,
+    ConversationFlowState,
+    TurnTrace,
     InterviewerOutput,
 )
 from app.conversation_memory.conversation_memory_types import ConversationTurn
@@ -54,13 +54,13 @@ class _Interview:  # pylint: disable=too-many-instance-attributes  # a driver: i
                  linker: FakeSkillLinker | None = None,
                  llm_factory: InterviewerLLMFactory | None = None) -> None:
         self.bundle = bundle
-        self.state = HarnessSessionState.new(SESSION_ID, bundle)
+        self.state = ConversationFlowState.new(SESSION_ID, bundle)
         self.linker = linker or FakeSkillLinker()
         self.extractor = ScriptedExtractor()
         self.llm_factory = llm_factory or InterviewerLLMFactory()
         self.turns: list[ConversationTurn] = []
-        self.traces: list[HarnessTurnTrace] = []
-        self.orchestrator = HarnessOrchestrator(
+        self.traces: list[TurnTrace] = []
+        self.orchestrator = ConversationFlowOrchestrator(
             bundle=bundle,
             extractor=self.extractor,
             interviewer=LLMInterviewer(bundle, llm_factory=self.llm_factory),

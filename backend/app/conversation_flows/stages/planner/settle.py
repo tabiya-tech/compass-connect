@@ -7,7 +7,7 @@ out depth and marks type clarifications done.
 from app.conversation_flows.config.schemas import UNKNOWN_EXPERIENCE_TYPE, FlowConfig, TopicConfig
 from app.conversation_flows.stages.planner.diff import experiences_fit_topic, resolve_experience_id
 from app.conversation_flows.stages.planner.lookups import active_depth, complete, topic_by_id
-from app.conversation_flows.state import HarnessSessionState, TurnDiff
+from app.conversation_flows.state import ConversationFlowState, TurnDiff
 
 ANSWERED = "answered"
 """Coverage reason: an experience of a type the topic covers was reported for it."""
@@ -22,8 +22,8 @@ REOPENED_AFTER_CLARIFICATION = "reopened_after_clarification"
 """Coverage reason: a provisional answer turned out to be some other kind of work."""
 
 
-def settle_previous_target(before: HarnessSessionState,
-                           after: HarnessSessionState,
+def settle_previous_target(before: ConversationFlowState,
+                           after: ConversationFlowState,
                            diff: TurnDiff,
                            user_message: str,
                            *,
@@ -47,8 +47,8 @@ def settle_previous_target(before: HarnessSessionState,
     _complete_experiences_at_task_target(after, flow)
 
 
-def _record_questions_and_answers(before: HarnessSessionState,
-                                  after: HarnessSessionState,
+def _record_questions_and_answers(before: ConversationFlowState,
+                                  after: ConversationFlowState,
                                   diff: TurnDiff,
                                   user_message: str,
                                   target_id: str | None) -> None:
@@ -71,7 +71,7 @@ def _record_questions_and_answers(before: HarnessSessionState,
             experience.questions_and_answers.append((question, user_message))
 
 
-def _upgrade_indirect_topics(after: HarnessSessionState, diff: TurnDiff) -> None:
+def _upgrade_indirect_topics(after: ConversationFlowState, diff: TurnDiff) -> None:
     """A topic the person volunteered an experience for, while we were asking about another one, becomes PARTIAL."""
     for topic_id in diff.topics_touched_indirectly:
         coverage = after.topic_coverage[topic_id]
@@ -80,7 +80,7 @@ def _upgrade_indirect_topics(after: HarnessSessionState, diff: TurnDiff) -> None
             coverage.reason = "volunteered_while_on_another_topic"
 
 
-def _settle_topic(after: HarnessSessionState, diff: TurnDiff, topic: TopicConfig | None, flow: FlowConfig) -> None:
+def _settle_topic(after: ConversationFlowState, diff: TurnDiff, topic: TopicConfig | None, flow: FlowConfig) -> None:
     """
     Mark the topic answered, or exhaust it once it has been asked as often as it may be.
 
@@ -103,7 +103,7 @@ def _settle_topic(after: HarnessSessionState, diff: TurnDiff, topic: TopicConfig
         coverage.reason = "max_discovery_attempts"
 
 
-def _settle_topic_follow_up(after: HarnessSessionState, diff: TurnDiff, topic_id: str | None) -> None:
+def _settle_topic_follow_up(after: ConversationFlowState, diff: TurnDiff, topic_id: str | None) -> None:
     if topic_id is None or topic_id not in after.topic_coverage:
         return
     coverage = after.topic_coverage[topic_id]
@@ -113,14 +113,14 @@ def _settle_topic_follow_up(after: HarnessSessionState, diff: TurnDiff, topic_id
         coverage.follow_up_dry = True
 
 
-def _settle_unknown_type(after: HarnessSessionState, experience_id: str | None) -> None:
+def _settle_unknown_type(after: ConversationFlowState, experience_id: str | None) -> None:
     """The clarification is one-shot: asked once, never asked again, whatever the answer was."""
     experience = after.find_experience(experience_id or "")
     if experience is not None:
         experience.unknown_type_clarified = True
 
 
-def _settle_depth(after: HarnessSessionState, diff: TurnDiff, experience_id: str | None, flow: FlowConfig) -> None:
+def _settle_depth(after: ConversationFlowState, diff: TurnDiff, experience_id: str | None, flow: FlowConfig) -> None:
     experience = after.find_experience(experience_id or "")
     depth = active_depth(flow)
     if experience is None or depth is None:
@@ -141,7 +141,7 @@ def _settle_depth(after: HarnessSessionState, diff: TurnDiff, experience_id: str
         complete(experience, "questions_per_experience")
 
 
-def _recheck_provisional_topics(after: HarnessSessionState, flow: FlowConfig) -> None:
+def _recheck_provisional_topics(after: ConversationFlowState, flow: FlowConfig) -> None:
     """
     Confirm or reopen topics that an ``UNKNOWN`` experience answered.
 
@@ -161,7 +161,7 @@ def _recheck_provisional_topics(after: HarnessSessionState, flow: FlowConfig) ->
             coverage.reason = REOPENED_AFTER_CLARIFICATION
 
 
-def _complete_experiences_at_task_target(after: HarnessSessionState, flow: FlowConfig) -> None:
+def _complete_experiences_at_task_target(after: ConversationFlowState, flow: FlowConfig) -> None:
     """Any experience that already meets ``task_target`` is complete, even if it was never the depth target."""
     depth = active_depth(flow)
     if depth is None or depth.task_target is None:

@@ -1,8 +1,8 @@
 # Harness evaluations
 
-Evaluations for the declarative conversation flow harness (`app/conversation_flows/`).
+Evaluations for the declarative conversation flow engine (`app/conversation_flows/`).
 
-The harness is spec-driven: product changes a YAML file and the conversation changes, with no code
+The conversation flow engine is spec-driven: product changes a YAML file and the conversation changes, with no code
 review in between. These evaluations are the safety net for that. They answer five questions about
 any flow, before and after a spec change:
 
@@ -19,7 +19,7 @@ any flow, before and after a spec change:
 | **A. Deterministic** | `app/conversation_flows/test_eval_*.py` | every CI run | none | free |
 | **B. Conversation evals** | this folder, marked `evaluation_test` | on demand / nightly | real | a few dollars per run |
 
-Layer A lives next to the harness because it is a test of the harness. Layer B lives here because it
+Layer A lives next to `app/conversation_flows/` because it tests the engine itself. Layer B lives here because it
 is an evaluation of a *flow*, and a flow is data.
 
 ### Layer A: what runs in CI
@@ -37,7 +37,7 @@ poetry run pytest app/conversation_flows evaluation_tests/conversation_flows
 | `test_eval_no_recommendations.py` | A session pinned to a flow never reaches preference elicitation, matching or recommendations; a session with no flow still does. |
 | `test_metrics.py` (here) | Every Layer B metric, against conversations built by hand. |
 | `test_scoring.py` (here) | Scoring and reporting end to end, with a stubbed judge: every metric is produced, a judge's verdicts reach the right metrics, a judge that is down does not fail a run. |
-| `test_trace_collector.py` (here) | The evaluations can still read the harness's turn traces out of its logs. |
+| `test_trace_collector.py` (here) | The evaluations can still read the orchestrator's turn traces out of its logs. |
 | `test_personas.py` (here) | Every persona file and threshold is valid, and the thresholds still name the metrics that are scored. |
 
 #### The trace snapshots
@@ -64,19 +64,19 @@ the CI command in `AGENTS.md`.
 cd backend
 
 # One persona, as a pytest
-poetry run pytest -k lite_terse_answers evaluation_tests/conversation_flows/test_harness_lite_flow.py
+poetry run pytest -k lite_terse_answers evaluation_tests/conversation_flows/test_compass_lite_flow.py
 
 # Every persona, once each
-poetry run pytest -m "evaluation_test" evaluation_tests/conversation_flows/test_harness_lite_flow.py
+poetry run pytest -m "evaluation_test" evaluation_tests/conversation_flows/test_compass_lite_flow.py
 
-# One agent of the harness at a time
+# One stage of the conversation flow at a time
 poetry run pytest -m "evaluation_test" evaluation_tests/conversation_flows/test_extractor_agent.py
 poetry run pytest -m "evaluation_test" evaluation_tests/conversation_flows/test_interviewer_agent.py
 ```
 
 | File | What it evaluates |
 |---|---|
-| `test_harness_lite_flow.py` | A whole conversation per persona, scored on every metric. |
+| `test_compass_lite_flow.py` | A whole conversation per persona, scored on every metric. |
 | `test_extractor_agent.py` | Stage 2 alone: one answer at a time, in, tool calls out. |
 | `test_interviewer_agent.py` | Stage 5 alone: one directive in, one question out, judged against the flow's style rules. |
 
@@ -88,8 +88,8 @@ people fine and the Interviewer stopped asking.
 
 ```bash
 cd backend
-poetry run python -m evaluation_tests.conversation_flows.run_harness_eval \
-    --flow compass_lite --personas all --repeats 3 --out logs/harness_eval/$(date +%F)
+poetry run python -m evaluation_tests.conversation_flows.run_eval \
+    --flow compass_lite --personas all --repeats 3 --out logs/flow_eval/$(date +%F)
 ```
 
 An LLM gives a different conversation every time, so one run of one persona proves very little.
@@ -99,13 +99,13 @@ case next to it.
 It writes:
 
 ```text
-logs/harness_eval/<date>/
+logs/flow_eval/<date>/
   report.md                        # the table you read
   report.json                      # the same figures, for the next run to compare against
   <persona>/run_<n>/
     conversation_context.md        # the transcript
     conversation_context.json
-    harness_turns.json             # one record per turn: directive, extraction, guardrail, cost
+    turn_traces.json             # one record per turn: directive, extraction, guardrail, cost
     metrics.json
 ```
 
@@ -121,9 +121,9 @@ Reading `report.md`:
 Compare against an earlier run:
 
 ```bash
-poetry run python -m evaluation_tests.conversation_flows.run_harness_eval \
-    --repeats 3 --out logs/harness_eval/today \
-    --baseline logs/harness_eval/last-week/report.json
+poetry run python -m evaluation_tests.conversation_flows.run_eval \
+    --repeats 3 --out logs/flow_eval/today \
+    --baseline logs/flow_eval/last-week/report.json
 ```
 
 The command exits non-zero when a threshold is missed, so it can gate a nightly job as it stands.
@@ -131,19 +131,19 @@ The command exits non-zero when a threshold is missed, so it can gate a nightly 
 ## How the pieces fit
 
 ```text
-personas/*.yaml          who is interviewed, and what the harness should end up with
+personas/*.yaml          who is interviewed, and what the conversation flow should end up with
 personas.py              reads and validates them
-harness_chat_executor.py runs one conversation through the real chat path, collects the turn traces
+chat_executor.py runs one conversation through the real chat path, collects the turn traces
 metrics.py               the pure scoring functions (unit-tested in test_metrics.py)
 judges.py                the LLM judges, for what a rule cannot decide
 scoring.py               the glue: which metrics need a judge, and what to ask it
 thresholds.yaml / .py    the limits, and whether a run passes them
 reporting.py             the per-conversation folders and report.md / report.json
-run_harness_eval.py      the CLI that runs the lot
+run_eval.py      the CLI that runs the lot
 ```
 
-The traces are read out of the harness's own structured log lines, not from a hook inside the
-harness. Nothing in `app/conversation_flows/` knows an evaluation exists. `test_trace_collector.py`
+The traces are read out of the orchestrator's own structured log lines, not from a hook inside the
+orchestrator. Nothing in `app/conversation_flows/` knows an evaluation exists. `test_trace_collector.py`
 is what keeps that join from breaking silently.
 
 ## Adding a persona
@@ -173,7 +173,7 @@ ground_truth:
 Rules of thumb for the prompt:
 
 - **List exactly the work they have done, and say "and nothing else".** Recall and precision are both
-  scored against that list, so a persona who improvises invents work the harness is then punished for
+  scored against that list, so a persona who improvises invents work the orchestrator is then punished for
   recording.
 - **Say how they answer, not only what they know.** "Answer in at most six words" is what makes
   `lite_terse_answers` a different test from `lite_casual_multi_job`.
@@ -181,7 +181,7 @@ Rules of thumb for the prompt:
   under test (`lite_requests_stop` is the one that stops).
 - **Keep `key_responsibilities` to things they would actually say**, in their own register. They are
   judged by meaning, not by wording, but a responsibility nobody would ever mention makes
-  `responsibility_recall` measure the persona rather than the harness.
+  `responsibility_recall` measure the persona rather than the conversation flow.
 
 `test_personas.py` checks every file in CI: the id matches the name, the flow and region exist, the
 experience types are ones the flow can produce, and each piece of work has something the person does.
@@ -196,11 +196,11 @@ This is the workflow when product changes a YAML or adds a flow.
    each copy a new id. Reusing the same ground truth across two flows is what makes the comparison
    mean something.
 3. **Add a threshold profile** in `thresholds.yaml` under the new flow's name, and write the
-   `rationale`. Start from `harness_lite`.
+   `rationale`. Start from `compass_lite`.
 4. **Run a baseline** before you change anything else:
    ```bash
-   poetry run python -m evaluation_tests.conversation_flows.run_harness_eval \
-       --flow <new_flow> --repeats 3 --out logs/harness_eval/<new_flow>-baseline
+   poetry run python -m evaluation_tests.conversation_flows.run_eval \
+       --flow <new_flow> --repeats 3 --out logs/flow_eval/<new_flow>-baseline
    ```
 5. **Set the thresholds from the baseline**, not from hope. See below.
 6. **Attach `report.md` to the pull request.**
@@ -220,7 +220,7 @@ tuned yet, and the file says so. To tune them:
 
 ## Before merging CORE-918
 
-The ticket's last acceptance criterion is that the current flow is unchanged. The harness is off by
+The ticket's last acceptance criterion is that the current flow is unchanged. Conversation flows are off by
 default (no `BACKEND_CONVERSATION_FLOW_ID`), so the check is that the legacy numbers have not moved:
 
 ```bash
@@ -243,7 +243,7 @@ of this in CI; this covers the quality half.
 
 ## If an evaluation finds a bug
 
-Do not change the harness from here. Raise it against the code that owns it:
+Do not change `app/conversation_flows/` from here. Raise it against the code that owns it:
 
 - a wrong directive, a wrong close, a topic asked too often → the planner (`stages/planner.py`)
 - a missed or invented experience → the Extractor (`stages/extractor.py`) or its prompt
