@@ -8,24 +8,25 @@ and survive a failure.
 Nothing retries inside this module: an experience that failed keeps ``skills_linked = False``, so the
 planner hands it back on the next turn and on the closing turn.
 
-With ``execution: background`` the turn does not link. The frontend calls :func:`link_for_frontend` with a
-request of its own, which leaves the skills in an :class:`ILinkedSkillsRepository`, and
-:func:`merge_linked_skills` moves them into the state wherever the state is read next.
+With ``execution: background`` the turn does not link. A separate request calls
+:func:`link_pending_experiences`, which links every pending experience and persists its skills directly into
+``conversation_flow_state`` via targeted ``update_state`` calls.
 """
 import asyncio
 import logging
-from datetime import datetime, timezone
-
-from pydantic import BaseModel, Field
+from typing import Awaitable, Callable
 
 from app.agent.agent_types import LLMStats
 from app.agent.experience.timeline import Timeline
 from app.agent.experience.work_type import WorkType
 from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse
-from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository, LinkedSkills
+from app.application_state import StateUpdate
 from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
+from app.conversation_flows.state_updates import linked_skills_update
 from app.countries import Country
 from app.vector_search.esco_entities import SkillEntity
+
+UpdateStateFn = Callable[[int, list[StateUpdate]], Awaitable[None]]
 
 logger = logging.getLogger(__name__)
 
@@ -152,77 +153,40 @@ def apply_skills(experience: ConversationFlowExperience,
 # execution: background
 # ==============================================================================
 
-class MergedLinkedSkills(BaseModel):
-    """What :func:`merge_linked_skills` did with the rows of a session."""
-    applied: list[str] = Field(default_factory=list)
-    """The experiences whose skills the state took in, by ``experience_id``."""
-    done_with: list[str] = Field(default_factory=list)
+async def link_pending_experiences(state: ConversationFlowState,
+                                   *,
+                                   update_state: UpdateStateFn,
+                                   skill_linker: ISkillLinker,
+                                   country_of_user: Country) -> None:
     """
-    The ``experience_id`` of every row the state no longer needs, applied or not, so the caller can delete them
-    once the state is saved.
-    """
+    Link every pending experience (``ready_for_skill_linking`` and not yet ``skills_linked``) and persist
+    each experience's skills directly into ``conversation_flow_state`` via ``update_state``.
 
+    ``state`` is read, never mutated in place or saved in full: a turn may be running at the same time and
+    both touch disjoint fields in ``conversation_flow_state``. One failure does not stop the others, and a
+    failed experience stays unlinked for the next request or the closing turn.
 
-def merge_linked_skills(state: ConversationFlowState, linked: list[LinkedSkills]) -> MergedLinkedSkills:
-    """
-    Move the skills the link request found into the state.
-
-    A row whose experience is gone (merged away), already linked (by the closing turn) or another one with the
-    same ID (the session was reset since) is not applied, but it is still done with. Only an experience whose
-    skills were applied stops waiting for the frontend.
-
-    :param state: The session state, updated in place.
-    :param linked: The rows of this session.
-    :return: Which experiences were applied, and which rows can be deleted.
-    """
-    merged = MergedLinkedSkills()
-    for row in linked:
-        merged.done_with.append(row.experience_id)
-        experience = state.find_experience(row.experience_id)
-        if experience is None or experience.skills_linked or experience.uuid != row.experience_uuid:
-            continue
-        apply_skills(experience,
-                     top_skills=list(row.top_skills),
-                     remaining_skills=list(row.remaining_skills),
-                     normalized_title=row.normalized_title)
-        merged.applied.append(row.experience_id)
-    state.experiences_awaiting_skills = [experience_id for experience_id in state.experiences_awaiting_skills
-                                         if experience_id not in merged.applied]
-    return merged
-
-
-async def link_for_frontend(state: ConversationFlowState,
-                            *,
-                            repository: ILinkedSkillsRepository,
-                            skill_linker: ISkillLinker,
-                            country_of_user: Country) -> None:
-    """
-    Link the experiences the last turn left to the frontend, and save the skills to ``repository``.
-
-    ``state`` is read, never saved: a turn may be running at the same time and would overwrite it. An
-    experience that is linked already is skipped. Another request may be linking the same experiences: both
-    run, and the one that finishes last saves over the other. One that fails saves nothing, so the next request
-    or the closing turn links it.
-
-    :param state: The session state as it was saved.
-    :param repository: Where the skills are left for :func:`merge_linked_skills`.
+    :param state: The session state as it was loaded.
+    :param update_state: Targeted partial-update callback (e.g. ``ApplicationStateStore.update_state``).
     :param skill_linker: The linker this deployment is configured with.
     :param country_of_user: The country the skills are linked for.
     """
-    experiences = [experience for experience in (state.find_experience(experience_id)
-                                                 for experience_id in state.experiences_awaiting_skills)
-                   if experience is not None and not experience.skills_linked]
-    await asyncio.gather(*(_link_and_save(state.session_id, experience, repository=repository,
-                                          skill_linker=skill_linker, country_of_user=country_of_user)
+    experiences = [
+        experience for experience in (state.find_experience(experience_id)
+                                      for experience_id in state.pending_skill_experience_ids)
+        if experience is not None and not experience.skills_linked
+    ]
+    await asyncio.gather(*(_link_and_persist(state.session_id, experience, update_state=update_state,
+                                             skill_linker=skill_linker, country_of_user=country_of_user)
                            for experience in experiences))
 
 
-async def _link_and_save(session_id: int,
-                         experience: ConversationFlowExperience,
-                         *,
-                         repository: ILinkedSkillsRepository,
-                         skill_linker: ISkillLinker,
-                         country_of_user: Country) -> None:
+async def _link_and_persist(session_id: int,
+                            experience: ConversationFlowExperience,
+                            *,
+                            update_state: UpdateStateFn,
+                            skill_linker: ISkillLinker,
+                            country_of_user: Country) -> None:
     try:
         response = await _call_linker(experience, skill_linker=skill_linker, country_of_user=country_of_user)
     except Exception as error:  # pylint: disable=broad-exception-caught  # one failure must not stop the others
@@ -231,12 +195,12 @@ async def _link_and_save(session_id: int,
                      session_id, experience.experience_id, experience.title, error, exc_info=error)
         return
 
-    await repository.save_linked(LinkedSkills(session_id=session_id,
-                                              experience_id=experience.experience_id,
-                                              experience_uuid=experience.uuid,
-                                              linked_at=datetime.now(timezone.utc),
-                                              top_skills=list(response.top_skills),
-                                              remaining_skills=list(response.remaining_skills),
-                                              normalized_title=_normalized_title_of(response)))
-    logger.info("Session %s: linked experience %s ('%s') to %d top skills for the frontend.",
+    update = linked_skills_update(
+        experience.uuid,
+        top_skills=list(response.top_skills),
+        remaining_skills=list(response.remaining_skills),
+        normalized_title=_normalized_title_of(response),
+    )
+    await update_state(session_id, [update])
+    logger.info("Session %s: linked experience %s ('%s') to %d top skills in background.",
                 session_id, experience.experience_id, experience.title, len(response.top_skills))

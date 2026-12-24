@@ -18,7 +18,6 @@ from app.context_vars import (
     user_id_ctx_var,
     user_profile_context_var,
 )
-from app.conversation_flows.linked_skills_repository import LinkedSkillsRepository
 from app.conversation_memory.conversation_memory_manager import (
     ConversationMemoryManager,
 )
@@ -94,7 +93,6 @@ async def get_conversation_service(
         reaction_repository=ReactionRepository(db),
         job_preferences_service=job_preferences_service,
         user_recommendations_service=user_recommendations_service,
-        linked_skills_repository=LinkedSkillsRepository(db),
     )
 
 

@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 
 import pytest
@@ -8,8 +7,7 @@ from app.agent.explore_experiences_agent_director import DiveInPhase, Experience
     ExploreExperiencesAgentDirectorState
 from app.application_state import ApplicationState
 from app.conversations.experience._types import UpdateExperienceRequest, SkillUpdate, TimelineUpdate
-from app.conversation_flows._test_agent_doubles import FakeLinkedSkillsRepository, FakeSkillLinker, a_skill
-from app.conversation_flows.linked_skills_repository import LinkedSkills
+from app.conversation_flows._test_agent_doubles import FakeSkillLinker, a_skill
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.stages._test_fixtures import WAGED, make_bundle, make_experience, make_state
 from app.conversations.experience.service import ExperienceService, ExperienceNotFoundError
@@ -710,12 +708,12 @@ WASHING_CARS = "Washing cars at a garage"
 
 
 def _make_flow_app_state(session_id: int) -> ApplicationState:
-    """A session that runs a conversation flow, whose last turn left one experience to the frontend."""
+    """A session that runs a conversation flow, with one experience ready for background skill linking."""
     app_state = ApplicationState.new_state(session_id)
     app_state.explore_experiences_director_state.country_of_user = Country.KENYA
     flow_state = make_state(make_bundle(), session_id=session_id,
-                               experiences=[make_experience(WASHING_CARS, WAGED, status="COMPLETE")])
-    flow_state.experiences_awaiting_skills = [flow_state.experiences[0].experience_id]
+                            experiences=[make_experience(WASHING_CARS, WAGED, status="COMPLETE")])
+    flow_state.experiences[0].ready_for_skill_linking = True
     app_state.conversation_flow_state = flow_state
     project_to_explore_state(flow_state, app_state.explore_experiences_director_state)
     return app_state
@@ -723,55 +721,49 @@ def _make_flow_app_state(session_id: int) -> ApplicationState:
 
 class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
     @pytest.mark.asyncio
-    async def test_the_experiences_show_the_skills_the_frontend_linked(self, mock_metrics_recorder,
-                                                                         mock_metrics_service):
-        # GIVEN a session whose experience the frontend's link request has linked, before the next turn
+    async def test_the_experiences_show_the_skills_linked_in_the_background(self, mock_metrics_recorder,
+                                                                            mock_metrics_service):
+        # GIVEN a session whose experience was linked in conversation_flow_state before the next turn
         session_id = get_random_session_id()
         given_state = _make_flow_app_state(session_id)
-        given_linked = LinkedSkills(session_id=session_id,
-                                    experience_id=given_state.conversation_flow_state.experiences[0].experience_id,
-                                    experience_uuid=given_state.conversation_flow_state.experiences[0].uuid,
-                                    linked_at=datetime.now(timezone.utc),
-                                    top_skills=[a_skill("washing vehicles")])
+        given_skill = a_skill("washing vehicles")
+        given_state.conversation_flow_state.experiences[0].skills_linked = True
+        given_state.conversation_flow_state.experiences[0].top_skills = [given_skill]
         mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
         mock_metrics_recorder.save_state = AsyncMock()
-        given_repository = FakeLinkedSkillsRepository([given_linked])
         service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
-                                    metrics_service=mock_metrics_service,
-                                    linked_skills_repository=given_repository)
+                                    metrics_service=mock_metrics_service)
 
         # WHEN its experiences are fetched
         actual = await service.get_experiences_by_session_id(session_id)
 
-        # THEN expect the experience to come with the skills the link request found
+        # THEN expect the experience to come with the background-linked skills
         actual_experience = next(experience for experience, _ in actual if experience.experience_title == WASHING_CARS)
-        assert [skill.preferredLabel for _, skill in actual_experience.top_skills] == [
-            skill.preferredLabel for skill in given_linked.top_skills]
-        # AND expect neither the state to be saved nor the row to be dropped: only the next turn does that
+        assert [skill.preferredLabel for _, skill in actual_experience.top_skills] == [given_skill.preferredLabel]
+        # AND expect save_state not to have been called
         mock_metrics_recorder.save_state.assert_not_called()
-        assert len(await given_repository.find_linked(session_id)) == 1
 
     @pytest.mark.asyncio
-    async def test_linking_saves_the_skills_without_saving_the_state(self, mock_metrics_recorder,
-                                                                     mock_metrics_service):
-        # GIVEN a session whose last turn left one experience to the frontend
+    async def test_linking_uses_update_state_without_calling_save_state(self, mock_metrics_recorder,
+                                                                        mock_metrics_service):
+        # GIVEN a session with one experience ready for background skill linking
         session_id = get_random_session_id()
-        mock_metrics_recorder.get_state = AsyncMock(return_value=_make_flow_app_state(session_id))
+        given_state = _make_flow_app_state(session_id)
+        mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
         mock_metrics_recorder.save_state = AsyncMock()
-        given_repository = FakeLinkedSkillsRepository()
+        mock_metrics_recorder.update_state = AsyncMock()
         given_linker = FakeSkillLinker()
         service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
-                                    metrics_service=mock_metrics_service,
-                                    linked_skills_repository=given_repository)
+                                    metrics_service=mock_metrics_service)
 
-        # WHEN the frontend asks for it to be linked
+        # WHEN background skill linking runs
         await service.link_pending_skills(session_id, given_linker)
 
         # THEN expect it to have been linked for the user's country
         assert [call.experience_title for call in given_linker.calls] == [WASHING_CARS]
         assert given_linker.calls[0].country_of_interest == Country.KENYA
-        # AND expect its skills to be saved apart from the state, which is not saved
-        assert len(await given_repository.find_linked(session_id)) == 1
+        # AND expect targeted update_state to have been called, never save_state
+        mock_metrics_recorder.update_state.assert_called_once()
         mock_metrics_recorder.save_state.assert_not_called()
 
     @pytest.mark.asyncio
@@ -780,13 +772,14 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         # GIVEN a session of the legacy flow
         session_id = get_random_session_id()
         mock_metrics_recorder.get_state = AsyncMock(return_value=ApplicationState.new_state(session_id))
+        mock_metrics_recorder.update_state = AsyncMock()
         given_linker = FakeSkillLinker()
         service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
-                                    metrics_service=mock_metrics_service,
-                                    linked_skills_repository=FakeLinkedSkillsRepository())
+                                    metrics_service=mock_metrics_service)
 
-        # WHEN the frontend asks for its skills to be linked
+        # WHEN background skill linking runs
         await service.link_pending_skills(session_id, given_linker)
 
-        # THEN expect nothing to have been linked
+        # THEN expect nothing to have been linked or updated
         assert not given_linker.calls
+        mock_metrics_recorder.update_state.assert_not_called()

@@ -23,31 +23,42 @@ from app.agent.explore_experiences_agent_director import (
     ExperienceState,
     ExploreExperiencesAgentDirectorState,
 )
-from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository
-from app.conversation_flows.skills import merge_linked_skills, timeline_of, work_type_of
+from app.conversation_flows.skills import timeline_of, work_type_of
 from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
 
 logger = logging.getLogger(__name__)
 
 
-async def merge_and_project_linked_skills(flow_state: ConversationFlowState,
-                                          target: ExploreExperiencesAgentDirectorState,
-                                          repository: ILinkedSkillsRepository) -> list[str]:
+def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
+                                        target: ExploreExperiencesAgentDirectorState) -> None:
     """
-    Take in the skills the frontend's link request found, and project them so every reader of ``target`` sees them.
+    Sync newly background-linked skills from ``flow_state`` into ``target`` in memory for read endpoints
+    (such as ``GET /experiences``) called before the next turn projects ``flow_state``.
 
-    Both states are only changed in memory. A caller that saves them deletes the returned rows afterwards;
-    one that does not (``GET /experiences``) leaves them for the next turn.
-
-    Only skills that were applied trigger the projection. A row that was not applied, such as one that arrived
-    after the interview ended, must not rewrite ``target``, or it would hide edits the user has saved since.
-
-    :return: The ``experience_id`` of every row ``flow_state`` no longer needs, to delete once it is saved.
+    Only updates experiences that already exist in ``target`` and do not yet have ``top_skills``, so
+    post-interview user edits in ``target.explored_experiences`` are never overwritten.
     """
-    merged = merge_linked_skills(flow_state, await repository.find_linked(flow_state.session_id))
-    if merged.applied:
-        project_to_explore_state(flow_state, target)
-    return merged.done_with
+    if target.explored_experiences is None:
+        return
+    explored_by_uuid = {experience.uuid: experience for experience in target.explored_experiences}
+    for flow_experience in flow_state.experiences:
+        if not flow_experience.skills_linked:
+            continue
+        exp_state = target.experiences_state.get(flow_experience.uuid)
+        if exp_state is None or exp_state.experience.top_skills:
+            continue
+        entity = to_experience_entity(flow_experience)
+        exp_state.experience.top_skills = list(entity.top_skills)
+        exp_state.experience.remaining_skills = list(entity.remaining_skills)
+        if entity.normalized_experience_title:
+            exp_state.experience.normalized_experience_title = entity.normalized_experience_title
+        explored = explored_by_uuid.get(flow_experience.uuid)
+        if explored is not None and not explored.top_skills:
+            editable = get_editable_experience(entity)
+            explored.top_skills = editable.top_skills
+            explored.remaining_skills = editable.remaining_skills
+            if editable.normalized_experience_title:
+                explored.normalized_experience_title = editable.normalized_experience_title
 
 
 def project_to_explore_state(flow_state: ConversationFlowState,

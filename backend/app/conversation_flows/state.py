@@ -6,7 +6,8 @@ these are not frozen, because the harness updates them during a turn. They still
 typo in a stage fails loudly instead of being stored. Later PRs import these types and do not change them;
 new fields are added with a default so stored sessions keep loading.
 """
-from typing import Annotated, Literal, Union
+from datetime import datetime, timezone
+from typing import Annotated, Any, Literal, Union
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,6 +36,15 @@ ExtractionIntent = Literal[
     "VAGUE_OR_OFF_TOPIC",
     "USER_REQUESTED_STOP",
 ]
+
+
+_STATE_TIMESTAMP_FIELDS = ("created_at", "updated_at")
+
+
+def utc_now() -> datetime:
+    """Current UTC time truncated to millisecond precision to match MongoDB BSON datetime storage."""
+    now = datetime.now(timezone.utc)
+    return now.replace(microsecond=(now.microsecond // 1000) * 1000)
 
 
 class _StateModel(BaseModel):
@@ -137,6 +147,8 @@ class ConversationFlowExperience(_StateModel):
     unknown_type_clarified: bool = False
     status: ExperienceStatus = "COLLECTING"
     depth_ended_by: DepthEndedBy | None = None
+    ready_for_skill_linking: bool = False
+    """Set by a turn when the experience is ready for background skill linking (never written by the linker)."""
     skills_linked: bool = False
     top_skills: list[SkillEntity] = Field(default_factory=list)
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
@@ -154,22 +166,61 @@ class ConversationFlowState(_StateModel):
     """How many experience IDs were handed out. Not reused when an experience is merged away."""
     finished: bool = False
     finish_reason: FinishReason | None = None
-    experiences_awaiting_skills: list[str] = Field(default_factory=list)
-    """
-    The experiences the last turn left for the frontend to link (``execution: background``), by ``experience_id``.
-    Empty when the flow links during the turn.
-    """
+    created_at: datetime | None = None
+    """UTC timestamp when this flow state was created. Never overwritten on updates."""
+    updated_at: datetime | None = None
+    """UTC timestamp of the last turn or background skill-linking update."""
 
     @classmethod
     def new(cls, session_id: int, bundle: FlowBundle) -> "ConversationFlowState":
         """A fresh state for a session that starts with ``bundle``."""
         flow = bundle.flow.config
+        now = utc_now()
         return cls(
             session_id=session_id,
             pinned=PinnedSpecs.from_bundle(bundle),
             turn_tracking=TurnTracking(max_questions=flow.strategy.max_questions),
             topic_coverage={topic_id: TopicCoverage() for topic_id in flow.topic_ids},
+            created_at=now,
+            updated_at=now,
         )
+
+    @property
+    def pending_skill_experience_ids(self) -> list[str]:
+        """IDs of experiences ready for background skill linking that have not been linked yet."""
+        return [
+            exp.experience_id for exp in self.experiences
+            if exp.ready_for_skill_linking and not exp.skills_linked
+        ]
+
+    def experiences_as_document(self) -> dict[str, dict[str, Any]]:
+        """Serialize ``experiences`` as a ``uuid``-keyed dict for atomic per-field MongoDB updates."""
+        return {exp.uuid: exp.model_dump() for exp in self.experiences}
+
+    def to_document(self) -> dict[str, Any]:
+        """Serialize this state for MongoDB, with ``experiences`` keyed by ``uuid``."""
+        document = self.model_dump()
+        document["experiences"] = self.experiences_as_document()
+        return document
+
+    @classmethod
+    def from_document(cls, document: dict[str, Any]) -> "ConversationFlowState":
+        """
+        Deserialize a MongoDB (or JSON) document into a :class:`ConversationFlowState`.
+
+        Accepts both the current ``uuid``-keyed dict shape for ``experiences`` and the legacy list shape,
+        and ignores the removed ``experiences_awaiting_skills`` field if present on older documents.
+        """
+        normalized = dict(document)
+        normalized.pop("experiences_awaiting_skills", None)
+        raw_experiences = normalized.get("experiences")
+        if isinstance(raw_experiences, dict):
+            normalized["experiences"] = list(raw_experiences.values())
+        for ts_field in _STATE_TIMESTAMP_FIELDS:
+            ts_value = normalized.get(ts_field)
+            if isinstance(ts_value, datetime) and ts_value.tzinfo is None:
+                normalized[ts_field] = ts_value.replace(tzinfo=timezone.utc)
+        return cls.model_validate(normalized)
 
     def align_topic_coverage(self, flow: FlowConfig) -> None:
         """

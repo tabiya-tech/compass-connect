@@ -13,7 +13,6 @@ class Collections:
     PREFERENCE_ELICITATION_AGENT_STATE = "preference_elicitation_agent_state"
     RECOMMENDER_ADVISOR_AGENT_STATE = "recommender_advisor_agent_state"
     CONVERSATION_FLOW_STATE = "conversation_flow_state"
-    CONVERSATION_FLOW_LINKED_SKILLS = "conversation_flow_linked_skills"
     USER_FEEDBACK = "user_feedback"
     REACTIONS = "reactions"
     COMPASS_METRICS = "metric_events"

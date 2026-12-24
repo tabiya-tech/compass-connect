@@ -11,9 +11,7 @@ from app.conversations.phase_state_machine import determine_start_phase
 from app.agent.agent_types import AgentInput
 from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import ApplicationState
-from app.conversation_flows.linked_skills_repository import ILinkedSkillsRepository
-from app.conversation_flows.projection import merge_and_project_linked_skills
-from app.conversation_flows.state import ConversationFlowState
+from app.conversation_flows.state_updates import diff_flow_state
 from app.conversation_memory.conversation_memory_manager import IConversationMemoryManager
 from app.conversations.reactions.repository import IReactionRepository
 from app.conversations.types import ConversationResponse
@@ -130,10 +128,8 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
                  conversation_memory_manager: IConversationMemoryManager,
                  reaction_repository: IReactionRepository,
                  job_preferences_service: IJobPreferencesService,
-                 user_recommendations_service: IUserRecommendationsService,
-                 linked_skills_repository: ILinkedSkillsRepository):
+                 user_recommendations_service: IUserRecommendationsService):
         self._logger = logging.getLogger(ConversationService.__name__)
-        self._linked_skills_repository = linked_skills_repository
         self._agent_director = agent_director
         self._application_state_metrics_recorder = application_state_metrics_recorder
         self._conversation_memory_manager = conversation_memory_manager
@@ -145,9 +141,6 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
                    filter_pii: bool) -> ConversationResponse:
         if clear_memory:
             await self._application_state_metrics_recorder.delete_state(session_id)
-            # The new state hands out the same experience IDs again: skills a link request saves for the old
-            # ones must not be merged into the new ones: merging also checks the experience's uuid.
-            await self._linked_skills_repository.delete_session(session_id)
         if filter_pii:
             user_input = await sensitive_filter.obfuscate(user_input)
 
@@ -207,13 +200,13 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         if state.agent_director_state.current_phase == ConversationPhase.ENDED:
             raise ConversationAlreadyConcludedError(session_id)
 
-        # The skills the frontend linked since the last turn (execution: background), so this turn and the
-        # state it saves have them.
-        merged_linked_skills: list[str] = []
-        if state.conversation_flow_state is not None:
-            merged_linked_skills = await merge_and_project_linked_skills(state.conversation_flow_state,
-                                                                         state.explore_experiences_director_state,
-                                                                         self._linked_skills_repository)
+        # Snapshot conversation_flow_state before the turn runs so we can persist only the fields that
+        # changed via update_state(), without overwriting concurrent background skill-linking updates.
+        flow_state_before = (
+            state.conversation_flow_state.snapshot()
+            if state.conversation_flow_state is not None
+            else None
+        )
 
         self._agent_director.set_state(state.agent_director_state)
         self._agent_director.get_welcome_agent().set_state(state.welcome_agent_state)
@@ -268,9 +261,10 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
 
         # save the state, before responding to the user
         await self._application_state_metrics_recorder.save_state(state, user_id)
-        # Only once the state holds them: until then, the rows are the only copy of those skills.
-        if state.conversation_flow_state is not None:
-            await self._clean_up_linked_skills(state.conversation_flow_state, merged_linked_skills)
+        if flow_state_before is not None and state.conversation_flow_state is not None:
+            flow_update = diff_flow_state(flow_state_before, state.conversation_flow_state)
+            if flow_update is not None:
+                await self._application_state_metrics_recorder.update_state(session_id, [flow_update])
 
         return ConversationResponse(
             messages=response,
@@ -304,23 +298,6 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
             experiences_pending_skills=_experiences_pending_skills(state),
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
-
-    async def _clean_up_linked_skills(self, flow_state: ConversationFlowState, merged: list[str]) -> None:
-        """
-        Forget the linked skills the saved state now holds, or every row once the interview is over.
-
-        The turn is saved by now, so a failure here must not fail it: a merged row left behind is skipped and
-        reported as merged again on the next turn, and is deleted then.
-        """
-        try:
-            if flow_state.finished:
-                # The closing turn linked whatever was left, so rows left now would never be merged.
-                await self._linked_skills_repository.delete_session(flow_state.session_id)
-            else:
-                await self._linked_skills_repository.delete(flow_state.session_id, merged)
-        except Exception as error:  # pylint: disable=broad-exception-caught  # the turn is saved already
-            self._logger.error("Session %s: could not clean up the linked skills: %s",
-                               flow_state.session_id, error, exc_info=error)
 
     def _should_save_preference_vector(self, state: ApplicationState) -> bool:
         """
@@ -405,7 +382,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
 
 
 def _experiences_pending_skills(state: ApplicationState) -> list[str]:
-    """The experiences the last conversation flow turn left for the frontend to link, if the session runs a flow."""
+    """The experiences ready for background skill linking that have not been linked yet."""
     if state.conversation_flow_state is None:
         return []
-    return list(state.conversation_flow_state.experiences_awaiting_skills)
+    return state.conversation_flow_state.pending_skill_experience_ids
