@@ -156,8 +156,8 @@
         "feedbackInProgressPrefix": "Por favor",
         "feedbackInProgressLinkText": "Completa tus comentarios",
         "feedbackInProgressSuffix": "para ayudarnos a mejorar tu experiencia!",
-        "linkingSkillsInProgress": "Reuniendo tus habilidades finales…",
-        "linkingSkillsFailed": "No pudimos terminar de extraer todas tus habilidades.",
+        "linkingSkillsInProgress": "Preparando tu CV y habilidades…",
+        "linkingSkillsFailed": "No pudimos terminar de encontrar todas tus habilidades.",
         "tryAgain": "Intentar de nuevo"
       },
       "sent": "enviado ",
@@ -574,7 +574,7 @@
           "topSkillsHelp": "Tocá una habilidad para ver más detalles.",
           "noSkillsYet": "Todavía no se descubrieron habilidades",
           "untitled": "¡Sin título!",
-          "extractingSkills": "Extrayendo habilidades…"
+          "extractingSkills": "Buscando habilidades…"
         },
         "skillPopover": {
           "alsoKnownAs": "También conocido como:"
@@ -654,8 +654,8 @@
       "reportTitle": "Tu Informe de Habilidades de {{appName}}",
       "educationLabel": "EDUCACIÓN",
       "experiencesAndSkillsLabel": "EXPERIENCIAS Y HABILIDADES",
-      "linkingSkillsInProgress": "Finalizando tus habilidades — la descarga estará disponible en breve…",
-      "linkingSkillsDownloadDisabled": "Tus habilidades todavía se están finalizando. Podrás descargar tu informe en cuanto estén listas."
+      "linkingSkillsInProgress": "Preparando tus habilidades — la descarga estará lista en breve…",
+      "linkingSkillsDownloadDisabled": "Tus habilidades todavía se están preparando. Podrás descargar tu informe en cuanto estén listas."
     },
     "report": {
       "skillsReportTitle": "Informe de habilidades",

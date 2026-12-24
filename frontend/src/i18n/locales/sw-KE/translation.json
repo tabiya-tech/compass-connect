@@ -198,8 +198,8 @@
         "feedbackInProgressPrefix": "Tafadhali",
         "feedbackInProgressLinkText": "Kamilisha Maoni yako",
         "feedbackInProgressSuffix": "ili kutusaidia kuboresha uzoefu wako!",
-        "linkingSkillsInProgress": "Tunakamilisha ujuzi wako wa mwisho…",
-        "linkingSkillsFailed": "Hatukuweza kumaliza kutoa ujuzi wako wote.",
+        "linkingSkillsInProgress": "Tunaandaa CV na ujuzi wako…",
+        "linkingSkillsFailed": "Hatukuweza kumaliza kupata ujuzi wako wote.",
         "tryAgain": "Jaribu tena"
       },
       "sent": "imetumwa ",
@@ -556,7 +556,7 @@
           "topSkillsHelp": "Bonyeza ujuzi ili kuona maelezo zaidi.",
           "noSkillsYet": "Hakuna ujuzi uliogunduliwa bado",
           "untitled": "Bila jina!",
-          "extractingSkills": "Tunatoa ujuzi…"
+          "extractingSkills": "Tunatafuta ujuzi…"
         },
         "skillPopover": {
           "alsoKnownAs": "Pia inajulikana kama:"
@@ -636,8 +636,8 @@
       "reportTitle": "Ripoti Yako ya Ujuzi wa {{appName}}",
       "educationLabel": "ELIMU",
       "experiencesAndSkillsLabel": "UZOEFU NA UJUZI",
-      "linkingSkillsInProgress": "Tunakamilisha ujuzi wako — kupakua kutapatikana hivi karibuni…",
-      "linkingSkillsDownloadDisabled": "Ujuzi wako bado unakamilishwa. Utaweza kupakua ripoti yako mara tu utakapokuwa tayari."
+      "linkingSkillsInProgress": "Tunaandaa ujuzi wako — kupakua kutakuwa tayari hivi karibuni…",
+      "linkingSkillsDownloadDisabled": "Ujuzi wako bado unaandaliwa. Utaweza kupakua ripoti yako mara tu utakapokuwa tayari."
     },
     "report": {
       "skillsReportTitle": "Ripoti ya Ujuzi",

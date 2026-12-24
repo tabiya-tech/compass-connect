@@ -198,8 +198,8 @@
         "feedbackInProgressPrefix": "Chonde",
         "feedbackInProgressLinkText": "Kwaniritsani Nkhani yanu",
         "feedbackInProgressSuffix": "kuti tithandize kukonza chitukuko chanu!",
-        "linkingSkillsInProgress": "Tikuphatikiza luso lanu lomaliza…",
-        "linkingSkillsFailed": "Sitinathe kumaliza kutulutsa luso lanu lonse.",
+        "linkingSkillsInProgress": "Tikukonza CV yanu ndi luso lanu…",
+        "linkingSkillsFailed": "Sitinathe kumaliza kupeza luso lanu lonse.",
         "tryAgain": "Yesaninso"
       },
       "sent": "yatumizidwa ",
@@ -574,7 +574,7 @@
           "topSkillsHelp": "Dinani nzeru kuti muone zambiri.",
           "noSkillsYet": "Palibe nzeru zinapezeka pano",
           "untitled": "Bila mutu!",
-          "extractingSkills": "Tikutulutsa luso…"
+          "extractingSkills": "Tikufufuza luso…"
         },
         "skillPopover": {
           "alsoKnownAs": "Ponso amadziwika ngati:"
@@ -654,8 +654,8 @@
       "reportTitle": "Malipoti Anu a Luso la {{appName}}",
       "educationLabel": "MAPHUNZIRO",
       "experiencesAndSkillsLabel": "CHIDZIWITSO NDI LUSO",
-      "linkingSkillsInProgress": "Tikumalizitsa luso lanu — kutsitsa kudzapezeka posachedwa…",
-      "linkingSkillsDownloadDisabled": "Luso lanu likumalizitsidwa. Mudzatha kutsitsa lipoti lanu likangokonzeka."
+      "linkingSkillsInProgress": "Tikukonza luso lanu — kutsitsa kudzakhala kokonzeka posachedwa…",
+      "linkingSkillsDownloadDisabled": "Luso lanu likukonzedwabe. Mudzatha kutsitsa lipoti lanu likangokonzeka."
     },
     "report": {
       "skillsReportTitle": "Report ya Nzeru",

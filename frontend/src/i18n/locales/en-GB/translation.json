@@ -156,8 +156,8 @@
         "feedbackInProgressPrefix": "Please",
         "feedbackInProgressLinkText": "Complete your Feedback",
         "feedbackInProgressSuffix": "to help us improve your experience!",
-        "linkingSkillsInProgress": "Putting together your final skills…",
-        "linkingSkillsFailed": "We couldn't finish extracting all your skills.",
+        "linkingSkillsInProgress": "Preparing your CV and skills…",
+        "linkingSkillsFailed": "We couldn't finish finding all your skills.",
         "tryAgain": "Try again"
       },
       "sent": "sent ",
@@ -574,7 +574,7 @@
           "topSkillsHelp": "Tap a skill to view more details.",
           "noSkillsYet": "No skills discovered yet",
           "untitled": "Untitled!",
-          "extractingSkills": "Extracting skills…"
+          "extractingSkills": "Finding skills…"
         },
         "skillPopover": {
           "alsoKnownAs": "Also known as:"
@@ -654,8 +654,8 @@
       "reportTitle": "Your {{appName}} Skills Report",
       "educationLabel": "EDUCATION",
       "experiencesAndSkillsLabel": "EXPERIENCES AND SKILLS",
-      "linkingSkillsInProgress": "Finalising your skills — download will be available shortly…",
-      "linkingSkillsDownloadDisabled": "Your skills are still being finalised. You can download your report as soon as they're ready."
+      "linkingSkillsInProgress": "Preparing your skills — download will be ready shortly…",
+      "linkingSkillsDownloadDisabled": "Your skills are still being prepared. You can download your report as soon as they're ready."
     },
     "report": {
       "skillsReportTitle": "Skills Report",
