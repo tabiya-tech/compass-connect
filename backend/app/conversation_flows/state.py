@@ -176,6 +176,11 @@ class ConversationFlowState(_StateModel):
     """How many experience IDs were handed out. Not reused when an experience is merged away."""
     finished: bool = False
     finish_reason: FinishReason | None = None
+    turn_revision: int = 0
+    """
+    How many turns were saved. A turn is only saved over the revision it started from, so overlapping turns
+    cannot mix their changes. Background skill linking leaves it alone. Documents saved before it existed count as 0.
+    """
     created_at: datetime | None = None
     """UTC timestamp when this flow state was created. Never overwritten on updates."""
     updated_at: datetime | None = None

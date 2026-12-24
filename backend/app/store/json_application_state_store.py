@@ -11,7 +11,7 @@ from app.agent.skill_explorer_agent import SkillsExplorerAgentState
 from app.agent.welcome_agent import WelcomeAgentState
 from app.agent.preference_elicitation_agent import PreferenceElicitationAgentState
 from app.agent.recommender_advisor_agent import RecommenderAdvisorAgentState
-from app.application_state import ApplicationState, ApplicationStateStore, StateUpdate
+from app.application_state import ApplicationState, ApplicationStateStore, StateConflictError, StateUpdate
 from app.conversation_flows.state import ConversationFlowState
 from app.conversation_memory.conversation_memory_types import ConversationMemoryManagerState
 from app.store._utils import (
@@ -155,7 +155,9 @@ class JSONApplicationStateStore(ApplicationStateStore):
             if normalized_doc is not target_doc:
                 target_doc = _json_safe(normalized_doc)
                 state_dict[update.collection] = target_doc
-            apply_state_update_to_dict(target_doc, update, serialize_value=_json_safe)
+            applied = apply_state_update_to_dict(target_doc, update, serialize_value=_json_safe)
+            if not applied and update.require_match:
+                raise StateConflictError(session_id, update.collection)
 
         with open(file_path, 'w', encoding='utf-8') as f:
             json.dump(state_dict, f, indent=2)

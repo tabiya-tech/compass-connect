@@ -55,30 +55,31 @@ def _resolve_dot_path(doc: dict[str, Any], path: str) -> tuple[bool, Any]:
     return True, current
 
 
+def _matches_operator(operator: str, expected: Any, *, exists: bool, value: Any) -> bool:
+    """Evaluate one MongoDB-style operator against a field, whose ``value`` is ``None`` when it does not exist."""
+    if operator == "$exists":
+        return exists == bool(expected)
+    if operator == "$eq":
+        return exists and value == expected
+    if operator == "$ne":
+        return not exists or value != expected
+    if operator == "$in":
+        return value in expected
+    raise NotImplementedError(f"Unsupported filter operator in StateUpdate: {operator!r}")
+
+
 def matches_filter_conditions(doc: dict[str, Any], filter_conditions: dict[str, Any]) -> bool:
     """
     Evaluate MongoDB-style ``filter_conditions`` against a dict document.
 
-    Supports ``$exists``, ``$eq``, ``$ne``, and direct value equality. Raises ``NotImplementedError``
-    for unsupported MongoDB operators so unknown filters never silently pass.
+    Supports ``$exists``, ``$eq``, ``$ne``, ``$in`` (where ``None`` matches a missing field), and direct value
+    equality. Raises ``NotImplementedError`` for unsupported MongoDB operators so unknown filters never silently pass.
     """
     for path, condition in filter_conditions.items():
         exists, value = _resolve_dot_path(doc, path)
-        if isinstance(condition, dict):
-            for operator, expected in condition.items():
-                if operator == "$exists":
-                    if exists != bool(expected):
-                        return False
-                elif operator == "$eq":
-                    if not exists or value != expected:
-                        return False
-                elif operator == "$ne":
-                    if exists and value == expected:
-                        return False
-                else:
-                    raise NotImplementedError(f"Unsupported filter operator in StateUpdate: {operator!r}")
-        else:
-            if not exists or value != condition:
+        operators = condition if isinstance(condition, dict) else {"$eq": condition}
+        for operator, expected in operators.items():
+            if not _matches_operator(operator, expected, exists=exists, value=value):
                 return False
     return True
 

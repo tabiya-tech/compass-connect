@@ -13,7 +13,7 @@ from app.agent.skill_explorer_agent import SkillsExplorerAgentState
 from app.agent.welcome_agent import WelcomeAgentState
 from app.agent.preference_elicitation_agent import PreferenceElicitationAgentState
 from app.agent.recommender_advisor_agent import RecommenderAdvisorAgentState
-from app.application_state import ApplicationStateStore, ApplicationState, StateUpdate
+from app.application_state import ApplicationStateStore, ApplicationState, StateConflictError, StateUpdate
 from app.conversation_flows.state import ConversationFlowState
 from app.server_dependencies.database_collections import Collections
 from app.conversation_memory.conversation_memory_types import ConversationMemoryManagerState
@@ -305,11 +305,14 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
     async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
         """
         Apply targeted partial updates ($set / $unset) to one or more state collections for a session.
+
+        :raises StateConflictError: if an update with ``require_match`` matches nothing.
         """
         if not updates:
             return
         try:
             write_ops: list[tuple[str, Awaitable[Any]]] = []
+            applied_updates: list[StateUpdate] = []
             for update in updates:
                 collection = self._collections_by_name.get(update.collection)
                 if collection is None:
@@ -325,11 +328,18 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                     continue
                 query = {**update.filter_conditions, "session_id": {"$eq": session_id}}
                 write_ops.append((update.collection, collection.update_one(query, update_doc)))
+                applied_updates.append(update)
 
             if not write_ops:
                 return
 
-            await self._run_collection_writes("update_state", session_id, write_ops)
+            results = await self._run_collection_writes("update_state", session_id, write_ops)
+            for update, result in zip(applied_updates, results):
+                if update.require_match and result.matched_count == 0:
+                    raise StateConflictError(session_id, update.collection)
+        except StateConflictError:
+            # Expected when turns overlap: the caller decides what to do.
+            raise
         except Exception as e:  # pylint: disable=broad-except
             self._logger.error("Failed to update application state for session ID %s: %s", session_id, e, exc_info=True)
             raise
@@ -339,8 +349,8 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
         op_name: str,
         session_id: int,
         write_ops: list[tuple[str, Awaitable[Any]]],
-    ) -> None:
-        """Run per-collection MongoDB writes concurrently and raise if any fail."""
+    ) -> list[Any]:
+        """Run per-collection MongoDB writes concurrently, raise if any fail, and return their results in order."""
         results = await asyncio.gather(*(coro for _, coro in write_ops), return_exceptions=True)
         failed_parts: list[str] = []
         for (coll_name, _), result in zip(write_ops, results):
@@ -362,6 +372,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
             raise RuntimeError(
                 f"{op_name} failed for session ID {session_id}; failing collections: {failed_parts}"
             )
+        return results
 
     async def delete_state(self, session_id: int) -> None:
         """

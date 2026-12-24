@@ -67,6 +67,36 @@ class TestDiffFlowState:
         assert f"experiences.{given_exp.uuid}.remaining_skills" not in actual_update.set_fields
         assert f"experiences.{given_exp.uuid}.normalized_title" not in actual_update.set_fields
 
+    def test_requires_the_revision_it_started_from_and_increments_it(self):
+        # GIVEN a flow state that was saved by three turns
+        given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
+        given_before.turn_revision = 3
+        given_after = given_before.snapshot()
+        given_after.turn_tracking.questions_used += 1
+
+        # WHEN computing the diff
+        actual_update = diff_flow_state(given_before, given_after)
+
+        # THEN expect the update to apply only to the revision the turn started from
+        assert actual_update is not None
+        assert actual_update.filter_conditions == {"turn_revision": {"$in": [3]}}
+        assert actual_update.require_match is True
+        # AND expect it to increment the revision
+        assert actual_update.set_fields["turn_revision"] == 4
+
+    def test_the_first_revision_also_matches_a_document_without_one(self):
+        # GIVEN a flow state that was never saved by a turn that knows about revisions
+        given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
+        given_after = given_before.snapshot()
+        given_after.turn_tracking.questions_used += 1
+
+        # WHEN computing the diff
+        actual_update = diff_flow_state(given_before, given_after)
+
+        # THEN expect a missing revision to match too
+        assert actual_update is not None
+        assert actual_update.filter_conditions == {"turn_revision": {"$in": [0, None]}}
+
     def test_emits_set_for_added_experience_and_unset_for_merged_experience(self):
         # GIVEN a flow state with one existing experience
         given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
@@ -124,6 +154,9 @@ class TestLinkedSkillsUpdate:
         assert len(actual_update.set_fields["experiences.exp-uuid-1.top_skills"]) == 1
         assert len(actual_update.set_fields["experiences.exp-uuid-1.remaining_skills"]) == 1
         assert actual_update.set_fields["updated_at"] == given_now
+        # AND expect the turn revision to be left alone, so linking never conflicts with a turn
+        assert "turn_revision" not in actual_update.set_fields
+        assert actual_update.require_match is False
 
     def test_omits_normalized_title_when_none(self):
         # GIVEN no normalized title from the linker

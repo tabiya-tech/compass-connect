@@ -1,7 +1,7 @@
 import logging
 from typing import AsyncIterator
 
-from app.application_state import ApplicationStateStore, ApplicationState, StateUpdate
+from app.application_state import ApplicationStateStore, ApplicationState, StateConflictError, StateUpdate
 from app.store._utils import (
     INSERT_ONLY_STATE_PARTS,
     apply_state_update_to_dict,
@@ -58,6 +58,8 @@ class InMemoryApplicationStateStore(ApplicationStateStore):
             doc = serialize_state_part(part)
             if apply_state_update_to_dict(doc, update):
                 setattr(state, update.collection, deserialize_state_part(type(part), doc))
+            elif update.require_match:
+                raise StateConflictError(session_id, update.collection)
 
     async def delete_state(self, session_id: int) -> None:
         """

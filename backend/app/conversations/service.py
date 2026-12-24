@@ -10,8 +10,9 @@ from app.agent.agent_director.llm_agent_director import LLMAgentDirector
 from app.conversations.phase_state_machine import determine_start_phase
 from app.agent.agent_types import AgentInput
 from app.agent.explore_experiences_agent_director import DiveInPhase
-from app.application_state import ApplicationState
+from app.application_state import ApplicationState, StateConflictError
 from app.conversation_flows.projection import sync_linked_skills_to_explore_state
+from app.conversation_flows.state import ConversationFlowState
 from app.conversation_flows.state_updates import diff_flow_state
 from app.conversation_memory.conversation_memory_manager import IConversationMemoryManager
 from app.conversations.reactions.repository import IReactionRepository
@@ -87,6 +88,16 @@ class ConversationAlreadyConcludedError(Exception):
         super().__init__(f"The conversation for session {session_id} is already concluded")
 
 
+class ConcurrentTurnError(Exception):
+    """
+    Exception raised when another turn of the same conversation was saved while this one was running.
+    Nothing of this turn's state is saved.
+    """
+
+    def __init__(self, session_id: int):
+        super().__init__(f"Another message was processed at the same time for session {session_id}")
+
+
 class IConversationService(ABC):
     """
    Interface for the conversation service
@@ -106,6 +117,7 @@ class IConversationService(ABC):
         :param clear_memory: bool - [ Deprecated ] - pass true to clear memory for session
         :param filter_pii: bool - pass true to enable personal identifying information filtering
         :return: ConversationResponse - an object containing a list of messages and some metadata about the current conversation
+        :raises ConcurrentTurnError: if another turn of this session was saved while this one was running
         :raises Exception: if any error occurs
         """
         raise NotImplementedError()
@@ -261,11 +273,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
         state.agent_director_state.conversation_conducted_at = datetime.now(timezone.utc)
 
         # save the state, before responding to the user
-        await self._application_state_metrics_recorder.save_state(state, user_id)
-        if flow_state_before is not None and state.conversation_flow_state is not None:
-            flow_update = diff_flow_state(flow_state_before, state.conversation_flow_state)
-            if flow_update is not None:
-                await self._application_state_metrics_recorder.update_state(session_id, [flow_update])
+        await self._save_turn(user_id, state, flow_state_before)
 
         return ConversationResponse(
             messages=response,
@@ -275,6 +283,25 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
             experiences_pending_skills=_experiences_pending_skills(state),
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
+
+    async def _save_turn(self, user_id: str, state: ApplicationState,
+                         flow_state_before: ConversationFlowState | None) -> None:
+        """
+        Save everything a turn changed.
+
+        The flow state goes first: its update fails when another turn was saved since this one started, and then
+        nothing else of this turn may be saved or counted in the metrics.
+
+        :raises ConcurrentTurnError: if another turn of this session was saved while this one was running
+        """
+        if flow_state_before is not None and state.conversation_flow_state is not None:
+            flow_update = diff_flow_state(flow_state_before, state.conversation_flow_state)
+            if flow_update is not None:
+                try:
+                    await self._application_state_metrics_recorder.update_state(state.session_id, [flow_update])
+                except StateConflictError as e:
+                    raise ConcurrentTurnError(state.session_id) from e
+        await self._application_state_metrics_recorder.save_state(state, user_id)
 
     async def get_history_by_session_id(self, user_id: str, session_id: int) -> ConversationResponse:
         state = await self._application_state_metrics_recorder.get_state(session_id)

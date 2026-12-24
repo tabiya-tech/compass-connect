@@ -9,15 +9,17 @@ def get_editable_experience(experience: ExperienceEntity) -> ExperienceEntity[tu
     This is used to ensure that the experience entity can be modified
     without affecting the original entity.
 
-    Top skills and remaining skills are indexed to allow for easier ordering when editing.
+    Top skills and remaining skills are indexed to allow for easier ordering when editing. Each skill is
+    copied, because editing one (e.g. renaming its preferred label) changes it in place.
     """
     top_skills_length = len(experience.top_skills)
     return experience.model_copy(
         update={
-            "top_skills": [(index, skill) for index, skill in enumerate(experience.top_skills)],
+            "top_skills": [(index, skill.model_copy(deep=True)) for index, skill in enumerate(experience.top_skills)],
 
             # the remaining skills will be indexed starting from the end of `top_skills`,
             # so the index will be top_skills_length + index
-            "remaining_skills": [((index + top_skills_length), skill) for index, skill in enumerate(experience.remaining_skills)]
+            "remaining_skills": [((index + top_skills_length), skill.model_copy(deep=True))
+                                 for index, skill in enumerate(experience.remaining_skills)]
         }
     )

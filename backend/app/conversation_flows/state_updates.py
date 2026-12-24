@@ -14,7 +14,7 @@ from app.server_dependencies.database_collections import Collections
 from app.vector_search.esco_entities import SkillEntity
 from common_libs.time_utilities import get_now, truncate_microseconds
 
-_EXCLUDED_TOP_LEVEL_FIELDS = frozenset({"session_id", "experiences", "created_at", "updated_at"})
+_EXCLUDED_TOP_LEVEL_FIELDS = frozenset({"session_id", "experiences", "turn_revision", "created_at", "updated_at"})
 _TOP_LEVEL_DIFF_FIELDS = tuple(
     field for field in ConversationFlowState.model_fields.keys()
     if field not in _EXCLUDED_TOP_LEVEL_FIELDS
@@ -33,6 +33,9 @@ def diff_flow_state(before: ConversationFlowState,
     Only emits ``experiences.<uuid>.<field>`` for fields that actually changed, so skill fields written
     concurrently by background linking are never overwritten by a turn that did not touch them. Returns
     ``None`` when nothing changed.
+
+    The update increments ``turn_revision`` and must match the revision ``before`` was loaded with, so applying it
+    raises :class:`~app.application_state.StateConflictError` when another turn was saved in between.
     """
     before_dump = before.model_dump()
     after_dump = after.model_dump()
@@ -63,12 +66,18 @@ def diff_flow_state(before: ConversationFlowState,
     if not set_fields and not unset_fields:
         return None
 
+    set_fields["turn_revision"] = before.turn_revision + 1
     set_fields["updated_at"] = updated_at or truncate_microseconds(get_now())
+
+    # A document saved before the revision existed has none, which None matches.
+    expected_revisions = [0, None] if before.turn_revision == 0 else [before.turn_revision]
 
     return StateUpdate(
         collection=Collections.CONVERSATION_FLOW_STATE,
         set_fields=set_fields,
         unset_fields=unset_fields,
+        filter_conditions={"turn_revision": {"$in": expected_revisions}},
+        require_match=True,
     )
 
 

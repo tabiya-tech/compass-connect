@@ -744,6 +744,32 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         mock_metrics_recorder.save_state.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_renaming_a_skill_linked_in_the_background_keeps_the_original(self, mock_metrics_recorder,
+                                                                                mock_metrics_service):
+        # GIVEN a session whose experience was linked in conversation_flow_state before the next turn
+        session_id = get_random_session_id()
+        given_state = _make_flow_app_state(session_id)
+        given_skill = a_skill("washing vehicles")
+        given_experience = given_state.conversation_flow_state.experiences[0]
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.top_skills = [given_skill]
+        mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
+        mock_metrics_recorder.save_state = AsyncMock()
+        service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
+                                    metrics_service=mock_metrics_service)
+
+        # WHEN the user renames the skill
+        actual_edited, _ = await service.update_experience(
+            get_random_user_id(), session_id, given_experience.uuid,
+            UpdateExperienceRequest(top_skills=[SkillUpdate(UUID=given_skill.UUID, preferredLabel="car washing")]))
+
+        # THEN expect the experience to have the new name
+        assert [skill.preferredLabel for _, skill in actual_edited.top_skills] == ["car washing"]
+        # AND expect the unedited experience to keep the original one
+        actual_unedited, _ = await service.get_unedited_experience_by_uuid(session_id, given_experience.uuid)
+        assert [skill.preferredLabel for skill in actual_unedited.top_skills] == ["washing vehicles"]
+
+    @pytest.mark.asyncio
     async def test_linking_uses_update_state_without_calling_save_state(self, mock_metrics_recorder,
                                                                         mock_metrics_service):
         # GIVEN a session with one experience ready for background skill linking

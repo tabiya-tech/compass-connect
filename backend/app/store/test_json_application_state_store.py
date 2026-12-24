@@ -6,7 +6,7 @@ import tempfile
 import pytest
 
 from app.agent.agent_director.abstract_agent_director import ConversationPhase
-from app.application_state import ApplicationState
+from app.application_state import ApplicationState, StateConflictError
 from app.conversation_flows.state import ConversationFlowExperience
 from app.conversation_flows.state_updates import diff_flow_state, linked_skills_update
 from app.store.in_memory_application_state_store import InMemoryApplicationStateStore
@@ -193,6 +193,31 @@ async def test_json_and_in_memory_stores_support_update_state_and_non_overwrite_
         assert actual_after_update.conversation_flow_state.turn_tracking.questions_used == 42
         assert actual_after_update.conversation_flow_state.experiences[0].skills_linked is True
         assert actual_after_update.conversation_flow_state.experiences[0].normalized_title == "Car Washer"
+
+
+@pytest.mark.asyncio
+async def test_json_and_in_memory_stores_reject_an_overlapping_turn(temp_json_dir):
+    """Both stores raise StateConflictError for a turn that started from a state another turn has since replaced."""
+    for store in (JSONApplicationStateStore(temp_json_dir), InMemoryApplicationStateStore()):
+        # GIVEN two turns that started from the same saved state
+        given_session_id = get_random_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id, conversation_flow_id="compass_lite")
+        await store.save_state(given_state)
+        given_before = given_state.conversation_flow_state
+        given_first, given_second = given_before.snapshot(), given_before.snapshot()
+        given_first.turn_tracking.questions_used = 1
+        given_second.turn_tracking.questions_used = 2
+
+        # WHEN both are saved
+        await store.update_state(given_session_id, [diff_flow_state(given_before, given_first)])
+        # THEN expect the second one to be rejected
+        with pytest.raises(StateConflictError):
+            await store.update_state(given_session_id, [diff_flow_state(given_before, given_second)])
+
+        # AND expect the first one to be kept
+        actual_state = await store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.turn_tracking.questions_used == 1
+        assert actual_state.conversation_flow_state.turn_revision == 1
 
 
 @pytest.mark.asyncio
