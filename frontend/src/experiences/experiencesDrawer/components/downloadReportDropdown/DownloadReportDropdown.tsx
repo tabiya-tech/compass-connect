@@ -25,6 +25,7 @@ interface DownloadReportDropdownProps {
   experiences: Experience[];
   conversationConductedAt: string | null;
   disabled?: boolean;
+  disabledTooltip?: string;
   outputConfig?: SkillsReportOutputConfig;
 }
 
@@ -118,6 +119,7 @@ const DownloadReportDropdown: React.FC<DownloadReportDropdownProps> = (props) =>
       <DownloadReportButton
         notifyOnDownloadPdf={(event) => setAnchorEl(event.currentTarget)}
         disabled={props.disabled}
+        disabledTooltip={props.disabledTooltip}
         isLoading={isLoading}
       />
       <ContextMenu

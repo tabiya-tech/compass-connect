@@ -1,5 +1,5 @@
 import React, { Suspense, useMemo, useState } from "react";
-import { Box, Drawer, Skeleton, Slide, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { Box, CircularProgress, Drawer, Skeleton, Slide, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { Theme } from "@mui/material/styles";
 import ExperiencesDrawerHeader from "src/experiences/experiencesDrawer/components/experiencesDrawerHeader/ExperiencesDrawerHeader";
 import { LoadingExperienceDrawerContent } from "src/experiences/experiencesDrawer/components/experiencesDrawerContent/ExperiencesDrawerContent";
@@ -42,6 +42,9 @@ export interface ExperiencesDrawerProps {
   isLoading: boolean;
   conversationConductedAt: string | null;
   onExperiencesUpdated: () => Promise<void>;
+  isLinkingSkills?: boolean;
+  linkingSkillsFailed?: boolean;
+  onRetryLinkSkills?: () => void;
 }
 
 export enum CloseEventName {
@@ -60,6 +63,9 @@ export const DATA_TEST_ID = {
   RESTORE_TO_ORIGINAL_CONFIRM_DIALOG: `restore-to-original-confirm-dialog-${uniqueId}`,
   RESTORE_DELETED_EXPERIENCES_LINK: `restore-deleted-experiences-link-${uniqueId}`,
   PERSONAL_INFORMATION_TITLE: `personal-information-title-${uniqueId}`,
+  LINKING_SKILLS_STATUS: `linking-skills-status-${uniqueId}`,
+  LINKING_SKILLS_FAILED: `linking-skills-failed-${uniqueId}`,
+  RETRY_LINKING_SKILLS_BUTTON: `retry-linking-skills-button-${uniqueId}`,
 };
 
 const emptyIfNotAvailable = (value: string | null | undefined): string =>
@@ -72,6 +78,9 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
   notifyOnClose,
   conversationConductedAt,
   onExperiencesUpdated,
+  isLinkingSkills = false,
+  linkingSkillsFailed = false,
+  onRetryLinkSkills,
 }) => {
   const theme = useTheme();
   const { enqueueSnackbar } = useSnackbar();
@@ -291,8 +300,32 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
     return sortedExperiences.filter((experience) => experience.exploration_phase === DiveInPhase.PROCESSED);
   }, [sortedExperiences]);
 
-  // Disable download button if no explored experiences are available
-  const disableDownloadButton = useMemo(() => exploredExperiences.length < 1, [exploredExperiences.length]);
+  const hasLinkingExperiences = useMemo(
+    () =>
+      isLinkingSkills ||
+      sortedExperiences.some((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING),
+    [isLinkingSkills, sortedExperiences]
+  );
+
+  const showLinkingError = linkingSkillsFailed && !isLinkingSkills;
+  const showLinkingInProgress = !showLinkingError && hasLinkingExperiences;
+
+  const disabledTooltip = useMemo(() => {
+    if (showLinkingError) {
+      return t("experiences.experiencesDrawer.linkingSkillsFailedDownloadDisabled");
+    }
+    if (showLinkingInProgress) {
+      return t("experiences.experiencesDrawer.linkingSkillsDownloadDisabled");
+    }
+    return undefined;
+  }, [showLinkingError, showLinkingInProgress, t]);
+
+  // Disable download button if no explored experiences are available or skills are still being finalized.
+  // If linking failed, allow downloading/sharing any already-processed experiences while keeping the retry alert.
+  const disableDownloadButton = useMemo(
+    () => exploredExperiences.length < 1 || showLinkingInProgress,
+    [exploredExperiences.length, showLinkingInProgress]
+  );
 
   const renderDrawerContent = () => {
     if (showRestoreDrawer) {
@@ -357,6 +390,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     experiences={exploredExperiences}
                     conversationConductedAt={conversationConductedAt}
                     disabled={disableDownloadButton}
+                    disabledTooltip={disabledTooltip}
                     outputConfig={outputConfig}
                   />
                 </Box>
@@ -375,6 +409,46 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                 />
               </Box>
             </Box>
+            {showLinkingInProgress && (
+              <Box
+                role="status"
+                aria-live="polite"
+                display="flex"
+                alignItems="center"
+                gap={theme.fixedSpacing(theme.tabiyaSpacing.xs)}
+                data-testid={DATA_TEST_ID.LINKING_SKILLS_STATUS}
+              >
+                <CircularProgress size={16} aria-hidden="true" />
+                <Typography variant="body2" color="text.secondary">
+                  {t("experiences.experiencesDrawer.linkingSkillsInProgress")}
+                </Typography>
+              </Box>
+            )}
+            {showLinkingError && (
+              <Box
+                role="alert"
+                display="flex"
+                alignItems="center"
+                flexWrap="wrap"
+                gap={theme.fixedSpacing(theme.tabiyaSpacing.xs)}
+                data-testid={DATA_TEST_ID.LINKING_SKILLS_FAILED}
+              >
+                <Typography variant="body2" sx={{ color: theme.palette.error.dark }}>
+                  {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsFailed")}
+                </Typography>
+                {onRetryLinkSkills && (
+                  <CustomLink
+                    component="button"
+                    type="button"
+                    onClick={onRetryLinkSkills}
+                    disableWhenOffline
+                    data-testid={DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON}
+                  >
+                    {t("chat.chatMessage.conversationConclusionFooter.tryAgain")}
+                  </CustomLink>
+                )}
+              </Box>
+            )}
           </Box>
           <Box display="flex" flexDirection="column" gap={0.5} data-testid={DATA_TEST_ID.PERSONAL_INFORMATION_TITLE}>
             <Typography variant="h4" fontWeight="bold">
@@ -435,6 +509,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     icon={<WorkIcon />}
                     title={ReportContent.SALARY_WORK_TITLE}
                     experiences={groupedExperiences.salaryWorkExperiences}
+                    linkingSkillsFailed={showLinkingError}
                     onEditExperience={handleEditExperience}
                     onDeleteExperience={handleDeleteExperience}
                     onRestoreToOriginalExperience={handleRequestRestoreToOriginalExperience}
@@ -443,6 +518,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     icon={<VolunteerActivismIcon />}
                     title={ReportContent.UNPAID_WORK_TITLE}
                     experiences={groupedExperiences.unpaidWorkExperiences}
+                    linkingSkillsFailed={showLinkingError}
                     onEditExperience={handleEditExperience}
                     onDeleteExperience={handleDeleteExperience}
                     onRestoreToOriginalExperience={handleRequestRestoreToOriginalExperience}
@@ -451,6 +527,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     icon={<SchoolIcon />}
                     title={ReportContent.TRAINEE_WORK_TITLE}
                     experiences={groupedExperiences.traineeWorkExperiences}
+                    linkingSkillsFailed={showLinkingError}
                     onEditExperience={handleEditExperience}
                     onDeleteExperience={handleDeleteExperience}
                     onRestoreToOriginalExperience={handleRequestRestoreToOriginalExperience}
@@ -459,6 +536,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     icon={<QuizIcon />}
                     title={ReportContent.UNCATEGORIZED_TITLE}
                     experiences={groupedExperiences.uncategorizedExperiences}
+                    linkingSkillsFailed={showLinkingError}
                     tooltipText={t("experiences.experiencesDrawer.uncategorizedTooltip")}
                     onEditExperience={handleEditExperience}
                     onDeleteExperience={handleDeleteExperience}

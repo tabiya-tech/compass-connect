@@ -224,6 +224,50 @@ describe("ReportDrawerContent", () => {
     expect(screen.getByText("No skills discovered yet")).toBeInTheDocument();
   });
 
+  test("should show extracting skills loading indicator and skeleton chips when exploration_phase is LINKING_RANKING", () => {
+    // GIVEN an experience whose skills are currently being linked
+    const givenLinkingExperience = {
+      ...mockExperiences[0],
+      top_skills: [],
+      exploration_phase: DiveInPhase.LINKING_RANKING,
+    };
+
+    // WHEN the component is rendered
+    render(<ExperiencesDrawerContent experience={givenLinkingExperience} onEdit={jest.fn()} onDelete={jest.fn()} />);
+
+    // THEN expect the extracting skills indicator and skeleton chips to be displayed
+    expect(screen.getByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING)).toBeInTheDocument();
+    expect(screen.getByText("Finding skills…")).toBeInTheDocument();
+    expect(screen.getAllByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING_SKELETON_CHIP)).toHaveLength(3);
+    // AND expect No skills yet not to be displayed
+    expect(screen.queryByText("No skills discovered yet")).not.toBeInTheDocument();
+  });
+
+  test("should not look in progress when linking failed for an experience in LINKING_RANKING", () => {
+    // GIVEN an experience whose skills could not be linked
+    const givenUnlinkedExperience = {
+      ...mockExperiences[0],
+      top_skills: [],
+      exploration_phase: DiveInPhase.LINKING_RANKING,
+    };
+
+    // WHEN the component is rendered after the linking failed
+    render(
+      <ExperiencesDrawerContent
+        experience={givenUnlinkedExperience}
+        linkingSkillsFailed
+        onEdit={jest.fn()}
+        onDelete={jest.fn()}
+      />
+    );
+
+    // THEN expect no loading indicator
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING)).not.toBeInTheDocument();
+    // AND expect the experience to be shown without skills
+    expect(screen.getByText("No skills discovered yet")).toBeInTheDocument();
+  });
+
   test("should show skill description when chip is clicked", () => {
     // GIVEN the ExperiencesDrawerContent component
     const givenReportDrawerContent = (

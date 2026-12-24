@@ -35,6 +35,8 @@ interface StorybookWrapperProps {
   isAnonymous?: boolean;
   hasSubmittedFeedback?: boolean;
   hasSubmittedCustomerSatisfactionRating?: boolean;
+  isLinkingSkills?: boolean;
+  linkingSkillsFailed?: boolean;
 }
 
 // Create a wrapper component that provides the necessary context and mocked values
@@ -45,6 +47,8 @@ const StorybookWrapper = ({
   isAnonymous = false,
   hasSubmittedFeedback = false,
   hasSubmittedCustomerSatisfactionRating = false,
+  isLinkingSkills = false,
+  linkingSkillsFailed = false,
 }: StorybookWrapperProps) => {
   // Mock the window object with our test data
   PersistentStorageService.setOverallFeedback(feedbackData);
@@ -102,7 +106,14 @@ const StorybookWrapper = ({
   };
 
   return (
-    <ChatProvider handleOpenExperiencesDrawer={() => {}} removeMessageFromChat={() => {}} addMessageToChat={() => {}}>
+    <ChatProvider
+      handleOpenExperiencesDrawer={() => {}}
+      removeMessageFromChat={() => {}}
+      addMessageToChat={() => {}}
+      isLinkingSkills={isLinkingSkills}
+      linkingSkillsFailed={linkingSkillsFailed}
+      retryLinkPendingSkills={() => {}}
+    >
       <StoryContent />
     </ChatProvider>
   );
@@ -243,6 +254,38 @@ export const RegisteredUser: Story = {
   decorators: [
     (Story) => (
       <StorybookWrapper>
+        <Story />
+      </StorybookWrapper>
+    ),
+  ],
+};
+
+// Story: Linking skills in progress
+export const LinkingSkillsInProgress: Story = {
+  parameters: {
+    docs: {
+      description: "Shows progress message while background skill linking is still running",
+    },
+  },
+  decorators: [
+    (Story) => (
+      <StorybookWrapper isLinkingSkills={true}>
+        <Story />
+      </StorybookWrapper>
+    ),
+  ],
+};
+
+// Story: Linking skills failed
+export const LinkingSkillsFailed: Story = {
+  parameters: {
+    docs: {
+      description: "Shows error message and retry button when background skill linking fails",
+    },
+  },
+  decorators: [
+    (Story) => (
+      <StorybookWrapper linkingSkillsFailed={true}>
         <Story />
       </StorybookWrapper>
     ),

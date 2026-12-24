@@ -1,17 +1,11 @@
 import React from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import { ProfileCard } from "./ProfileCard";
-import { ExperiencesDrawerContext } from "src/experiences/ExperiencesDrawerProvider";
+import { defaultExperiencesDrawerContext, ExperiencesDrawerContext } from "src/experiences/ExperiencesDrawerProvider";
 import type { ExperiencesDrawerContextType } from "src/experiences/ExperiencesDrawerProvider";
 
 const experiencesDrawerStoryContext: ExperiencesDrawerContextType = {
-  openExperiencesDrawer: async () => {},
-  closeExperiencesDrawer: () => {},
-  isDrawerOpen: false,
-  experiences: [],
-  conversationConductedAt: null,
-  setConversationConductedAt: () => {},
-  fetchExperiences: async () => {},
+  ...defaultExperiencesDrawerContext,
 };
 
 const meta: Meta<typeof ProfileCard> = {

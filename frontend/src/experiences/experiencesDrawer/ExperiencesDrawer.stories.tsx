@@ -215,3 +215,28 @@ export const ShownWithExperienceAndLongSkillLabel = {
     ],
   },
 };
+
+const linkingSkillsExperiences = generateRandomExperiences(2).map((experience, index) =>
+  index === 0
+    ? { ...experience, exploration_phase: DiveInPhase.PROCESSED }
+    : { ...experience, exploration_phase: DiveInPhase.LINKING_RANKING, top_skills: [] }
+);
+
+export const ShownWhenLinkingSkillsInProgress = {
+  args: {
+    isOpen: true,
+    isLinkingSkills: true,
+    linkingSkillsFailed: false,
+    experiences: linkingSkillsExperiences,
+  },
+};
+
+export const ShownWhenLinkingSkillsFailed = {
+  args: {
+    isOpen: true,
+    isLinkingSkills: false,
+    linkingSkillsFailed: true,
+    onRetryLinkSkills: () => {},
+    experiences: linkingSkillsExperiences,
+  },
+};

@@ -1,7 +1,7 @@
 import asyncio
 import logging.config
 import random
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -17,8 +17,14 @@ from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.explore_experiences_agent_director import ConversationPhase as ExploreExperiencesConversationPhase, \
     ExperienceState, DiveInPhase
 from app.application_state import ApplicationState, StateConflictError, StateUpdate
-from app.conversation_flows.state import ConversationFlowExperience, next_experience_id
-from app.conversation_flows.state_updates import diff_flow_state, linked_skills_update
+from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowExperience, next_experience_id
+from app.conversation_flows.state_updates import (
+    claim_skill_linking_update,
+    diff_flow_state,
+    linked_skills_explore_state_updates,
+    linked_skills_update,
+    release_skill_linking_update,
+)
 from app.conversation_memory.conversation_memory_types import ConversationHistory, ConversationTurn
 from app.countries import Country
 from app.server_dependencies.database_collections import Collections
@@ -752,8 +758,9 @@ class TestDatabaseApplicationStateStore:
             *(database_application_state_store.update_state(given_session_id, [update]) for update in given_updates),
             return_exceptions=True)
 
-        # THEN expect exactly one to be rejected
-        assert [type(result) for result in actual_results if result is not None] == [StateConflictError]
+        # THEN expect one to succeed and one to be rejected
+        assert [result for result in actual_results if not isinstance(result, BaseException)] == [[True]]
+        assert [type(result) for result in actual_results if isinstance(result, BaseException)] == [StateConflictError]
         # AND expect one experience
         actual_state = await database_application_state_store.get_state(given_session_id)
         assert [exp.experience_id for exp in actual_state.conversation_flow_state.experiences] == ["exp_0"]
@@ -908,3 +915,240 @@ class TestDatabaseApplicationStateStore:
         )
         actual_reloaded = await database_application_state_store.get_state(given_session_id)
         assert actual_reloaded.conversation_flow_state.experiences[0].skills_linked is True
+
+    @pytest.mark.asyncio
+    async def test_update_state_enforces_skill_linking_lease_in_mongodb(
+            self,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a saved conversation flow session with one PENDING experience
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_exp = ConversationFlowExperience(
+            experience_id="exp_0",
+            title="Washing cars",
+            experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
+            skill_linking_status="PENDING",
+        )
+        given_state.conversation_flow_state.experiences.append(given_exp)
+        await database_application_state_store.save_state(given_state)
+
+        # WHEN a worker claims the lease when none is held
+        given_t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        actual_claimed = await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t0,
+                stale_before=given_t0 - timedelta(seconds=LINKING_LEASE_SECONDS),
+            )],
+        )
+        # THEN the claim succeeds and the lease is recorded
+        assert actual_claimed == [True]
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == given_t0
+
+        # WHEN a second worker tries to claim while the lease is still active
+        given_t1 = given_t0 + timedelta(seconds=30)
+        actual_reclaimed_active = await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t1,
+                stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+            )],
+        )
+        # THEN the claim is rejected and the existing lease is preserved
+        assert actual_reclaimed_active == [False]
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == given_t0
+
+        # WHEN the lease expires and another worker reclaims it
+        given_t2 = given_t0 + timedelta(seconds=LINKING_LEASE_SECONDS + 5)
+        actual_reclaimed_stale = await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t2,
+                stale_before=given_t2 - timedelta(seconds=LINKING_LEASE_SECONDS),
+            )],
+        )
+        # THEN the claim succeeds and the new lease takes effect
+        assert actual_reclaimed_stale == [True]
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == given_t2
+
+        # WHEN the original worker tries to release its old lease
+        actual_released_wrong = await database_application_state_store.update_state(
+            given_session_id,
+            [release_skill_linking_update(given_exp.uuid, started_at=given_t0)],
+        )
+        # THEN it is a no-op and the active lease remains
+        assert actual_released_wrong == [False]
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == given_t2
+
+        # WHEN the current lease holder releases its lease
+        actual_released = await database_application_state_store.update_state(
+            given_session_id,
+            [release_skill_linking_update(given_exp.uuid, started_at=given_t2)],
+        )
+        # THEN the lease is cleared
+        assert actual_released == [True]
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at is None
+
+    @pytest.mark.asyncio
+    async def test_update_state_pushes_linked_skills_to_explore_state_without_duplicates_in_mongodb(
+            self,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a saved session with an experience in LINKING_RANKING and an empty explored_experiences list
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id)
+        given_entity = ExperienceEntity(
+            uuid="exp-uuid-mongo-push",
+            experience_title="Washing cars",
+            work_type=WorkType.FORMAL_SECTOR_WAGED_EMPLOYMENT,
+            responsibilities=ResponsibilitiesData(responsibilities=["Cleaned seats"]),
+        )
+        given_state.explore_experiences_director_state.experiences_state[given_entity.uuid] = ExperienceState(
+            dive_in_phase=DiveInPhase.LINKING_RANKING,
+            experience=given_entity,
+        )
+        given_state.explore_experiences_director_state.explored_experiences = []
+        await database_application_state_store.save_state(given_state)
+
+        given_skill = SkillEntity(
+            id="s1", UUID="u1", preferredLabel="wash vehicles", altLabels=[], description="",
+            score=0.9, skillType="skill/competence",
+        )
+        given_linked_entity = given_entity.model_copy(update={
+            "normalized_experience_title": "Car Washer",
+            "top_skills": [given_skill],
+        })
+        given_updates = linked_skills_explore_state_updates(given_linked_entity)
+
+        # WHEN the updates are applied twice in MongoDB
+        actual_first = await database_application_state_store.update_state(given_session_id, given_updates)
+        actual_second = await database_application_state_store.update_state(given_session_id, given_updates)
+
+        # THEN the first run updates experiences_state and pushes into explored_experiences
+        assert actual_first == [True, True]
+        # AND the second run skips the duplicate push
+        assert actual_second == [True, False]
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        actual_exp_state = actual_state.explore_experiences_director_state.experiences_state[given_entity.uuid]
+        assert actual_exp_state.dive_in_phase == DiveInPhase.PROCESSED
+        assert actual_exp_state.experience.normalized_experience_title == "Car Washer"
+        assert [s.preferredLabel for s in actual_exp_state.experience.top_skills] == ["wash vehicles"]
+        assert len(actual_state.explore_experiences_director_state.explored_experiences) == 1
+        actual_explored = actual_state.explore_experiences_director_state.explored_experiences[0]
+        assert actual_explored.uuid == given_entity.uuid
+        assert [s.preferredLabel for _, s in actual_explored.top_skills] == ["wash vehicles"]
+
+    @pytest.mark.asyncio
+    async def test_update_state_fences_linked_skills_by_started_at_and_input_version_in_mongodb(
+            self,
+            in_memory_db: AsyncIOMotorDatabase,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a saved session with a PENDING experience whose stored doc omits linking_input_version (legacy shape)
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_exp = ConversationFlowExperience(
+            experience_id="exp_0",
+            title="Washing cars",
+            experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
+            skill_linking_status="PENDING",
+        )
+        given_state.conversation_flow_state.experiences.append(given_exp)
+        await database_application_state_store.save_state(given_state)
+        await in_memory_db.get_collection(Collections.CONVERSATION_FLOW_STATE).update_one(
+            {"session_id": given_session_id},
+            {"$unset": {f"experiences.{given_exp.uuid}.linking_input_version": ""}},
+        )
+
+        # WHEN a worker claims with expected_input_version=0
+        given_t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_t1 = given_t0 + timedelta(seconds=LINKING_LEASE_SECONDS + 5)
+        actual_claimed = await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t0,
+                stale_before=given_t0 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=0,
+            )],
+        )
+        assert actual_claimed == [True]
+
+        # AND a successor reclaims after expiry
+        actual_reclaimed = await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t1,
+                stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=0,
+            )],
+        )
+        assert actual_reclaimed == [True]
+
+        # THEN the superseded worker cannot commit with its stale started_at
+        actual_stale_commit = await database_application_state_store.update_state(
+            given_session_id,
+            [linked_skills_update(
+                given_exp.uuid,
+                top_skills=[],
+                remaining_skills=[],
+                normalized_title="Stale",
+                started_at=given_t0,
+                expected_input_version=0,
+            )],
+        )
+        assert actual_stale_commit == [False]
+
+        # WHEN a turn bumps linking_input_version to 1
+        turn_before = (await database_application_state_store.get_state(given_session_id)).conversation_flow_state
+        turn_after = turn_before.snapshot()
+        turn_after.experiences[0].title = "Detailer"
+        await database_application_state_store.update_state(
+            given_session_id,
+            [diff_flow_state(turn_before, turn_after)],
+        )
+
+        # THEN a commit expecting version 0 is rejected, while version 1 succeeds after claiming
+        actual_wrong_version = await database_application_state_store.update_state(
+            given_session_id,
+            [linked_skills_update(
+                given_exp.uuid,
+                top_skills=[],
+                remaining_skills=[],
+                normalized_title="Wrong Version",
+                started_at=given_t1,
+                expected_input_version=0,
+            )],
+        )
+        assert actual_wrong_version == [False]
+        actual_reclaim_v1 = await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t1,
+                stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=1,
+            )],
+        )
+        assert actual_reclaim_v1 == [True]
+        actual_commit_v1 = await database_application_state_store.update_state(
+            given_session_id,
+            [linked_skills_update(
+                given_exp.uuid,
+                top_skills=[],
+                remaining_skills=[],
+                normalized_title="Detailer",
+                started_at=given_t1,
+                expected_input_version=1,
+            )],
+        )
+        assert actual_commit_v1 == [True]

@@ -9,13 +9,18 @@ nothing in ``app/conversation_flows`` knows that an evaluation exists.
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from app.agent.agent_types import AgentInput, AgentOutput
 from app.agent.experience import ExperienceEntity
-from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig
+from app.agent.skill_linker.linker import ISkillLinker
+from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig, PipelineSkillLinker
+from app.application_state import ApplicationState
+from app.conversation_flows.projection import sync_linked_skills_to_explore_state
+from app.conversation_flows.skills import link_pending_experiences
 from app.conversation_flows.state import ConversationFlowState, TurnTrace
 from app.i18n.translation_service import get_i18n_manager
+from app.store.in_memory_application_state_store import InMemoryApplicationStateStore
 from app.vector_search.vector_search_dependencies import SearchServices
 from evaluation_tests.conversation_flows.personas import Persona
 from evaluation_tests.conversation_libs import conversation_generator
@@ -99,6 +104,42 @@ class ConversationRun:  # pylint: disable=too-many-instance-attributes  # everyt
         return [record.message for record in self.records if record.actor.name == "SIMULATED_USER"]
 
 
+async def _link_pending_skills_after_conversation(
+    state: ApplicationState,
+    *,
+    skill_linker_factory: Callable[[], ISkillLinker],
+) -> ApplicationState:
+    """Link any pending background skills once a live evaluation conversation has finished."""
+    if state.conversation_flow_state is None or not state.conversation_flow_state.pending_skill_experience_ids:
+        return state
+
+    store = InMemoryApplicationStateStore()
+    await store.save_state(state)
+    result = await link_pending_experiences(
+        state.conversation_flow_state,
+        update_state=store.update_state,
+        skill_linker=skill_linker_factory(),
+        country_of_user=state.explore_experiences_director_state.country_of_user,
+    )
+    if result.failed_uuids:
+        logger.warning(
+            "Session %s: %d pending experience(s) failed skill linking after evaluation conversation: %s",
+            state.session_id,
+            len(result.failed_uuids),
+            ", ".join(result.failed_uuids),
+        )
+
+    updated_state = await store.get_state(state.session_id)
+    if updated_state is None or updated_state.conversation_flow_state is None:
+        return state
+
+    sync_linked_skills_to_explore_state(
+        updated_state.conversation_flow_state,
+        updated_state.explore_experiences_director_state,
+    )
+    return updated_state
+
+
 async def run_conversation(persona: Persona,
                            *,
                            search_services: SearchServices,
@@ -149,13 +190,22 @@ async def run_conversation(persona: Persona,
             execute_simulated_user=LLMSimulatedUser(system_instructions=persona.simulated_user_prompt),
             is_finished=is_finished)
 
-    state = executor.get_application_state()
+    state = await _link_pending_skills_after_conversation(
+        executor.get_application_state(),
+        skill_linker_factory=lambda: PipelineSkillLinker(
+            config=experience_pipeline_config,
+            search_services=search_services,
+        ),
+    )
     return ConversationRun(persona=persona,
                            repeat=repeat,
                            flow_state=state.conversation_flow_state,
                            traces=collector.traces,
                            records=records,
-                           experiences=executor.get_experiences_explored(),
+                           experiences=[
+                               es.experience
+                               for es in state.explore_experiences_director_state.experiences_state.values()
+                           ],
                            agent_types=agent_types,
                            turn_latencies_s=latencies,
                            completed=completed)

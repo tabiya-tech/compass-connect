@@ -11,15 +11,23 @@ interface ChatContextType {
   setFeedbackStatus: (status: FeedbackStatus) => void;
   isAccountConverted: boolean;
   setIsAccountConverted: (converted: boolean) => void;
+  isLinkingSkills: boolean;
+  linkingSkillsFailed: boolean;
+  retryLinkPendingSkills: () => void;
 }
 
 export const ChatContext = createContext<ChatContextType | null>(null);
+
+const noop = () => {};
 
 interface ChatProviderProps {
   children: ReactNode;
   handleOpenExperiencesDrawer: () => void;
   removeMessageFromChat: (messageId: string) => void;
   addMessageToChat: (message: IChatMessage<any>) => void;
+  isLinkingSkills?: boolean;
+  linkingSkillsFailed?: boolean;
+  retryLinkPendingSkills?: () => void;
 }
 
 export const ChatProvider: React.FC<ChatProviderProps> = ({
@@ -27,6 +35,9 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
   handleOpenExperiencesDrawer,
   removeMessageFromChat,
   addMessageToChat,
+  isLinkingSkills = false,
+  linkingSkillsFailed = false,
+  retryLinkPendingSkills = noop,
 }) => {
   const [feedbackStatus, setFeedbackStatus] = useState<FeedbackStatus>(FeedbackStatus.NOT_STARTED);
   const [isAccountConverted, setIsAccountConverted] = useState<boolean>(PersistentStorageService.getAccountConverted());
@@ -43,8 +54,20 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
         PersistentStorageService.setAccountConverted(converted);
         setIsAccountConverted(converted);
       },
+      isLinkingSkills,
+      linkingSkillsFailed,
+      retryLinkPendingSkills,
     }),
-    [feedbackStatus, handleOpenExperiencesDrawer, isAccountConverted, removeMessageFromChat, addMessageToChat]
+    [
+      feedbackStatus,
+      handleOpenExperiencesDrawer,
+      isAccountConverted,
+      removeMessageFromChat,
+      addMessageToChat,
+      isLinkingSkills,
+      linkingSkillsFailed,
+      retryLinkPendingSkills,
+    ]
   );
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

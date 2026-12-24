@@ -31,9 +31,11 @@ class IApplicationStateMetricsRecorder(ABC):
         """
         pass
 
-    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
         """
         Apply targeted partial updates to one or more state collections for a session.
+
+        :return: One boolean per ``StateUpdate`` indicating whether its filter matched and the update was applied.
         """
         raise NotImplementedError()
 
@@ -100,11 +102,11 @@ class ApplicationStateMetricsRecorder(IApplicationStateMetricsRecorder):
                 # so we catch the exception and log it
                 self.logger.exception("Failed to record metric events for user %s", user_id, exc_info=e)
 
-    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
         """
         Apply targeted partial updates to one or more state collections for a session.
         """
-        await self._application_state_manager.update_state(session_id, updates)
+        return await self._application_state_manager.update_state(session_id, updates)
 
     async def delete_state(self, session_id: int) -> None:
         """

@@ -12,6 +12,10 @@ from app.agent.agent_director.abstract_agent_director import ConversationPhase
 from app.agent.experience import ExperienceEntity
 from app.agent.experience.upgrade_experience import get_editable_experience
 from app.application_state import ApplicationStateManager
+from app.conversation_flows._test_agent_doubles import a_skill
+from app.conversation_flows.projection import project_to_explore_state
+from app.conversation_flows.stages._test_fixtures import WAGED, make_bundle, make_experience, make_state
+from app.conversation_flows.state_updates import linked_skills_update
 from app.metrics.services.service import IMetricsService
 from app.store.database_application_state_store import DatabaseApplicationStateStore
 from app.vector_search.esco_entities import SkillEntity
@@ -435,6 +439,7 @@ class TestGetResults:
         assert len(actual.conversations) == 1
         assert actual.conversations[0].conversation_completed is False
         assert actual.conversations[0].conversation_conducted_at is None
+        assert actual.conversations[0].skills_linking_pending is False
         assert actual.conversations[0].experiences == []
 
     @pytest.mark.asyncio
@@ -454,8 +459,41 @@ class TestGetResults:
         assert conversation.session_id == session_id
         assert conversation.conversation_completed is True
         assert conversation.conversation_conducted_at is not None
+        assert conversation.skills_linking_pending is False
         assert [e.experience_title for e in conversation.experiences] == ["Vendedor"]
         assert conversation.experiences[0].top_skills[0].preferredLabel == "atender a los clientes"
+
+    @pytest.mark.asyncio
+    async def test_experience_linked_after_the_last_turn_is_in_the_results(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a user whose completed conversation left an experience waiting for its skills
+        await s.service.create_user(_request())
+        session_id = (await _sessions_of(s))[0]
+        given_experience = make_experience("Vendedor", WAGED)
+        given_experience.skill_linking_status = "PENDING"
+        state = await s.state_manager.get_state(session_id)
+        state.agent_director_state.current_phase = ConversationPhase.ENDED
+        state.conversation_flow_state = make_state(make_bundle(), session_id=session_id,
+                                                   experiences=[given_experience])
+        project_to_explore_state(state.conversation_flow_state, state.explore_experiences_director_state)
+        await s.state_manager.save_state(state)
+        # AND the results do not have the experience yet and signal that skill linking is pending
+        pending_conversation = (await s.service.get_results("ext-1")).conversations[0]
+        assert pending_conversation.skills_linking_pending is True
+        assert pending_conversation.experiences == []
+        # AND its skills are then linked, with no other turn
+        assert await s.state_store.update_state(session_id, [
+            linked_skills_update(given_experience.uuid, top_skills=[a_skill("atender a los clientes")],
+                                 remaining_skills=[], normalized_title=None)]) == [True]
+
+        # WHEN the platform fetches the results again
+        actual = await s.service.get_results("ext-1")
+
+        # THEN the experience is there with its skills and linking is no longer pending
+        assert actual.conversations[0].skills_linking_pending is False
+        actual_experiences = actual.conversations[0].experiences
+        assert [e.experience_title for e in actual_experiences] == ["Vendedor"]
+        assert [skill.preferredLabel for skill in actual_experiences[0].top_skills] == ["atender a los clientes"]
 
     @pytest.mark.asyncio
     async def test_conversations_in_the_order_of_the_sessions(self, setup: Awaitable[_Setup]):

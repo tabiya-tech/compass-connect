@@ -24,6 +24,15 @@ export enum DiveInPhase {
   PROCESSED = "PROCESSED",
 }
 
+export type LinkSkillsStatus = "completed" | "in_progress" | "failed";
+
+export interface LinkSkillsResponse {
+  status: LinkSkillsStatus;
+  linked_count: number;
+  in_progress_count: number;
+  failed_count: number;
+}
+
 export interface Experience {
   UUID: string;
   timeline: Timeline;

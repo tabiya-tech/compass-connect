@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from app.agent.agent_director.abstract_agent_director import ConversationPhase
 from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import ApplicationStateStore
+from app.conversation_flows.projection import sync_linked_skills_to_explore_state
 from app.conversations.experience._types import ExperienceResponse
 from app.integration.firebase import IntegrationFirebase
 from app.integration.repository import ExternalUserRepository, DuplicateExternalUserError
@@ -40,6 +41,11 @@ class ConversationResults(BaseModel):
     session_id: int
     conversation_completed: bool
     conversation_conducted_at: Optional[datetime] = Field(description="The last turn; null when not started.")
+    skills_linking_pending: bool = Field(
+        default=False,
+        description="True while background skill linking is still pending for this conversation; "
+                    "poll again for the complete experiences list.",
+    )
     experiences: list[ExperienceResponse] = Field(description="The experiences the user explored, as they see "
                                                               "them (edits included, deleted ones left out).")
 
@@ -204,12 +210,21 @@ class IntegrationService:
             state = await self._application_state_store.get_state(session_id)
             if state is None:
                 conversations.append(ConversationResults(session_id=session_id, conversation_completed=False,
-                                                         conversation_conducted_at=None, experiences=[]))
+                                                         conversation_conducted_at=None,
+                                                         skills_linking_pending=False, experiences=[]))
                 continue
+            if state.conversation_flow_state is not None:
+                # skills linked after the last turn are only in the flow state; in memory only, nothing is saved
+                sync_linked_skills_to_explore_state(state.conversation_flow_state,
+                                                    state.explore_experiences_director_state)
             conversations.append(ConversationResults(
                 session_id=session_id,
                 conversation_completed=state.agent_director_state.current_phase == ConversationPhase.ENDED,
                 conversation_conducted_at=state.agent_director_state.conversation_conducted_at,
+                skills_linking_pending=bool(
+                    state.conversation_flow_state is not None
+                    and state.conversation_flow_state.pending_skill_experience_ids
+                ),
                 experiences=[ExperienceResponse.from_experience_entity(experience, DiveInPhase.PROCESSED)
                              for experience in state.explore_experiences_director_state.explored_experiences]))
         return ExternalUserResultsResponse(external_id=external_user.external_id, email=external_user.email,

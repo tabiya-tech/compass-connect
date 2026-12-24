@@ -6,7 +6,7 @@ these are not frozen, because the harness updates them during a turn. They still
 typo in a stage fails loudly instead of being stored. Later PRs import these types and do not change them;
 new fields are added with a default so stored sessions keep loading.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal, Union
 from uuid import uuid4
 
@@ -19,6 +19,8 @@ from app.vector_search.esco_entities import SkillEntity
 from common_libs.time_utilities import get_now, mongo_date_to_datetime, truncate_microseconds
 
 EXPERIENCE_ID_PREFIX = "exp_"
+LINKING_LEASE_SECONDS = 180
+"""How long a background skill-linking claim stays active before another request may retry it."""
 
 Phase = Literal["opener", "discovery", "breadth", "depth", "closing"]
 TargetKind = Literal["topic", "topic_follow_up", "experience", "unknown_type", "breadth", "closing"]
@@ -155,6 +157,14 @@ class ConversationFlowExperience(_StateModel):
     depth_ended_by: DepthEndedBy | None = None
     skill_linking_status: SkillLinkingStatus = "NOT_READY"
     """Lifecycle of skill linking: ``NOT_READY`` -> ``PENDING`` (set by turn) -> ``LINKED`` (set by linker)."""
+    linking_started_at: datetime | None = None
+    """UTC timestamp when background skill linking claimed this experience, or ``None`` when idle."""
+    linking_input_version: int = 0
+    """
+    Monotonic revision bumped whenever fields read by the skill linker change on this experience.
+    Background skill linking checks this version on claim and commit so a worker running on older
+    inputs cannot claim or mark LINKED an experience that a turn updated or merged in place.
+    """
     top_skills: list[SkillEntity] = Field(default_factory=list)
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
 
@@ -162,6 +172,15 @@ class ConversationFlowExperience(_StateModel):
     def skills_linked(self) -> bool:
         """Whether this experience has been linked to taxonomy skills."""
         return self.skill_linking_status == "LINKED"
+
+    def has_active_linking_lease(self, now: datetime, lease_seconds: int = LINKING_LEASE_SECONDS) -> bool:
+        """Return whether this experience currently has an unexpired background-linking lease."""
+        if self.linking_started_at is None:
+            return False
+        started_at = self.linking_started_at
+        if started_at.tzinfo is None and now.tzinfo is not None:
+            started_at = mongo_date_to_datetime(started_at)
+        return started_at >= now - timedelta(seconds=lease_seconds)
 
 
 class ConversationFlowState(_StateModel):
@@ -248,6 +267,14 @@ class ConversationFlowState(_StateModel):
         raw_experiences = normalized.get("experiences")
         if isinstance(raw_experiences, dict):
             normalized["experiences"] = sorted(raw_experiences.values(), key=_experience_sort_key)
+        if isinstance(normalized.get("experiences"), list):
+            normalized_experiences = []
+            for exp in normalized["experiences"]:
+                if isinstance(exp, dict) and isinstance(exp.get("linking_started_at"), datetime):
+                    exp = dict(exp)
+                    exp["linking_started_at"] = mongo_date_to_datetime(exp["linking_started_at"])
+                normalized_experiences.append(exp)
+            normalized["experiences"] = normalized_experiences
         for ts_field in _STATE_TIMESTAMP_FIELDS:
             ts_value = normalized.get(ts_field)
             if isinstance(ts_value, datetime):

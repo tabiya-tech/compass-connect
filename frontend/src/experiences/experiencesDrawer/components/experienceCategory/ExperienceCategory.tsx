@@ -12,6 +12,7 @@ interface ExperienceCategoryProps {
   title: string;
   experiences: Experience[];
   tooltipText?: string;
+  linkingSkillsFailed?: boolean;
   onEditExperience?: (experience: Experience) => void;
   onDeleteExperience?: (experience: Experience) => void;
   onRestoreToOriginalExperience?: (experience: Experience) => void;
@@ -22,6 +23,7 @@ const ExperienceCategory: React.FC<ExperienceCategoryProps> = ({
   title,
   experiences,
   tooltipText,
+  linkingSkillsFailed,
   onEditExperience,
   onDeleteExperience,
   onRestoreToOriginalExperience,
@@ -46,6 +48,7 @@ const ExperienceCategory: React.FC<ExperienceCategoryProps> = ({
           <ExperiencesDrawerContent
             key={index}
             experience={experience}
+            linkingSkillsFailed={linkingSkillsFailed}
             onEdit={onEditExperience}
             onDelete={onDeleteExperience}
             onRestoreToOriginal={onRestoreToOriginalExperience}

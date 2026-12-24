@@ -302,41 +302,53 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
             self._logger.error("Failed to save application state for session ID %s: %s", state.agent_director_state.session_id, e, exc_info=True)
             raise
 
-    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
-        """
-        Apply targeted partial updates ($set / $unset) to one or more state collections for a session.
+    @staticmethod
+    def _build_mongo_update_doc(update: StateUpdate) -> dict[str, dict[str, Any]]:
+        update_doc: dict[str, dict[str, Any]] = {}
+        if update.set_fields:
+            update_doc["$set"] = update.set_fields
+        if update.unset_fields:
+            update_doc["$unset"] = {field: "" for field in update.unset_fields}
+        if update.push_fields:
+            update_doc["$push"] = update.push_fields
+        return update_doc
 
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
+        """
+        Apply targeted partial updates ($set / $unset / $push) to one or more state collections for a session.
+
+        :return: One boolean per ``StateUpdate`` indicating whether its filter matched a document.
         :raises StateConflictError: if an update with ``require_match`` matches nothing.
         """
         if not updates:
-            return
+            return []
         try:
+            applied = [False] * len(updates)
+            op_indices: list[int] = []
             write_ops: list[tuple[str, Awaitable[Any]]] = []
-            applied_updates: list[StateUpdate] = []
-            for update in updates:
+            for idx, update in enumerate(updates):
                 collection = self._collections_by_name.get(update.collection)
                 if collection is None:
                     raise ValueError(f"Unknown state collection: {update.collection!r}")
                 if "session_id" in update.filter_conditions:
                     raise ValueError("filter_conditions must not override 'session_id'")
-                update_doc: dict[str, dict[str, Any]] = {}
-                if update.set_fields:
-                    update_doc["$set"] = update.set_fields
-                if update.unset_fields:
-                    update_doc["$unset"] = {field: "" for field in update.unset_fields}
+                update_doc = self._build_mongo_update_doc(update)
                 if not update_doc:
                     continue
                 query = {**update.filter_conditions, "session_id": {"$eq": session_id}}
+                op_indices.append(idx)
                 write_ops.append((update.collection, collection.update_one(query, update_doc)))
-                applied_updates.append(update)
 
             if not write_ops:
-                return
+                return applied
 
             results = await self._run_collection_writes("update_state", session_id, write_ops)
-            for update, result in zip(applied_updates, results):
-                if update.require_match and result.matched_count == 0:
-                    raise StateConflictError(session_id, update.collection)
+            for idx, result in zip(op_indices, results):
+                matched = result.matched_count > 0
+                if updates[idx].require_match and not matched:
+                    raise StateConflictError(session_id, updates[idx].collection)
+                applied[idx] = matched
+            return applied
         except StateConflictError:
             # Expected when turns overlap: the caller decides what to do.
             raise

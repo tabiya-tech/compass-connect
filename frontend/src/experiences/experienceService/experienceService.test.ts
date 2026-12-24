@@ -275,15 +275,21 @@ describe("ExperienceService", () => {
       jest.clearAllMocks();
     });
 
-    test("should ask the backend to link the pending skills of the session", async () => {
+    test("should ask the backend to link the pending skills of the session and return the parsed status", async () => {
       // GIVEN a session whose last turn left experiences to link
       const givenSessionId = 1234;
-      // AND the API will return a successful response
-      const fetchSpy = setupAPIServiceSpy(StatusCodes.NO_CONTENT, undefined, "");
+      const givenResponse = {
+        status: "completed",
+        linked_count: 2,
+        in_progress_count: 0,
+        failed_count: 0,
+      };
+      // AND the API will return a successful JSON response
+      const fetchSpy = setupAPIServiceSpy(StatusCodes.OK, givenResponse, "application/json;charset=UTF-8");
 
       // WHEN the linkSkills function is called
       const service = ExperienceService.getInstance();
-      await service.linkSkills(givenSessionId);
+      const result = await service.linkSkills(givenSessionId);
 
       // THEN expect a POST request to the link-skills endpoint of the session
       expectCorrectFetchRequest(
@@ -291,12 +297,15 @@ describe("ExperienceService", () => {
         `${givenApiServerUrl}/conversations/${givenSessionId}/experiences/link-skills`,
         {
           method: "POST",
-          expectedStatusCode: StatusCodes.NO_CONTENT,
+          expectedStatusCode: StatusCodes.OK,
           serviceName: "ExperienceService",
           serviceFunction: "linkSkills",
           failureMessage: "Failed to link the skills of the experiences",
+          expectedContentType: "application/json",
         }
       );
+      // AND expect the parsed linking response to be returned
+      expect(result).toEqual(givenResponse);
       // AND expect no errors or warnings to be logged
       expect(console.error).not.toHaveBeenCalled();
       expect(console.warn).not.toHaveBeenCalled();
@@ -317,6 +326,41 @@ describe("ExperienceService", () => {
       // THEN expect the same error to be thrown
       await expect(service.linkSkills(1234)).rejects.toThrow(givenFetchError);
     });
+
+    test.each([
+      ["is a malformed json", "#"],
+      ["is a string", "foo"],
+      ["is null", null],
+      ["is missing status", {}],
+      ["has an unknown status", { status: "unknown" }],
+    ])(
+      "on 200, should reject with an error ERROR_CODE.INVALID_RESPONSE_BODY if response %s",
+      async (_description, givenResponse) => {
+        // GIVEN fetch resolves with a 200 response that has invalid JSON or shape
+        setupAPIServiceSpy(StatusCodes.OK, givenResponse, "application/json;charset=UTF-8");
+        const givenSessionId = 1234;
+
+        // WHEN the linkSkills function is called
+        const service = ExperienceService.getInstance();
+        const actualResult = service.linkSkills(givenSessionId);
+
+        // THEN expect it to reject with INVALID_RESPONSE_BODY
+        const expectedError = {
+          ...new RestAPIError(
+            ExperienceService.name,
+            "linkSkills",
+            "POST",
+            `${givenApiServerUrl}/conversations/${givenSessionId}/experiences/link-skills`,
+            StatusCodes.OK,
+            ErrorConstants.ErrorCodes.INVALID_RESPONSE_BODY,
+            "",
+            ""
+          ),
+          cause: expect.anything(),
+        };
+        await expect(actualResult).rejects.toMatchObject(expectedError);
+      }
+    );
   });
 
   describe("getUneditedExperience", () => {

@@ -152,6 +152,7 @@ curl -s "$BACKEND_URL/integration/users/EXT-000123/results" -H "x-api-key: $API_
       "session_id": 243308803207305,
       "conversation_completed": true,
       "conversation_conducted_at": "2026-10-22T16:41:08.120000Z",
+      "skills_linking_pending": false,
       "experiences": [
         {
           "UUID": "3885d39e-3730-47e4-ab36-93f327e2c667",
@@ -182,8 +183,12 @@ curl -s "$BACKEND_URL/integration/users/EXT-000123/results" -H "x-api-key: $API_
 
 - **`conversations`**: one per conversation of the user, newest first. A user has one conversation unless they start
   a new one in Compass. Use the first entry with `conversation_completed: true`. A user who has not started yet
-  has one entry with `conversation_completed: false`, `conversation_conducted_at: null` and no experiences.
+  has one entry with `conversation_completed: false`, `conversation_conducted_at: null`,
+  `skills_linking_pending: false` and no experiences.
 - **`conversation_conducted_at`**: the time of the last turn. For a completed conversation, the time it ended.
+- **`skills_linking_pending`**: `true` while background skill linking is still pending for this conversation; poll
+  again for the complete `experiences` list. Bound your polling (e.g. with a maximum number of retries or a timeout)
+  in case background linking fails permanently, and fall back to the returned `experiences`.
 - **`experiences`**: the experiences as the user sees them in Compass, with their edits, and without the ones they
   deleted. Experiences still being explored are left out. The list grows while the conversation goes on.
   `work_type` is `FORMAL_SECTOR_WAGED_EMPLOYMENT`, `FORMAL_SECTOR_UNPAID_TRAINEE_WORK` or `UNSEEN_UNPAID` (volunteering,
