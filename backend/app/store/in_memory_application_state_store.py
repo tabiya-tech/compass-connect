@@ -2,18 +2,17 @@ import logging
 from typing import AsyncIterator
 
 from app.application_state import ApplicationStateStore, ApplicationState, StateUpdate
-from app.conversation_flows.state import ConversationFlowState
-from app.server_dependencies.database_collections import Collections
-from app.store.json_application_state_store import (
-    apply_dot_path_set,
-    apply_dot_path_unset,
-    matches_filter_conditions,
+from app.store._utils import (
+    INSERT_ONLY_STATE_PARTS,
+    apply_state_update_to_dict,
+    deserialize_state_part,
+    serialize_state_part,
 )
 
 
 class InMemoryApplicationStateStore(ApplicationStateStore):
     """
-    An im-memory store for application state
+    An in-memory store for application state.
     """
 
     async def get_all_session_ids(self) -> AsyncIterator[int]:
@@ -31,9 +30,18 @@ class InMemoryApplicationStateStore(ApplicationStateStore):
 
     async def save_state(self, state: ApplicationState):
         """
-        Save the application state for a session
+        Save the application state for a session.
+        Insert-only state parts are preserved when already present (matching
+        ``DatabaseApplicationStateStore``'s ``$setOnInsert`` semantics); all other parts overwrite in full.
         """
-        self._store[state.session_id] = state
+        existing = self._store.get(state.session_id)
+        stored = state.model_copy(deep=True)
+        if existing is not None:
+            for part_name in INSERT_ONLY_STATE_PARTS:
+                existing_part = getattr(existing, part_name, None)
+                if existing_part is not None:
+                    setattr(stored, part_name, existing_part.model_copy(deep=True))
+        self._store[state.session_id] = stored
 
     async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
         """Apply targeted partial updates to an in-memory session state."""
@@ -41,15 +49,14 @@ class InMemoryApplicationStateStore(ApplicationStateStore):
         if state is None:
             return
         for update in updates:
-            if update.collection == Collections.CONVERSATION_FLOW_STATE and state.conversation_flow_state is not None:
-                doc = state.conversation_flow_state.to_document()
-                if not matches_filter_conditions(doc, update.filter_conditions):
-                    continue
-                for path, value in update.set_fields.items():
-                    apply_dot_path_set(doc, path, value)
-                for path in update.unset_fields:
-                    apply_dot_path_unset(doc, path)
-                state.conversation_flow_state = ConversationFlowState.from_document(doc)
+            if update.collection == "session_id" or update.collection not in ApplicationState.model_fields:
+                raise ValueError(f"Unknown state collection: {update.collection!r}")
+            part = getattr(state, update.collection)
+            if part is None:
+                continue
+            doc = serialize_state_part(part)
+            if apply_state_update_to_dict(doc, update):
+                setattr(state, update.collection, deserialize_state_part(type(part), doc))
 
     async def delete_state(self, session_id: int) -> None:
         """

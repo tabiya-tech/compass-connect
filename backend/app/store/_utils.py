@@ -1,8 +1,35 @@
+from typing import Any, Callable
+
 from app.agent.experience import ExperienceEntity
 from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.explore_experiences_agent_director import DiveInPhase
-from app.application_state import ApplicationState
+from app.application_state import ApplicationState, StateUpdate
+from app.conversation_flows.state import ConversationFlowState
+from app.server_dependencies.database_collections import Collections
 from app.vector_search.esco_entities import SkillEntity
+
+INSERT_ONLY_STATE_PARTS: frozenset[str] = frozenset({Collections.CONVERSATION_FLOW_STATE})
+
+
+def serialize_state_part(part: Any) -> dict[str, Any]:
+    """Serialize a state part for persistence, preferring ``to_document()`` over ``model_dump()``."""
+    if hasattr(part, "to_document"):
+        return part.to_document()
+    return part.model_dump()
+
+
+def deserialize_state_part(part_type: type[Any], doc: dict[str, Any]) -> Any:
+    """Deserialize a persisted state part, preferring ``from_document()`` over ``model_validate()``."""
+    if hasattr(part_type, "from_document"):
+        return part_type.from_document(doc)
+    return part_type.model_validate(doc)
+
+
+def normalize_state_doc(collection: str, doc: dict[str, Any]) -> dict[str, Any]:
+    """Upgrade a persisted state part document to its current on-disk shape when needed."""
+    if collection == Collections.CONVERSATION_FLOW_STATE and ConversationFlowState.needs_document_upgrade(doc):
+        return ConversationFlowState.from_document(doc).to_document()
+    return doc
 
 
 def filter_explored_experiences(state: ApplicationState) -> list[ExperienceEntity[tuple[int, SkillEntity]]]:
@@ -15,3 +42,83 @@ def filter_explored_experiences(state: ApplicationState) -> list[ExperienceEntit
         for exp_state in state.explore_experiences_director_state.experiences_state.values()
         if exp_state.dive_in_phase == DiveInPhase.PROCESSED
     ]
+
+
+def _resolve_dot_path(doc: dict[str, Any], path: str) -> tuple[bool, Any]:
+    """Resolve a MongoDB-style dot-path against ``doc``, returning ``(exists, value)``."""
+    current: Any = doc
+    for part in path.split("."):
+        if isinstance(current, dict) and part in current:
+            current = current[part]
+        else:
+            return False, None
+    return True, current
+
+
+def matches_filter_conditions(doc: dict[str, Any], filter_conditions: dict[str, Any]) -> bool:
+    """
+    Evaluate MongoDB-style ``filter_conditions`` against a dict document.
+
+    Supports ``$exists``, ``$eq``, ``$ne``, and direct value equality. Raises ``NotImplementedError``
+    for unsupported MongoDB operators so unknown filters never silently pass.
+    """
+    for path, condition in filter_conditions.items():
+        exists, value = _resolve_dot_path(doc, path)
+        if isinstance(condition, dict):
+            for operator, expected in condition.items():
+                if operator == "$exists":
+                    if exists != bool(expected):
+                        return False
+                elif operator == "$eq":
+                    if not exists or value != expected:
+                        return False
+                elif operator == "$ne":
+                    if exists and value == expected:
+                        return False
+                else:
+                    raise NotImplementedError(f"Unsupported filter operator in StateUpdate: {operator!r}")
+        else:
+            if not exists or value != condition:
+                return False
+    return True
+
+
+def apply_dot_path_set(doc: dict[str, Any], path: str, value: Any) -> None:
+    """Set a nested value in ``doc`` using a MongoDB-style dot-path, creating intermediate dicts."""
+    parts = path.split(".")
+    current = doc
+    for part in parts[:-1]:
+        if part not in current or not isinstance(current[part], dict):
+            current[part] = {}
+        current = current[part]
+    current[parts[-1]] = value
+
+
+def apply_dot_path_unset(doc: dict[str, Any], path: str) -> None:
+    """Remove a nested key from ``doc`` using a MongoDB-style dot-path if present."""
+    parts = path.split(".")
+    current = doc
+    for part in parts[:-1]:
+        if not isinstance(current, dict) or part not in current:
+            return
+        current = current[part]
+    if isinstance(current, dict):
+        current.pop(parts[-1], None)
+
+
+def apply_state_update_to_dict(doc: dict[str, Any],
+                               update: StateUpdate,
+                               *,
+                               serialize_value: Callable[[Any], Any] | None = None) -> bool:
+    """
+    Apply a :class:`StateUpdate` to a dict document in place.
+
+    Returns ``True`` if the filter conditions matched and updates were applied, ``False`` otherwise.
+    """
+    if not matches_filter_conditions(doc, update.filter_conditions):
+        return False
+    for path, value in update.set_fields.items():
+        apply_dot_path_set(doc, path, serialize_value(value) if serialize_value is not None else value)
+    for path in update.unset_fields:
+        apply_dot_path_unset(doc, path)
+    return True

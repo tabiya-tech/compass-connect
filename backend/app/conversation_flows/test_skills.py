@@ -142,6 +142,20 @@ class TestLinkExperiences:
         assert actual_stats == []
 
 
+class _UpdateRecorder:
+    """Test helper capturing ``update_state`` calls."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[int, list[StateUpdate]]] = []
+
+    async def __call__(self, session_id: int, updates: list[StateUpdate]) -> None:
+        self.calls.append((session_id, updates))
+
+    @property
+    def all_updates(self) -> list[StateUpdate]:
+        return [update for _, updates in self.calls for update in updates]
+
+
 class TestLinkPendingExperiences:
     """Tests for background linking, which persists each linked experience via targeted update_state calls."""
 
@@ -152,24 +166,20 @@ class TestLinkPendingExperiences:
                                         make_experience(SELLING_TOMATOES, SELF))
         given_state.experiences[0].ready_for_skill_linking = True
         given_state.experiences[1].ready_for_skill_linking = True
-        recorded_updates: list[tuple[int, list[StateUpdate]]] = []
-
-        async def record_update(session_id: int, updates: list[StateUpdate]) -> None:
-            recorded_updates.append((session_id, updates))
-
+        given_recorder = _UpdateRecorder()
         given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
 
         # WHEN pending experiences are linked in the background
-        await link_pending_experiences(given_state, update_state=record_update, skill_linker=given_linker,
+        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
                                        country_of_user=Country.KENYA)
 
         # THEN expect both to have been linked concurrently
         assert given_linker.max_in_flight == 2
         # AND expect targeted StateUpdates for each experience uuid on CONVERSATION_FLOW_STATE
-        assert len(recorded_updates) == 2
+        assert len(given_recorder.all_updates) == 2
         updates_by_filter = {
-            next(iter(updates[0].filter_conditions)): updates[0]
-            for _, updates in recorded_updates
+            next(iter(update.filter_conditions)): update
+            for update in given_recorder.all_updates
         }
         exp0_uuid = given_state.experiences[0].uuid
         exp1_uuid = given_state.experiences[1].uuid
@@ -189,21 +199,17 @@ class TestLinkPendingExperiences:
         # GIVEN one pending experience
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
         given_state.experiences[0].ready_for_skill_linking = True
-        recorded_updates: list[StateUpdate] = []
-
-        async def record_update(_session_id: int, updates: list[StateUpdate]) -> None:
-            recorded_updates.extend(updates)
-
+        given_recorder = _UpdateRecorder()
         given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
 
         # WHEN two background requests run concurrently
-        await asyncio.gather(*(link_pending_experiences(given_state, update_state=record_update,
+        await asyncio.gather(*(link_pending_experiences(given_state, update_state=given_recorder,
                                                         skill_linker=given_linker,
                                                         country_of_user=Country.KENYA) for _ in range(2)))
 
         # THEN expect both to have linked concurrently and emitted updates
         assert given_linker.max_in_flight == 2
-        assert len(recorded_updates) == 2
+        assert len(given_recorder.all_updates) == 2
 
     @pytest.mark.asyncio
     async def test_an_experience_linked_already_is_skipped(self):
@@ -211,19 +217,15 @@ class TestLinkPendingExperiences:
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED, skills_linked=True))
         given_state.experiences[0].ready_for_skill_linking = True
         given_linker = FakeSkillLinker()
-        called = False
-
-        async def record_update(_session_id: int, _updates: list[StateUpdate]) -> None:
-            nonlocal called
-            called = True
+        given_recorder = _UpdateRecorder()
 
         # WHEN pending experiences are linked
-        await link_pending_experiences(given_state, update_state=record_update, skill_linker=given_linker,
+        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
                                        country_of_user=Country.KENYA)
 
         # THEN expect no linker call and no state update
         assert not given_linker.calls
-        assert not called
+        assert not given_recorder.calls
 
     @pytest.mark.asyncio
     async def test_an_experience_whose_linking_fails_saves_nothing_and_the_others_are_saved(self):
@@ -232,18 +234,17 @@ class TestLinkPendingExperiences:
                                         make_experience(SELLING_TOMATOES, SELF))
         given_state.experiences[0].ready_for_skill_linking = True
         given_state.experiences[1].ready_for_skill_linking = True
-        recorded_updates: list[StateUpdate] = []
-
-        async def record_update(_session_id: int, updates: list[StateUpdate]) -> None:
-            recorded_updates.extend(updates)
-
+        given_recorder = _UpdateRecorder()
         given_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
 
         # WHEN pending experiences are linked
-        await link_pending_experiences(given_state, update_state=record_update, skill_linker=given_linker,
+        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
                                        country_of_user=Country.KENYA)
 
         # THEN expect only the second experience to be persisted
         exp1_uuid = given_state.experiences[1].uuid
-        assert len(recorded_updates) == 1
-        assert recorded_updates[0].filter_conditions == {f"experiences.{exp1_uuid}": {"$exists": True}}
+        assert len(given_recorder.all_updates) == 1
+        assert given_recorder.all_updates[0].filter_conditions == {
+            f"experiences.{exp1_uuid}": {"$exists": True},
+            f"experiences.{exp1_uuid}.skills_linked": False,
+        }

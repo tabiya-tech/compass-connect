@@ -6,7 +6,7 @@ these are not frozen, because the harness updates them during a turn. They still
 typo in a stage fails loudly instead of being stored. Later PRs import these types and do not change them;
 new fields are added with a default so stored sessions keep loading.
 """
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Annotated, Any, Literal, Union
 from uuid import uuid4
 
@@ -16,6 +16,7 @@ from app.agent.agent_types import LLMStats
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.config.schemas import AskMode, FlowConfig
 from app.vector_search.esco_entities import SkillEntity
+from common_libs.time_utilities import get_now, mongo_date_to_datetime, truncate_microseconds
 
 EXPERIENCE_ID_PREFIX = "exp_"
 
@@ -41,10 +42,14 @@ ExtractionIntent = Literal[
 _STATE_TIMESTAMP_FIELDS = ("created_at", "updated_at")
 
 
-def utc_now() -> datetime:
-    """Current UTC time truncated to millisecond precision to match MongoDB BSON datetime storage."""
-    now = datetime.now(timezone.utc)
-    return now.replace(microsecond=(now.microsecond // 1000) * 1000)
+def _experience_sort_key(experience: dict[str, Any]) -> tuple[int, str]:
+    """Order serialized experiences by creation order (``exp_0``, ``exp_1``, ...) despite MongoDB key sorting."""
+    exp_id = str(experience.get("experience_id", ""))
+    if exp_id.startswith(EXPERIENCE_ID_PREFIX):
+        suffix = exp_id[len(EXPERIENCE_ID_PREFIX):]
+        if suffix.isdigit():
+            return (0, f"{int(suffix):010d}")
+    return (1, exp_id)
 
 
 class _StateModel(BaseModel):
@@ -175,7 +180,7 @@ class ConversationFlowState(_StateModel):
     def new(cls, session_id: int, bundle: FlowBundle) -> "ConversationFlowState":
         """A fresh state for a session that starts with ``bundle``."""
         flow = bundle.flow.config
-        now = utc_now()
+        now = truncate_microseconds(get_now())
         return cls(
             session_id=session_id,
             pinned=PinnedSpecs.from_bundle(bundle),
@@ -186,16 +191,33 @@ class ConversationFlowState(_StateModel):
         )
 
     @property
-    def pending_skill_experience_ids(self) -> list[str]:
-        """IDs of experiences ready for background skill linking that have not been linked yet."""
+    def pending_skill_experiences(self) -> list[ConversationFlowExperience]:
+        """Experiences ready for background skill linking that have not been linked yet."""
         return [
-            exp.experience_id for exp in self.experiences
+            exp for exp in self.experiences
             if exp.ready_for_skill_linking and not exp.skills_linked
         ]
+
+    @property
+    def pending_skill_experience_ids(self) -> list[str]:
+        """IDs of experiences ready for background skill linking that have not been linked yet."""
+        return [exp.experience_id for exp in self.pending_skill_experiences]
 
     def experiences_as_document(self) -> dict[str, dict[str, Any]]:
         """Serialize ``experiences`` as a ``uuid``-keyed dict for atomic per-field MongoDB updates."""
         return {exp.uuid: exp.model_dump() for exp in self.experiences}
+
+    @staticmethod
+    def needs_document_upgrade(document: dict[str, Any]) -> bool:
+        """Return whether a stored document still uses the legacy list-shaped ``experiences`` format."""
+        return isinstance(document.get("experiences"), list)
+
+    def document_upgrade_update(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Return ``(extra_filter, update_doc)`` to atomically upgrade legacy list-shaped ``experiences``."""
+        return (
+            {"experiences": {"$type": "array"}},
+            {"$set": {"experiences": self.experiences_as_document()}},
+        )
 
     def to_document(self) -> dict[str, Any]:
         """Serialize this state for MongoDB, with ``experiences`` keyed by ``uuid``."""
@@ -208,18 +230,19 @@ class ConversationFlowState(_StateModel):
         """
         Deserialize a MongoDB (or JSON) document into a :class:`ConversationFlowState`.
 
-        Accepts both the current ``uuid``-keyed dict shape for ``experiences`` and the legacy list shape,
-        and ignores the removed ``experiences_awaiting_skills`` field if present on older documents.
+        Accepts both the current ``uuid``-keyed dict shape for ``experiences`` (restoring creation order
+        by ``experience_id``) and the legacy list shape, and ignores the removed
+        ``experiences_awaiting_skills`` field if present on older documents.
         """
         normalized = dict(document)
         normalized.pop("experiences_awaiting_skills", None)
         raw_experiences = normalized.get("experiences")
         if isinstance(raw_experiences, dict):
-            normalized["experiences"] = list(raw_experiences.values())
+            normalized["experiences"] = sorted(raw_experiences.values(), key=_experience_sort_key)
         for ts_field in _STATE_TIMESTAMP_FIELDS:
             ts_value = normalized.get(ts_field)
-            if isinstance(ts_value, datetime) and ts_value.tzinfo is None:
-                normalized[ts_field] = ts_value.replace(tzinfo=timezone.utc)
+            if isinstance(ts_value, datetime):
+                normalized[ts_field] = mongo_date_to_datetime(ts_value)
         return cls.model_validate(normalized)
 
     def align_topic_coverage(self, flow: FlowConfig) -> None:

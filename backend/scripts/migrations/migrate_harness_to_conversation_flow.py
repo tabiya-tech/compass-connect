@@ -47,6 +47,7 @@ logger = logging.getLogger(__name__)
 
 OLD_STATE_COLLECTION = "harness_session_state"
 OLD_LINKED_SKILLS_COLLECTION = "harness_session_linked_skills"
+NEW_LINKED_SKILLS_COLLECTION = "conversation_flow_linked_skills"
 OLD_AGENT_TYPE_NAME = "FLOW_HARNESS_AGENT"
 NEW_AGENT_TYPE_NAME = AgentType.CONVERSATION_FLOW_AGENT.name
 
@@ -144,7 +145,7 @@ async def migrate_database(db: AsyncIOMotorDatabase, *, apply: bool = False) -> 
     summary.linked_skills_collection_action, summary.linked_skills_docs_migrated = await _migrate_collection(
         db,
         old_name=OLD_LINKED_SKILLS_COLLECTION,
-        new_name=Collections.CONVERSATION_FLOW_LINKED_SKILLS,
+        new_name=NEW_LINKED_SKILLS_COLLECTION,
         unique_key_fields=("session_id", "experience_id"),
         apply=apply,
     )

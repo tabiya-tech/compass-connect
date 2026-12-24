@@ -106,10 +106,10 @@ async def _link_one(experience: ConversationFlowExperience,
                     country_of_user: Country) -> list[LLMStats]:
     """Link one experience and write its skills and normalized title into it."""
     response = await _call_linker(experience, skill_linker=skill_linker, country_of_user=country_of_user)
-    apply_skills(experience,
-                 top_skills=list(response.top_skills),
-                 remaining_skills=list(response.remaining_skills),
-                 normalized_title=_normalized_title_of(response))
+    _apply_skills(experience,
+                  top_skills=list(response.top_skills),
+                  remaining_skills=list(response.remaining_skills),
+                  normalized_title=_normalized_title_of(response))
     logger.info("Linked experience %s ('%s') to %d top skills.",
                 experience.experience_id, experience.title, len(experience.top_skills))
     return list(response.llm_stats)
@@ -136,11 +136,11 @@ def _normalized_title_of(response: SkillLinkerResponse) -> str | None:
     return response.title_candidates[0] if response.title_candidates else None
 
 
-def apply_skills(experience: ConversationFlowExperience,
-                 *,
-                 top_skills: list[SkillEntity],
-                 remaining_skills: list[SkillEntity],
-                 normalized_title: str | None) -> None:
+def _apply_skills(experience: ConversationFlowExperience,
+                  *,
+                  top_skills: list[SkillEntity],
+                  remaining_skills: list[SkillEntity],
+                  normalized_title: str | None) -> None:
     """Write the linker's result into an experience and mark it linked."""
     experience.top_skills = top_skills
     experience.remaining_skills = remaining_skills
@@ -171,14 +171,9 @@ async def link_pending_experiences(state: ConversationFlowState,
     :param skill_linker: The linker this deployment is configured with.
     :param country_of_user: The country the skills are linked for.
     """
-    experiences = [
-        experience for experience in (state.find_experience(experience_id)
-                                      for experience_id in state.pending_skill_experience_ids)
-        if experience is not None and not experience.skills_linked
-    ]
     await asyncio.gather(*(_link_and_persist(state.session_id, experience, update_state=update_state,
                                              skill_linker=skill_linker, country_of_user=country_of_user)
-                           for experience in experiences))
+                           for experience in state.pending_skill_experiences))
 
 
 async def _link_and_persist(session_id: int,

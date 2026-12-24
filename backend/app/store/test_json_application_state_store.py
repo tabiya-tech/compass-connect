@@ -148,3 +148,48 @@ async def test_json_store_delete_state(temp_json_dir, mock_application_state):
     # AND the state should no longer be retrievable
     retrieved_state = await store.get_state(mock_application_state.session_id)
     assert retrieved_state is None
+
+
+@pytest.mark.asyncio
+async def test_json_and_in_memory_stores_support_update_state_and_non_overwrite_flow_state(temp_json_dir):
+    """Both JSONApplicationStateStore and InMemoryApplicationStateStore support partial updates and preserve flow state on save_state."""
+    from app.conversation_flows.state import ConversationFlowExperience
+    from app.conversation_flows.state_updates import diff_flow_state, linked_skills_update
+    from app.store.in_memory_application_state_store import InMemoryApplicationStateStore
+
+    for store in (JSONApplicationStateStore(temp_json_dir), InMemoryApplicationStateStore()):
+        # GIVEN a conversation flow session with one experience
+        given_session_id = get_random_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id, conversation_flow_id="compass_lite")
+        given_exp = ConversationFlowExperience(
+            experience_id="exp_0",
+            title="Washing cars",
+            experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
+            ready_for_skill_linking=True,
+        )
+        given_state.conversation_flow_state.experiences.append(given_exp)
+        await store.save_state(given_state)
+
+        # WHEN save_state is called again with a modified flow state
+        given_flow_before = given_state.conversation_flow_state.snapshot()
+        given_state.conversation_flow_state.turn_tracking.questions_used = 42
+        await store.save_state(given_state)
+
+        # THEN save_state does not overwrite the existing flow state
+        actual_after_save = await store.get_state(given_session_id)
+        assert actual_after_save.conversation_flow_state.turn_tracking.questions_used == 0
+
+        # WHEN update_state applies a turn diff and a background linked_skills_update
+        given_turn_update = diff_flow_state(given_flow_before, given_state.conversation_flow_state)
+        assert given_turn_update is not None
+        await store.update_state(given_session_id, [given_turn_update])
+        await store.update_state(
+            given_session_id,
+            [linked_skills_update(given_exp.uuid, top_skills=[], remaining_skills=[], normalized_title="Car Washer")],
+        )
+
+        # THEN both updates are reflected cleanly
+        actual_after_update = await store.get_state(given_session_id)
+        assert actual_after_update.conversation_flow_state.turn_tracking.questions_used == 42
+        assert actual_after_update.conversation_flow_state.experiences[0].skills_linked is True
+        assert actual_after_update.conversation_flow_state.experiences[0].normalized_title == "Car Washer"

@@ -11,6 +11,7 @@ from app.conversations.phase_state_machine import determine_start_phase
 from app.agent.agent_types import AgentInput
 from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import ApplicationState
+from app.conversation_flows.projection import sync_linked_skills_to_explore_state
 from app.conversation_flows.state_updates import diff_flow_state
 from app.conversation_memory.conversation_memory_manager import IConversationMemoryManager
 from app.conversations.reactions.repository import IReactionRepository
@@ -277,6 +278,9 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
 
     async def get_history_by_session_id(self, user_id: str, session_id: int) -> ConversationResponse:
         state = await self._application_state_metrics_recorder.get_state(session_id)
+        if state.conversation_flow_state is not None:
+            sync_linked_skills_to_explore_state(state.conversation_flow_state,
+                                                state.explore_experiences_director_state)
         self._conversation_memory_manager.set_state(state.conversation_memory_manager_state)
         context = await self._conversation_memory_manager.get_conversation_context()
         reactions_for_session = await self._reaction_repository.get_reactions(session_id)

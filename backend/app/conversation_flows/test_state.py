@@ -441,3 +441,22 @@ class TestConversationFlowStateTimestampsAndDocument:
         assert actual_state.experiences[0].title == "Selling tomatoes"
         assert actual_state.created_at is None
         assert actual_state.updated_at is None
+
+    def test_from_document_restores_creation_order_regardless_of_uuid_key_order(self, given_bundle: FlowBundle):
+        # GIVEN a document whose experiences dict has exp_10 and exp_1 before exp_0 (lexicographical UUID order)
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
+        given_exp0 = ConversationFlowExperience(uuid="zzz", experience_id="exp_0", title="First", experience_type="WAGED")
+        given_exp1 = ConversationFlowExperience(uuid="mmm", experience_id="exp_1", title="Second", experience_type="WAGED")
+        given_exp10 = ConversationFlowExperience(uuid="aaa", experience_id="exp_10", title="Eleventh", experience_type="WAGED")
+        given_doc = given_state.to_document()
+        given_doc["experiences"] = {
+            given_exp10.uuid: given_exp10.model_dump(),
+            given_exp1.uuid: given_exp1.model_dump(),
+            given_exp0.uuid: given_exp0.model_dump(),
+        }
+
+        # WHEN deserialized with from_document
+        actual_state = ConversationFlowState.from_document(given_doc)
+
+        # THEN expect creation order (exp_0, exp_1, exp_10) to be restored
+        assert [exp.experience_id for exp in actual_state.experiences] == ["exp_0", "exp_1", "exp_10"]

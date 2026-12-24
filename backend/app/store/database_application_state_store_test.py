@@ -664,25 +664,26 @@ class TestDatabaseApplicationStateStore:
 
         # WHEN a turn snapshots state before running, background linking writes skills concurrently,
         # and then the turn applies its diff
-        flow_before = given_state.conversation_flow_state.snapshot()
+        given_flow_before = given_state.conversation_flow_state.snapshot()
         given_skill = SkillEntity(
             id="s1", UUID="u1", preferredLabel="wash vehicles", altLabels=[], description="",
             score=0.9, skillType="skill/competence",
         )
-        bg_time = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_bg_time = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
         await database_application_state_store.update_state(
             given_session_id,
             [linked_skills_update(given_exp.uuid, top_skills=[given_skill], remaining_skills=[],
-                                  normalized_title="Car Washer", updated_at=bg_time)],
+                                  normalized_title="Car Washer", updated_at=given_bg_time)],
         )
 
         # Turn mutates responsibilities and questions_used on its pre-linking snapshot
         given_state.conversation_flow_state.turn_tracking.questions_used = 2
         given_state.conversation_flow_state.experiences[0].responsibilities.append("Vacuumed carpets")
-        turn_time = datetime(2026, 12, 24, 12, 1, tzinfo=timezone.utc)
-        turn_update = diff_flow_state(flow_before, given_state.conversation_flow_state, updated_at=turn_time)
-        assert turn_update is not None
-        await database_application_state_store.update_state(given_session_id, [turn_update])
+        given_turn_time = datetime(2026, 12, 24, 12, 1, tzinfo=timezone.utc)
+        given_turn_update = diff_flow_state(given_flow_before, given_state.conversation_flow_state,
+                                            updated_at=given_turn_time)
+        assert given_turn_update is not None
+        await database_application_state_store.update_state(given_session_id, [given_turn_update])
 
         # THEN expect BOTH the turn's changes AND the background-linked skills to be preserved
         actual_state = await database_application_state_store.get_state(given_session_id)
@@ -693,7 +694,72 @@ class TestDatabaseApplicationStateStore:
         assert actual_flow.experiences[0].normalized_title == "Car Washer"
         assert [s.preferredLabel for s in actual_flow.experiences[0].top_skills] == ["wash vehicles"]
         assert actual_flow.created_at == given_state.conversation_flow_state.created_at
-        assert actual_flow.updated_at == turn_time
+        assert actual_flow.updated_at == given_turn_time
+
+    @pytest.mark.asyncio
+    async def test_update_state_does_not_clobber_already_linked_skills(
+            self,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a saved experience that was already linked (e.g. by a closing turn)
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_closing_skill = SkillEntity(
+            id="s_close", UUID="u_close", preferredLabel="closing skill", altLabels=[], description="",
+            score=0.95, skillType="skill/competence",
+        )
+        given_exp = ConversationFlowExperience(
+            experience_id="exp_0",
+            title="Washing cars",
+            experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
+            skills_linked=True,
+            top_skills=[given_closing_skill],
+            normalized_title="Closing Title",
+        )
+        given_state.conversation_flow_state.experiences.append(given_exp)
+        await database_application_state_store.save_state(given_state)
+
+        # WHEN a slower background linked_skills_update arrives afterwards
+        given_stale_skill = SkillEntity(
+            id="s_stale", UUID="u_stale", preferredLabel="stale skill", altLabels=[], description="",
+            score=0.8, skillType="skill/competence",
+        )
+        await database_application_state_store.update_state(
+            given_session_id,
+            [linked_skills_update(given_exp.uuid, top_skills=[given_stale_skill], remaining_skills=[],
+                                  normalized_title="Stale Title")],
+        )
+
+        # THEN expect the already-linked closing-turn skills to remain intact
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        actual_exp = actual_state.conversation_flow_state.experiences[0]
+        assert [s.preferredLabel for s in actual_exp.top_skills] == ["closing skill"]
+        assert actual_exp.normalized_title == "Closing Title"
+
+    @pytest.mark.asyncio
+    async def test_update_state_rejects_unknown_collection_and_session_id_override(
+            self,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a session ID
+        given_session_id = generate_new_session_id()
+
+        # WHEN update_state is called with an unknown collection
+        # THEN expect ValueError
+        with pytest.raises(ValueError, match="Unknown state collection"):
+            await database_application_state_store.update_state(
+                given_session_id,
+                [StateUpdate(collection="nonexistent_collection", set_fields={"foo": "bar"})],
+            )
+
+        # WHEN update_state is called with session_id in filter_conditions
+        # THEN expect ValueError
+        with pytest.raises(ValueError, match="session_id"):
+            await database_application_state_store.update_state(
+                given_session_id,
+                [StateUpdate(collection=Collections.CONVERSATION_FLOW_STATE,
+                             set_fields={"finished": True},
+                             filter_conditions={"session_id": 999})],
+            )
 
     @pytest.mark.asyncio
     async def test_update_state_ignores_linked_skills_when_experience_was_removed(
@@ -739,14 +805,14 @@ class TestDatabaseApplicationStateStore:
 
         # WHEN get_state reads the session
         actual_state = await database_application_state_store.get_state(given_session_id)
-        assert len(actual_state.conversation_flow_state.experiences) == 1
 
-        # THEN expect the MongoDB document to have been upgraded to a uuid-keyed dict
-        raw_doc = await in_memory_db.get_collection(Collections.CONVERSATION_FLOW_STATE).find_one(
+        # THEN expect the experience to load and the MongoDB document to be upgraded to a uuid-keyed dict
+        assert len(actual_state.conversation_flow_state.experiences) == 1
+        actual_raw_doc = await in_memory_db.get_collection(Collections.CONVERSATION_FLOW_STATE).find_one(
             {"session_id": given_session_id}
         )
-        assert isinstance(raw_doc["experiences"], dict)
-        assert given_exp.uuid in raw_doc["experiences"]
+        assert isinstance(actual_raw_doc["experiences"], dict)
+        assert given_exp.uuid in actual_raw_doc["experiences"]
 
         # AND expect subsequent dot-path update_state() calls to succeed
         await database_application_state_store.update_state(
@@ -754,5 +820,5 @@ class TestDatabaseApplicationStateStore:
             [StateUpdate(collection=Collections.CONVERSATION_FLOW_STATE,
                          set_fields={f"experiences.{given_exp.uuid}.skills_linked": True})],
         )
-        reloaded = await database_application_state_store.get_state(given_session_id)
-        assert reloaded.conversation_flow_state.experiences[0].skills_linked is True
+        actual_reloaded = await database_application_state_store.get_state(given_session_id)
+        assert actual_reloaded.conversation_flow_state.experiences[0].skills_linked is True

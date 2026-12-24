@@ -14,43 +14,16 @@ from app.agent.recommender_advisor_agent import RecommenderAdvisorAgentState
 from app.application_state import ApplicationState, ApplicationStateStore, StateUpdate
 from app.conversation_flows.state import ConversationFlowState
 from app.conversation_memory.conversation_memory_types import ConversationMemoryManagerState
+from app.store._utils import (
+    INSERT_ONLY_STATE_PARTS,
+    apply_state_update_to_dict,
+    normalize_state_doc,
+    serialize_state_part,
+)
 
 
-def matches_filter_conditions(doc: dict[str, Any], filter_conditions: dict[str, Any]) -> bool:
-    for path, condition in filter_conditions.items():
-        if isinstance(condition, dict) and "$exists" in condition:
-            current: Any = doc
-            exists = True
-            for part in path.split("."):
-                if isinstance(current, dict) and part in current:
-                    current = current[part]
-                else:
-                    exists = False
-                    break
-            if exists != bool(condition["$exists"]):
-                return False
-    return True
-
-
-def apply_dot_path_set(doc: dict[str, Any], path: str, value: Any) -> None:
-    parts = path.split(".")
-    current = doc
-    for part in parts[:-1]:
-        if part not in current or not isinstance(current[part], dict):
-            current[part] = {}
-        current = current[part]
-    current[parts[-1]] = value
-
-
-def apply_dot_path_unset(doc: dict[str, Any], path: str) -> None:
-    parts = path.split(".")
-    current = doc
-    for part in parts[:-1]:
-        if not isinstance(current, dict) or part not in current:
-            return
-        current = current[part]
-    if isinstance(current, dict):
-        current.pop(parts[-1], None)
+def _json_safe(value):
+    return json.loads(json.dumps(value, default=str))
 
 
 class JSONApplicationStateStore(ApplicationStateStore):
@@ -120,23 +93,27 @@ class JSONApplicationStateStore(ApplicationStateStore):
     async def save_state(self, state: ApplicationState):
         """
         Save a state to a JSON file.
-        Legacy collections overwrite in full; ``conversation_flow_state`` is only written when absent
-        (matching ``DatabaseApplicationStateStore``'s ``$setOnInsert`` semantics).
+        Insert-only state parts are preserved from the existing file when present (matching
+        ``DatabaseApplicationStateStore``'s ``$setOnInsert`` semantics); all other parts overwrite in full.
         :param state: The state to save
         """
         file_path = self._get_file_path(state.session_id)
-        state_dict = json.loads(state.model_dump_json())
-        if state.conversation_flow_state is not None:
-            existing_flow = None
-            if os.path.exists(file_path):
-                with open(file_path, 'r', encoding='utf-8') as f:
-                    existing_flow = json.load(f).get("conversation_flow_state")
-            if existing_flow is not None:
-                state_dict["conversation_flow_state"] = existing_flow
+        existing_dict: dict[str, Any] = {}
+        if os.path.exists(file_path):
+            with open(file_path, 'r', encoding='utf-8') as f:
+                existing_dict = json.load(f)
+
+        state_dict: dict[str, Any] = {"session_id": state.session_id}
+        for field_name in ApplicationState.model_fields:
+            if field_name == "session_id":
+                continue
+            part = getattr(state, field_name)
+            if field_name in INSERT_ONLY_STATE_PARTS and existing_dict.get(field_name) is not None:
+                state_dict[field_name] = existing_dict[field_name]
+            elif part is None:
+                state_dict[field_name] = None
             else:
-                state_dict["conversation_flow_state"] = json.loads(
-                    json.dumps(state.conversation_flow_state.to_document(), default=str)
-                )
+                state_dict[field_name] = _json_safe(serialize_state_part(part))
 
         try:
             self._logger.debug(f"Saving state for session id {state.session_id} to JSON file: {file_path}")
@@ -162,12 +139,11 @@ class JSONApplicationStateStore(ApplicationStateStore):
             target_doc = state_dict.get(update.collection)
             if not isinstance(target_doc, dict):
                 continue
-            if not matches_filter_conditions(target_doc, update.filter_conditions):
-                continue
-            for path, value in update.set_fields.items():
-                apply_dot_path_set(target_doc, path, json.loads(json.dumps(value, default=str)))
-            for path in update.unset_fields:
-                apply_dot_path_unset(target_doc, path)
+            normalized_doc = normalize_state_doc(update.collection, target_doc)
+            if normalized_doc is not target_doc:
+                target_doc = _json_safe(normalized_doc)
+                state_dict[update.collection] = target_doc
+            apply_state_update_to_dict(target_doc, update, serialize_value=_json_safe)
 
         with open(file_path, 'w', encoding='utf-8') as f:
             json.dump(state_dict, f, indent=2)

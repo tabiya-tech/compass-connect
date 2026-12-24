@@ -13,8 +13,6 @@ whose experience was merged away is removed. An experience the person deleted st
 the person makes through ``GET/PATCH /experiences`` while the conversation is still running is
 overwritten by the next turn, because until the interview ends the conversation flow ledger is the source of truth.
 """
-import logging
-
 from app.agent.experience.experience_entity import ExperienceEntity, ResponsibilitiesData
 from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.explore_experiences_agent_director import (
@@ -25,8 +23,6 @@ from app.agent.explore_experiences_agent_director import (
 )
 from app.conversation_flows.skills import timeline_of, work_type_of
 from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
-
-logger = logging.getLogger(__name__)
 
 
 def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,

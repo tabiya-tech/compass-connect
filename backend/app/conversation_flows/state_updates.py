@@ -9,19 +9,16 @@ from datetime import datetime
 from typing import Any
 
 from app.application_state import StateUpdate
-from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState, utc_now
+from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
 from app.server_dependencies.database_collections import Collections
 from app.vector_search.esco_entities import SkillEntity
+from common_libs.time_utilities import get_now, truncate_microseconds
 
-_TOP_LEVEL_DIFF_FIELDS = (
-    "pinned",
-    "turn_tracking",
-    "topic_coverage",
-    "experience_id_counter",
-    "finished",
-    "finish_reason",
+_EXCLUDED_TOP_LEVEL_FIELDS = frozenset({"session_id", "experiences", "created_at", "updated_at"})
+_TOP_LEVEL_DIFF_FIELDS = tuple(
+    field for field in ConversationFlowState.model_fields.keys()
+    if field not in _EXCLUDED_TOP_LEVEL_FIELDS
 )
-
 _EXPERIENCE_FIELDS = tuple(ConversationFlowExperience.model_fields.keys())
 
 
@@ -32,9 +29,10 @@ def diff_flow_state(before: ConversationFlowState,
     """
     Compute the minimal :class:`StateUpdate` to move ``before`` to ``after`` in ``conversation_flow_state``.
 
-    Never emits ``session_id`` or ``created_at``. Only emits ``experiences.<uuid>.<field>`` for fields that
-    actually changed, so skill fields written concurrently by background linking are never overwritten by a
-    turn that did not touch them. Returns ``None`` when nothing changed.
+    Pure function: neither ``before`` nor ``after`` is mutated. Never emits ``session_id`` or ``created_at``.
+    Only emits ``experiences.<uuid>.<field>`` for fields that actually changed, so skill fields written
+    concurrently by background linking are never overwritten by a turn that did not touch them. Returns
+    ``None`` when nothing changed.
     """
     before_dump = before.model_dump()
     after_dump = after.model_dump()
@@ -46,8 +44,8 @@ def diff_flow_state(before: ConversationFlowState,
         if before_dump[field] != after_dump[field]:
             set_fields[field] = after_dump[field]
 
-    before_exps = {exp.uuid: exp.model_dump() for exp in before.experiences}
-    after_exps = {exp.uuid: exp.model_dump() for exp in after.experiences}
+    before_exps = {exp["uuid"]: exp for exp in before_dump["experiences"]}
+    after_exps = {exp["uuid"]: exp for exp in after_dump["experiences"]}
 
     for exp_uuid, after_exp in after_exps.items():
         before_exp = before_exps.get(exp_uuid)
@@ -65,9 +63,7 @@ def diff_flow_state(before: ConversationFlowState,
     if not set_fields and not unset_fields:
         return None
 
-    now = updated_at or utc_now()
-    after.updated_at = now
-    set_fields["updated_at"] = now
+    set_fields["updated_at"] = updated_at or truncate_microseconds(get_now())
 
     return StateUpdate(
         collection=Collections.CONVERSATION_FLOW_STATE,
@@ -85,14 +81,15 @@ def linked_skills_update(experience_uuid: str,
     """
     Build an atomic :class:`StateUpdate` writing background-linked skills for one experience.
 
-    Guarded by ``experiences.<uuid>: {$exists: True}`` so a late result for an experience that was merged
-    away or belongs to a reset session is a safe no-op.
+    Guarded by ``experiences.<uuid>: {$exists: True}`` and ``experiences.<uuid>.skills_linked: False`` so a
+    late result for an experience that was merged away, belongs to a reset session, or was already linked
+    (e.g. by a closing turn) is a safe no-op.
     """
     set_fields: dict[str, Any] = {
         f"experiences.{experience_uuid}.top_skills": [skill.model_dump() for skill in top_skills],
         f"experiences.{experience_uuid}.remaining_skills": [skill.model_dump() for skill in remaining_skills],
         f"experiences.{experience_uuid}.skills_linked": True,
-        "updated_at": updated_at or utc_now(),
+        "updated_at": updated_at or truncate_microseconds(get_now()),
     }
     if normalized_title:
         set_fields[f"experiences.{experience_uuid}.normalized_title"] = normalized_title
@@ -100,5 +97,8 @@ def linked_skills_update(experience_uuid: str,
     return StateUpdate(
         collection=Collections.CONVERSATION_FLOW_STATE,
         set_fields=set_fields,
-        filter_conditions={f"experiences.{experience_uuid}": {"$exists": True}},
+        filter_conditions={
+            f"experiences.{experience_uuid}": {"$exists": True},
+            f"experiences.{experience_uuid}.skills_linked": False,
+        },
     )
