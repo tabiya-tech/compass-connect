@@ -14,6 +14,7 @@ import logging
 from app.agent.agent_types import AgentInput, LLMStats
 from app.agent.skill_linker.linker import ISkillLinker
 from app.conversation_flows.config.loader import FlowBundle
+from app.conversation_flows.config.schemas import FlowConfig
 from app.conversation_flows.protocols import Extractor, FlowPlanner, Interviewer, SemanticGuardrails, Transcript
 from app.conversation_flows.skills import link_experiences
 from app.conversation_flows.stages import guardrails
@@ -55,7 +56,7 @@ RETRY_FEEDBACK: dict[str, str] = {
     guardrails.CLARIFY_ASKS_MORE_THAN_TYPE_VIOLATION:
         "Your previous answer asked about more than what kind of work it was. Ask only that.",
     guardrails.DEPTH_OFF_TARGET_VIOLATION:
-        "Your previous answer asked about another experience, or about something already recorded. Ask about a "
+        "Your previous answer asked about another experience, or about a task already recorded. Ask about a "
         "part of this experience that is not recorded yet.",
 }
 """What the Interviewer is told on a retry, per violation Stage 6 found."""
@@ -260,7 +261,7 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
         failed = output is None
         message = output.message if output is not None else ""
         result = guardrails.verify(message, directive=directive, state=state, flow=self._flow)
-        if self._semantic_guardrails is not None and _needs_semantic_check(directive, result):
+        if self._semantic_guardrails is not None and _needs_semantic_check(directive, result, self._flow):
             violations, check_stats = await self._semantic_guardrails.check(state=state,
                                                                             directive=directive,
                                                                             transcript=transcript,
@@ -336,11 +337,15 @@ def _retry_feedback(violations: list[str]) -> str:
                     for violation in violations)
 
 
-def _needs_semantic_check(directive: NextDirective, result: GuardrailResult) -> bool:
+def _needs_semantic_check(directive: NextDirective, result: GuardrailResult, flow: FlowConfig) -> bool:
     """
     Whether a draft the deterministic checks let through also goes to the semantic ones.
 
     A fixed move carries its wording from the YAML, so there is nothing to check. Neither is there when ``verify``
-    already rejected the draft, or replaced it with the closing text because the question budget ran out.
+    already rejected the draft, or replaced it with the closing text because the question budget ran out. That
+    replacement keeps the action of a closing move, so it is told apart by its text.
     """
-    return directive.ask_mode != "fixed" and not result.violations and result.action == directive.action
+    return (directive.ask_mode != "fixed"
+            and not result.violations
+            and result.action == directive.action
+            and result.message != flow.closing.text)

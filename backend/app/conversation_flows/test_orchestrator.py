@@ -455,6 +455,31 @@ class TestSemanticGuardrails:
         assert not given_checks.drafts
 
     @pytest.mark.asyncio
+    async def test_the_closing_text_put_in_place_of_a_closing_that_asks_something_is_not_checked(self):
+        # GIVEN a flow with an adapted closing, one topic, no depth phase, and a budget of one question
+        given_flow = make_bundle().flow.config
+        given_bundle = make_bundle(
+            closing=given_flow.closing.model_copy(update={"ask_mode": "adapted"}),
+            topics=given_flow.topics[:1],
+            depth=given_flow.depth.model_copy(update={"enabled": False}),
+            strategy=given_flow.strategy.model_copy(update={"max_questions": 1, "reserve_questions_after_topics": None}))
+        # AND an Interviewer that drafts a question every time, the closing included, and checks on every draft
+        given_checks = ScriptedSemanticGuardrails()
+        given_interview = _Interview(given_bundle, semantic_guardrails=given_checks)
+        await given_interview.open()
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+
+        # WHEN the person has nothing more to add, with no question left in the budget
+        await given_interview.say("That is all", fake_extraction(intent="NO_MORE_INFO"))
+
+        # THEN expect the closing to be the flow's own text, put in place of the drafted question
+        assert given_interview.traces[-1].directive.action == "CLOSE"
+        assert given_interview.traces[-1].guardrail.message == given_flow.closing.text
+        # AND expect that text not to have been checked, as it comes from the flow
+        assert given_flow.closing.text not in given_checks.drafts
+
+    @pytest.mark.asyncio
     async def test_a_draft_the_deterministic_checks_rejected_is_not_checked(
             self, given_bundle_with_a_fixed_opener: FlowBundle):
         # GIVEN an Interviewer whose first adapted draft is empty, and checks on every draft

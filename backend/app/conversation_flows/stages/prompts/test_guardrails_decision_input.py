@@ -205,6 +205,35 @@ class TestQuestions:
         # THEN expect no question-count check
         assert guardrails.SEVERAL_QUESTIONS_VIOLATION not in actual_asked
 
+    def test_the_question_count_allows_what_the_guidance_of_the_move_asks_for(self):
+        # GIVEN a clarification whose guidance asks for two things in one question
+        given_directive = _directive("CLARIFY_TYPE").model_copy(update={
+            "guidance_override": "Ask whether the person was paid and whose business it was."})
+
+        # WHEN the questions are built
+        actual_questions = guardrails_decision_input.questions(state=_state(), directive=given_directive,
+                                                               guardrails_config=GuardrailsConfig(),
+                                                               language=A_LANGUAGE)
+
+        # THEN expect the question-count check to leave out what the guidance asks for
+        actual_count_check = next(question for question in actual_questions
+                                  if question.id == guardrails.SEVERAL_QUESTIONS_VIOLATION)
+        assert "beyond what the guidance for this move asks for" in actual_count_check.question
+
+    def test_the_question_count_of_a_move_without_guidance_allows_nothing_more(self):
+        # GIVEN a depth move with no guidance of its own
+        given_directive = _directive()
+
+        # WHEN the questions are built
+        actual_questions = guardrails_decision_input.questions(state=_state(), directive=given_directive,
+                                                               guardrails_config=GuardrailsConfig(),
+                                                               language=A_LANGUAGE)
+
+        # THEN expect the question-count check to say nothing about guidance
+        actual_count_check = next(question for question in actual_questions
+                                  if question.id == guardrails.SEVERAL_QUESTIONS_VIOLATION)
+        assert "guidance" not in actual_count_check.question
+
     def test_repeats_are_not_checked_when_the_flow_allows_them(self):
         # GIVEN a flow that does not prevent repeated questions
         given_config = GuardrailsConfig(prevent_repeat_questions=False)

@@ -1,7 +1,7 @@
 # Your role
 
-An interviewer drafted the next message of a conversation in which a person describes the work they have
-done. Before it is sent, you check the draft against the interviewer's rules. Judge only the draft.
+An interviewer drafted the next message of a conversation in which a person describes their experience.
+Before it is sent, you check the draft against the interviewer's rules. Judge only the draft.
 
 # Language
 

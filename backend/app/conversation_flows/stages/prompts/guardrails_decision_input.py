@@ -23,8 +23,8 @@ from common_libs.llm.decision_models import YesNoQuestion
 _ROLE = dedent("""\
     # Your role
 
-    An interviewer drafted the next message of a conversation in which a person describes the work they have
-    done. Before it is sent, you check the draft against the interviewer's rules. Judge only the draft.""")
+    An interviewer drafted the next message of a conversation in which a person describes their experience.
+    Before it is sent, you check the draft against the interviewer's rules. Judge only the draft.""")
 
 _MOVE_RULES: dict[DirectiveAction, tuple[str, str]] = {
     "CLOSE": (guardrails.CLOSE_ASKS_SOMETHING_VIOLATION,
@@ -104,9 +104,12 @@ def questions(*,
                                             "already asked, even in other words?"))
 
     if guardrails_config.max_questions_per_message == 1 and directive.action != "CLOSE":
+        # The guidance of a move may ask for two things in one question on purpose, such as clarifying a type
+        # by asking whether the person was paid and whose business it was.
+        beyond_guidance = ", beyond what the guidance for this move asks for" if directive.guidance_override else ""
         asked.append(YesNoQuestion(id=guardrails.SEVERAL_QUESTIONS_VIOLATION,
-                                   question="Does the draft ask the person for more than one distinct thing, even "
-                                            "within a single question?"))
+                                   question=f"Does the draft ask the person for more than one distinct thing, even "
+                                            f"within a single question{beyond_guidance}?"))
 
     move_rule = _MOVE_RULES.get(directive.action)
     if move_rule is not None and (directive.action != "ASK_TOPIC" or directive.base_text):
