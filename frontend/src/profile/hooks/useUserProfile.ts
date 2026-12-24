@@ -3,6 +3,8 @@ import { ReconnectVersionContext } from "src/app/isOnlineProvider/IsOnlineProvid
 import { fetchSkills } from "./utils/fetchSkills";
 import { Experience, Skill } from "src/experiences/experienceService/experiences.types";
 import ExperienceService from "src/experiences/experienceService/experienceService";
+import { isSessionLinkingSkills } from "src/experiences/ExperiencesDrawerProvider";
+import { routerPaths } from "src/app/routerPaths";
 import UserPreferencesStateService from "src/userPreferences/UserPreferencesStateService";
 import authenticationStateService from "src/auth/services/AuthenticationState.service";
 import UserMeService from "src/userMe/UserMeService";
@@ -66,7 +68,17 @@ export interface UseUserProfileResult {
 export const useUserProfile = (): UseUserProfileResult => {
   const reconnectVersion = useContext(ReconnectVersionContext);
   const [profileRefreshVersion, setProfileRefreshVersion] = useState(0);
-  const healedSessionIdsRef = useRef<Set<number>>(new Set());
+  const healedSessionKeysRef = useRef<Set<string>>(new Set());
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    healedSessionKeysRef.current.clear();
+  }, [reconnectVersion]);
   // Individual loading states
   const [isLoadingSecurity, setIsLoadingSecurity] = useState(true);
   const [isLoadingPreferences, setIsLoadingPreferences] = useState(true);
@@ -255,24 +267,51 @@ export const useUserProfile = (): UseUserProfileResult => {
       }
 
       // Heal-on-read: if any session has experiences still in LINKING_RANKING, link them in the
-      // background (at most once per session per mount) and refresh profile skills once done.
+      // background and refresh only skills once done (without flashing isLoadingProfile).
+      // Skip sessions already being linked or the active session while on /chat (handled by Chat).
       if (skillsResult.status === "fulfilled") {
-        const pendingSessions = (skillsResult.value.sessionsPendingSkillLinking ?? []).filter(
-          (sessionId) => !healedSessionIdsRef.current.has(sessionId)
-        );
-        if (pendingSessions.length > 0) {
-          pendingSessions.forEach((sessionId) => healedSessionIdsRef.current.add(sessionId));
+        const activeSessionId = UserPreferencesStateService.getInstance().getActiveSessionId();
+        const isOnChatPage = typeof window !== "undefined" && window.location.pathname === routerPaths.SKILLS_INTERESTS;
+        const pendingBySession = skillsResult.value.pendingSkillLinkingBySession ?? {};
+        const pendingEntries = (skillsResult.value.sessionsPendingSkillLinking ?? [])
+          .filter((sessionId) => {
+            if (isSessionLinkingSkills(sessionId)) return false;
+            if (isOnChatPage && sessionId === activeSessionId) return false;
+            return true;
+          })
+          .map((sessionId) => {
+            const pendingUuids = pendingBySession[sessionId] ?? [];
+            const healKey = `${sessionId}:${[...pendingUuids].sort().join(",")}`;
+            return { sessionId, healKey };
+          })
+          .filter(({ healKey }) => !healedSessionKeysRef.current.has(healKey));
+
+        if (pendingEntries.length > 0) {
+          pendingEntries.forEach(({ healKey }) => healedSessionKeysRef.current.add(healKey));
           void (async () => {
             const results = await Promise.allSettled(
-              pendingSessions.map((sessionId) => ExperienceService.getInstance().linkSkills(sessionId))
+              pendingEntries.map(({ sessionId }) => ExperienceService.getInstance().linkSkills(sessionId))
             );
             results.forEach((result, index) => {
               if (result.status === "rejected") {
-                console.error(`Failed to link pending skills for session ${pendingSessions[index]}:`, result.reason);
+                healedSessionKeysRef.current.delete(pendingEntries[index].healKey);
+                console.error(
+                  `Failed to link pending skills for session ${pendingEntries[index].sessionId}:`,
+                  result.reason
+                );
               }
             });
-            if (results.some((result) => result.status === "fulfilled")) {
-              refreshProfileData();
+            if (results.some((result) => result.status === "fulfilled") && isMountedRef.current) {
+              try {
+                const refreshedSkills = await fetchSkills();
+                if (!isMountedRef.current) return;
+                setSkills(refreshedSkills.workSkills);
+                setTotalExperiences(refreshedSkills.totalExperiences ?? 0);
+                setExploredExperiences(refreshedSkills.exploredExperiences ?? 0);
+                setExperiences(refreshedSkills.experiences ?? []);
+              } catch (error) {
+                console.error("Failed to refresh skills after healing:", error);
+              }
             }
           })();
         }
@@ -283,7 +322,7 @@ export const useUserProfile = (): UseUserProfileResult => {
     };
 
     fetchProfileAndSkills();
-  }, [profileRefreshVersion, reconnectVersion, refreshProfileData]);
+  }, [profileRefreshVersion, reconnectVersion]);
 
   const fetchProgress = useCallback(async (opts: { setLoading: boolean } = { setLoading: true }) => {
     if (!authenticationStateService.getInstance().getUser()) {

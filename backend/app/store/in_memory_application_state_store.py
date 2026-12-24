@@ -44,20 +44,27 @@ class InMemoryApplicationStateStore(ApplicationStateStore):
                     setattr(stored, part_name, existing_part.model_copy(deep=True))
         self._store[state.session_id] = stored
 
-    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
         """Apply targeted partial updates to an in-memory session state."""
+        if not updates:
+            return []
         state = self._store.get(session_id)
         if state is None:
-            return
+            return [False] * len(updates)
+        results: list[bool] = []
         for update in updates:
             if update.collection == "session_id" or update.collection not in ApplicationState.model_fields:
                 raise ValueError(f"Unknown state collection: {update.collection!r}")
             part = getattr(state, update.collection)
             if part is None:
+                results.append(False)
                 continue
             doc = serialize_state_part(part)
-            if apply_state_update_to_dict(doc, update):
+            matched = apply_state_update_to_dict(doc, update)
+            if matched:
                 setattr(state, update.collection, deserialize_state_part(type(part), doc))
+            results.append(matched)
+        return results
 
     async def delete_state(self, session_id: int) -> None:
         """

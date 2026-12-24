@@ -238,7 +238,7 @@ describe("ReportDrawerContent", () => {
     // THEN expect the extracting skills indicator and skeleton chips to be displayed
     expect(screen.getByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING)).toBeInTheDocument();
     expect(screen.getByText("Extracting skills…")).toBeInTheDocument();
-    expect(screen.getAllByTestId("linking-skeleton-chip")).toHaveLength(3);
+    expect(screen.getAllByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING_SKELETON_CHIP)).toHaveLength(3);
     // AND expect No skills yet not to be displayed
     expect(screen.queryByText("No skills discovered yet")).not.toBeInTheDocument();
   });

@@ -43,6 +43,8 @@ export interface ExperiencesDrawerProps {
   conversationConductedAt: string | null;
   onExperiencesUpdated: () => Promise<void>;
   isLinkingSkills?: boolean;
+  linkingSkillsFailed?: boolean;
+  onRetryLinkSkills?: () => void;
 }
 
 export enum CloseEventName {
@@ -62,6 +64,8 @@ export const DATA_TEST_ID = {
   RESTORE_DELETED_EXPERIENCES_LINK: `restore-deleted-experiences-link-${uniqueId}`,
   PERSONAL_INFORMATION_TITLE: `personal-information-title-${uniqueId}`,
   LINKING_SKILLS_STATUS: `linking-skills-status-${uniqueId}`,
+  LINKING_SKILLS_FAILED: `linking-skills-failed-${uniqueId}`,
+  RETRY_LINKING_SKILLS_BUTTON: `retry-linking-skills-button-${uniqueId}`,
 };
 
 const emptyIfNotAvailable = (value: string | null | undefined): string =>
@@ -75,6 +79,8 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
   conversationConductedAt,
   onExperiencesUpdated,
   isLinkingSkills = false,
+  linkingSkillsFailed = false,
+  onRetryLinkSkills,
 }) => {
   const theme = useTheme();
   const { enqueueSnackbar } = useSnackbar();
@@ -301,10 +307,13 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
     [isLinkingSkills, sortedExperiences]
   );
 
-  // Disable download button if no explored experiences are available or skills are still being finalized
+  const showLinkingError = linkingSkillsFailed && !isLinkingSkills;
+  const showLinkingInProgress = !showLinkingError && hasLinkingExperiences;
+
+  // Disable download button if no explored experiences are available or skills are still being finalized / failed to link
   const disableDownloadButton = useMemo(
-    () => exploredExperiences.length < 1 || hasLinkingExperiences,
-    [exploredExperiences.length, hasLinkingExperiences]
+    () => exploredExperiences.length < 1 || hasLinkingExperiences || linkingSkillsFailed,
+    [exploredExperiences.length, hasLinkingExperiences, linkingSkillsFailed]
   );
 
   const renderDrawerContent = () => {
@@ -371,7 +380,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     conversationConductedAt={conversationConductedAt}
                     disabled={disableDownloadButton}
                     disabledTooltip={
-                      hasLinkingExperiences
+                      hasLinkingExperiences || linkingSkillsFailed
                         ? t("experiences.experiencesDrawer.linkingSkillsDownloadDisabled")
                         : undefined
                     }
@@ -393,17 +402,42 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                 />
               </Box>
             </Box>
-            {hasLinkingExperiences && (
+            {showLinkingInProgress && (
               <Box
+                role="status"
+                aria-live="polite"
                 display="flex"
                 alignItems="center"
                 gap={theme.fixedSpacing(theme.tabiyaSpacing.xs)}
                 data-testid={DATA_TEST_ID.LINKING_SKILLS_STATUS}
               >
-                <CircularProgress size={16} />
+                <CircularProgress size={16} aria-hidden="true" />
                 <Typography variant="body2" color="text.secondary">
                   {t("experiences.experiencesDrawer.linkingSkillsInProgress")}
                 </Typography>
+              </Box>
+            )}
+            {showLinkingError && (
+              <Box
+                role="alert"
+                display="flex"
+                alignItems="center"
+                flexWrap="wrap"
+                gap={theme.fixedSpacing(theme.tabiyaSpacing.xs)}
+                data-testid={DATA_TEST_ID.LINKING_SKILLS_FAILED}
+              >
+                <Typography variant="body2" color="error">
+                  {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsFailed")}
+                </Typography>
+                {onRetryLinkSkills && (
+                  <CustomLink
+                    onClick={onRetryLinkSkills}
+                    disableWhenOffline
+                    data-testid={DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON}
+                  >
+                    {t("chat.chatMessage.conversationConclusionFooter.tryAgain")}
+                  </CustomLink>
+                )}
               </Box>
             )}
           </Box>

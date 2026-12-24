@@ -62,7 +62,7 @@ def _create_test_client_with_mocks(auth) -> TestClientWithMocks:
         async def get_deleted_experiences_by_session_id(self, session_id: int):
             raise NotImplementedError
 
-        async def link_pending_skills(self, session_id: int, skill_linker, experience_id: str | None = None):
+        async def link_pending_skills(self, session_id: int, skill_linker):
             raise NotImplementedError
 
         async def update_experience(self, user_id: str, session_id: int, experience_uuid: str, update_payload):
@@ -843,29 +843,7 @@ class TestLinkSkillsRoute:
         # AND expect the service to have linked the session's skills
         mocked_service.link_pending_skills.assert_awaited_once()
         assert mocked_service.link_pending_skills.await_args.args[0] == given_session_id
-        assert mocked_service.link_pending_skills.await_args.kwargs == {"experience_id": None}
-
-    @pytest.mark.asyncio
-    async def test_forwards_optional_experience_id_query_param(
-            self, authenticated_client_with_mocks: TestClientWithMocks,
-            setup_application_config: ApplicationConfig):  # pylint: disable=unused-argument
-        client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
-        # GIVEN a session the user owns
-        given_session_id = get_random_session_id()
-        mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
-            return_value=get_mock_user_preferences(given_session_id))
-        mocked_service.link_pending_skills = AsyncMock(return_value=None)
-
-        # WHEN the frontend requests linking for a specific experience_id
-        response = client.post(
-            f"/conversations/{given_session_id}/experiences/link-skills",
-            params={"experience_id": "exp_0"},
-        )
-
-        # THEN expect no content and the experience_id forwarded to the service
-        assert response.status_code == HTTPStatus.NO_CONTENT
-        mocked_service.link_pending_skills.assert_awaited_once()
-        assert mocked_service.link_pending_skills.await_args.kwargs == {"experience_id": "exp_0"}
+        assert mocked_service.link_pending_skills.await_args.kwargs == {}
 
     @pytest.mark.asyncio
     async def test_links_in_the_language_of_the_conversation(self, authenticated_client_with_mocks: TestClientWithMocks,

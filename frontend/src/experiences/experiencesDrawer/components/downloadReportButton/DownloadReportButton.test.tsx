@@ -3,6 +3,7 @@ import "src/_test_utilities/consoleMock";
 
 import { render, screen } from "src/_test_utilities/test-utils";
 import i18n from "src/i18n/i18n";
+import HelpTip from "src/theme/HelpTip/HelpTip";
 import DownloadReportButton, {
   DATA_TEST_ID,
 } from "src/experiences/experiencesDrawer/components/downloadReportButton/DownloadReportButton";
@@ -97,5 +98,22 @@ describe("DownloadReportButton", () => {
     expect(console.warn).not.toHaveBeenCalled();
     // AND to match the snapshot
     expect(downloadReportButtonContainer).toMatchSnapshot();
+  });
+
+  test("should pass custom disabledTooltip to HelpTip when disabled is true", () => {
+    // GIVEN a custom disabledTooltip message
+    const givenDisabledTooltip = "Your skills are still being finalized.";
+
+    // WHEN the component is rendered as disabled with the custom tooltip
+    render(
+      <DownloadReportButton disabled={true} disabledTooltip={givenDisabledTooltip} notifyOnDownloadPdf={jest.fn()} />
+    );
+
+    // THEN expect HelpTip to be rendered with the custom tooltip text
+    expect(screen.getByTestId(DATA_TEST_ID.DOWNLOAD_REPORT_HELP_TIP)).toBeInTheDocument();
+    expect(HelpTip).toHaveBeenLastCalledWith(expect.objectContaining({ children: givenDisabledTooltip }), {});
+    // AND expect no errors or warnings to have occurred
+    expect(console.error).not.toHaveBeenCalled();
+    expect(console.warn).not.toHaveBeenCalled();
   });
 });

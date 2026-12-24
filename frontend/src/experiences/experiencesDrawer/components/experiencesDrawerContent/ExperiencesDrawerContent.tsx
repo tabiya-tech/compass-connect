@@ -33,7 +33,25 @@ export const DATA_TEST_ID = {
   EXPERIENCES_DRAWER_RESTORE_TO_ORIGINAL_BUTTON: `experiences-drawer-restore-to-original-button-${uniqueId}`,
   RESTORE_EXPERIENCE_BUTTON: `restore-experience-button-${uniqueId}`,
   EXPERIENCES_DRAWER_SKILLS_LINKING: `experiences-drawer-skills-linking-${uniqueId}`,
+  EXPERIENCES_DRAWER_SKILLS_LINKING_SKELETON_CHIP: `experiences-drawer-skills-linking-skeleton-chip-${uniqueId}`,
 };
+
+const SKELETON_CHIP_WIDTHS = [120, 150, 100];
+
+const SkeletonChips: React.FC<{ testId: string }> = ({ testId }) => (
+  <Box display="flex" flexWrap="wrap" gap={2}>
+    {SKELETON_CHIP_WIDTHS.map((width) => (
+      <Skeleton
+        key={width}
+        variant="rounded"
+        width={width}
+        height={32}
+        sx={{ borderRadius: 16 }}
+        data-testid={testId}
+      />
+    ))}
+  </Box>
+);
 
 export const MENU_ITEM_ID = {
   EDIT: `experiences-drawer-menu-item-edit-${uniqueId}`,
@@ -216,24 +234,19 @@ const ExperiencesDrawerContent: React.FC<ExperienceProps> = ({ experience, onEdi
             width="100%"
             data-testid={DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING}
           >
-            <Box display="flex" alignItems="center" gap={1}>
-              <CircularProgress size={14} />
+            <Box
+              role="status"
+              aria-live="polite"
+              display="flex"
+              alignItems="center"
+              gap={theme.fixedSpacing(theme.tabiyaSpacing.xs)}
+            >
+              <CircularProgress size={14} aria-hidden="true" />
               <Typography variant="body2" color="text.secondary">
                 {t("experiences.experiencesDrawer.components.experiencesDrawerContent.extractingSkills")}
               </Typography>
             </Box>
-            <Box display="flex" flexWrap="wrap" gap={2}>
-              {[120, 150, 100].map((width) => (
-                <Skeleton
-                  key={width}
-                  variant="rounded"
-                  width={width}
-                  height={32}
-                  sx={{ borderRadius: 16 }}
-                  data-testid="linking-skeleton-chip"
-                />
-              ))}
-            </Box>
+            <SkeletonChips testId={DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING_SKELETON_CHIP} />
           </Box>
         ) : formattedSkills.length === 0 ? (
           <Typography>{t("experiences.experiencesDrawer.components.experiencesDrawerContent.noSkillsYet")}</Typography>
@@ -288,18 +301,7 @@ export const LoadingExperienceDrawerContent = () => {
             <Skeleton variant="text" width={90} sx={{ minHeight: 24 }} data-testid="skeleton-text" />
             <Skeleton variant="circular" width={20} height={20} data-testid="skeleton-icon" />
           </Box>
-          <Box display="flex" flexWrap="wrap" gap={2}>
-            {[120, 150, 100].map((width) => (
-              <Skeleton
-                key={width}
-                variant="rounded"
-                width={width}
-                height={32}
-                sx={{ borderRadius: 16 }}
-                data-testid="skeleton-chip"
-              />
-            ))}
-          </Box>
+          <SkeletonChips testId="skeleton-chip" />
         </Box>
       </Grid>
     </Grid>

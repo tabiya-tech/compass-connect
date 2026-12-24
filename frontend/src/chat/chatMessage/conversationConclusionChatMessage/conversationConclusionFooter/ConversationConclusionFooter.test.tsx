@@ -518,27 +518,44 @@ describe("ConversationConclusionFooter", () => {
       // WHEN the component is rendered while skills are being linked
       renderWithChatProvider({ isLinkingSkills: true });
 
-      // THEN expect the linking loading indicator to be displayed
-      expect(screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_LOADING)).toBeInTheDocument();
+      // THEN expect the linking loading indicator to be displayed with status role
+      const actualLoading = screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_LOADING);
+      expect(actualLoading).toBeInTheDocument();
+      expect(actualLoading).toHaveAttribute("role", "status");
+      expect(actualLoading).toHaveAttribute("aria-live", "polite");
       // AND expect the view CV link not to be displayed
       expect(screen.queryByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_BUTTON)).not.toBeInTheDocument();
-      // AND expect the customer satisfaction rating and create account link to remain visible
+      // AND expect the customer satisfaction rating and create account link to remain visible with space before CTA
       expect(
         screen.getByTestId(CUSTOMER_SATISFACTION_RATING_DATA_TEST_ID.CUSTOMER_SATISFACTION_RATING_CONTAINER)
       ).toBeInTheDocument();
+      const actualCreateAccountMessage = screen.getByTestId(DATA_TEST_ID.CREATE_ACCOUNT_MESSAGE);
+      expect(actualCreateAccountMessage).toBeInTheDocument();
       expect(screen.getByTestId(DATA_TEST_ID.CREATE_ACCOUNT_LINK)).toBeInTheDocument();
+      const actualFooterContainer = screen.getByTestId(DATA_TEST_ID.CONVERSATION_CONCLUSION_FOOTER_CONTAINER);
+      expect(actualFooterContainer.textContent).toContain("… If you would like");
       // AND expect no errors or warnings
       expect(console.error).not.toHaveBeenCalled();
       expect(console.warn).not.toHaveBeenCalled();
     });
 
     test("should show retry message and invoke retryLinkPendingSkills when skill linking failed", async () => {
-      // GIVEN skill linking has failed and is no longer in progress
+      // GIVEN an anonymous user and skill linking has failed
+      (authenticationStateService.getInstance as jest.Mock).mockReturnValue({
+        getUser: () => ({ name: null, email: null }),
+      });
+
+      // WHEN the component is rendered with linkingSkillsFailed=true and isLinkingSkills=false
       renderWithChatProvider({ isLinkingSkills: false, linkingSkillsFailed: true });
 
-      // THEN expect the retry message to be displayed instead of the CV link
-      expect(screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_FAILED)).toBeInTheDocument();
+      // THEN expect the retry message to be displayed with alert role instead of the CV link
+      const actualFailed = screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_FAILED);
+      expect(actualFailed).toBeInTheDocument();
+      expect(actualFailed).toHaveAttribute("role", "alert");
       expect(screen.queryByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_BUTTON)).not.toBeInTheDocument();
+      // AND expect whitespace separating the retry link from the create account CTA
+      const actualFooterContainer = screen.getByTestId(DATA_TEST_ID.CONVERSATION_CONCLUSION_FOOTER_CONTAINER);
+      expect(actualFooterContainer.textContent).toContain("Try again If you would like");
 
       // WHEN the user clicks Try again
       await userEvent.click(screen.getByTestId(DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON));

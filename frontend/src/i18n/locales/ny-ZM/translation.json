@@ -198,7 +198,7 @@
         "feedbackInProgressPrefix": "Chonde",
         "feedbackInProgressLinkText": "Kwaniritsani Nkhani yanu",
         "feedbackInProgressSuffix": "kuti tithandize kukonza chitukuko chanu!",
-        "linkingSkillsInProgress": "Tikumalizitsa luso lanu lomaliza…",
+        "linkingSkillsInProgress": "Tikuphatikiza luso lanu lomaliza…",
         "linkingSkillsFailed": "Sitinathe kumaliza kutulutsa luso lanu lonse.",
         "tryAgain": "Yesaninso"
       },
@@ -574,7 +574,7 @@
           "topSkillsHelp": "Dinani nzeru kuti muone zambiri.",
           "noSkillsYet": "Palibe nzeru zinapezeka pano",
           "untitled": "Bila mutu!",
-          "extractingSkills": "Kutulutsa luso…"
+          "extractingSkills": "Tikutulutsa luso…"
         },
         "skillPopover": {
           "alsoKnownAs": "Ponso amadziwika ngati:"

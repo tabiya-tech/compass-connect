@@ -18,7 +18,6 @@ import UserPreferencesStateService from "src/userPreferences/UserPreferencesStat
 import { ConversationResponse } from "./ChatService/ChatService.types";
 import { Backdrop } from "src/theme/Backdrop/Backdrop";
 import { DiveInPhase } from "src/experiences/experienceService/experiences.types";
-import ExperienceService from "src/experiences/experienceService/experienceService";
 import InactiveBackdrop from "src/theme/Backdrop/InactiveBackdrop";
 import ConfirmModalDialog from "src/theme/confirmModalDialog/ConfirmModalDialog";
 import { ChatError, MetricsError } from "src/error/commonErrors";
@@ -93,6 +92,10 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
   const [activeSessionId, setActiveSessionId] = useState<number | null>(
     UserPreferencesStateService.getInstance().getActiveSessionId()
   );
+  const activeSessionIdRef = useRef<number | null>(activeSessionId);
+  useEffect(() => {
+    activeSessionIdRef.current = activeSessionId;
+  }, [activeSessionId]);
   const [currentUserId] = useState<string | null>(authenticationStateService.getInstance().getUser()?.id ?? null);
   const [currentPhase, setCurrentPhase] = useState<CurrentPhase>(defaultCurrentPhase);
   const [sidebarRefreshToken, setSidebarRefreshToken] = useState(0);
@@ -110,8 +113,10 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
     fetchExperiences,
     openExperiencesDrawer,
     setConversationConductedAt,
-    isDrawerOpen,
-    setIsLinkingSkills: setDrawerIsLinkingSkills,
+    isLinkingSkills,
+    linkingSkillsFailed,
+    linkPendingSkills: linkPendingSkillsInProvider,
+    resetLinkingSkillsState,
   } = useExperiencesDrawer();
   const { registerRebuildProfile } = useRebuildProfile();
 
@@ -279,77 +284,25 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
     []
   );
 
-  // A conversation flow that links skills in the background leaves the linking to us. Once it is done the
-  // skills are in the experiences; if it fails, the next turn or a user retry links them instead.
-  // One request at a time. The backend links the experiences pending when a request starts, so a turn that
-  // leaves more while one runs gets a follow-up request once it is done, rather than being dropped. The
-  // follow-up is for the session that asked last, which is another one if the profile was rebuilt meanwhile.
-  const isLinkingSkillsRef = useRef(false);
-  const nextSessionToLinkRef = useRef<number | null>(null);
-  const [isLinkingSkills, setIsLinkingSkills] = useState<boolean>(false);
-  const [linkingSkillsFailed, setLinkingSkillsFailed] = useState<boolean>(false);
   const linkPendingSkills = useCallback(
     (sessionId: number) => {
-      nextSessionToLinkRef.current = sessionId;
-      if (isLinkingSkillsRef.current) return;
-      isLinkingSkillsRef.current = true;
-      setIsLinkingSkills(true);
-      setLinkingSkillsFailed(false);
-      const linkUntilNothingIsPending = async () => {
-        try {
-          while (nextSessionToLinkRef.current !== null) {
-            const sessionToLink = nextSessionToLinkRef.current;
-            nextSessionToLinkRef.current = null;
-            try {
-              await ExperienceService.getInstance().linkSkills(sessionToLink);
-              setLinkingSkillsFailed(false);
-              setExploredExperiencesNotification(true);
-              await fetchExperiences();
-            } catch (error) {
-              // The next turn or retry links them instead
-              setLinkingSkillsFailed(true);
-              console.error(new ChatError("Failed to link the skills of the experiences:", error));
-            }
+      linkPendingSkillsInProvider(sessionId, {
+        onSuccess: () => {
+          if (activeSessionIdRef.current === sessionId) {
+            setExploredExperiencesNotification(true);
           }
-        } finally {
-          isLinkingSkillsRef.current = false;
-          setIsLinkingSkills(false);
-        }
-      };
-      void linkUntilNothingIsPending();
+        },
+      });
     },
-    [fetchExperiences]
+    [linkPendingSkillsInProvider]
   );
 
   const retryLinkPendingSkills = useCallback(() => {
-    if (activeSessionId !== null) {
-      linkPendingSkills(activeSessionId);
+    const sessionId = activeSessionIdRef.current;
+    if (sessionId !== null) {
+      linkPendingSkills(sessionId);
     }
-  }, [activeSessionId, linkPendingSkills]);
-
-  useEffect(() => {
-    setDrawerIsLinkingSkills?.(isLinkingSkills);
-    return () => {
-      setDrawerIsLinkingSkills?.(false);
-    };
-  }, [isLinkingSkills, setDrawerIsLinkingSkills]);
-
-  const drawerHealAttemptedRef = useRef(false);
-  useEffect(() => {
-    if (!isDrawerOpen) {
-      drawerHealAttemptedRef.current = false;
-      return;
-    }
-    if (
-      activeSessionId !== null &&
-      !isLinkingSkillsRef.current &&
-      !drawerHealAttemptedRef.current &&
-      (experiences ?? []).some((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING)
-    ) {
-      drawerHealAttemptedRef.current = true;
-      linkPendingSkills(activeSessionId);
-    }
-  }, [isDrawerOpen, activeSessionId, experiences, linkPendingSkills]);
+  }, [linkPendingSkills]);
 
   const sendMessage = useCallback(
     async (userMessage: string, sessionId: number, displayMessage?: string) => {
@@ -511,6 +464,10 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
         setExploredExperiencesNotification(history.experiences_explored > 0);
 
         // Set the active session id state
+        if (activeSessionIdRef.current !== sessionId) {
+          activeSessionIdRef.current = sessionId;
+          resetLinkingSkillsState(sessionId);
+        }
         setActiveSessionId(sessionId);
 
         // Set the current conversation phase
@@ -540,12 +497,15 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
       t,
       bwsSubmitHandler,
       linkPendingSkills,
+      resetLinkingSkillsState,
     ]
   );
 
   const handleConfirmNewConversation = useCallback(async () => {
     setNewConversationDialog(false);
     setExploredExperiencesNotification(false);
+    activeSessionIdRef.current = null;
+    resetLinkingSkillsState(null);
     if (await initializeChat(currentUserId, null)) {
       enqueueSnackbar(t("chat.chat.notifications.startConversationSuccess"), { variant: "success" });
     } else {
@@ -556,7 +516,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
       // Notify the user that the chat failed to start
       enqueueSnackbar(t("chat.chat.notifications.startConversationFailed"), { variant: "error" });
     }
-  }, [enqueueSnackbar, initializeChat, currentUserId, t]);
+  }, [enqueueSnackbar, initializeChat, currentUserId, resetLinkingSkillsState, t]);
 
   const handleSend = useCallback(
     async (userMessage: string) => {

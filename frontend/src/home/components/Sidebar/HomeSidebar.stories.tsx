@@ -1,7 +1,7 @@
 import React from "react";
 import type { Meta, StoryObj } from "@storybook/react";
 import HomeSidebar from "./HomeSidebar";
-import { ExperiencesDrawerContext } from "src/experiences/ExperiencesDrawerProvider";
+import { defaultExperiencesDrawerContext, ExperiencesDrawerContext } from "src/experiences/ExperiencesDrawerProvider";
 import type { ExperiencesDrawerContextType } from "src/experiences/ExperiencesDrawerProvider";
 import { DiveInPhase } from "src/experiences/experienceService/experiences.types";
 import type { Experience } from "src/experiences/experienceService/experiences.types";
@@ -11,13 +11,8 @@ import type { UseUserProfileResult } from "src/profile/hooks/useUserProfile";
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const makeContext = (experiences: Experience[]): ExperiencesDrawerContextType => ({
-  openExperiencesDrawer: async () => {},
-  closeExperiencesDrawer: () => {},
-  isDrawerOpen: false,
+  ...defaultExperiencesDrawerContext,
   experiences,
-  conversationConductedAt: null,
-  setConversationConductedAt: () => {},
-  fetchExperiences: async () => {},
 });
 
 const makeExperience = (skills: string[]): Experience =>

@@ -6,13 +6,14 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.agent.experience.work_type import WorkType
-from app.application_state import StateUpdate
+from app.application_state import ApplicationState, StateUpdate
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker
 from app.conversation_flows.skills import link_experiences, link_pending_experiences
 from app.conversation_flows.stages._test_fixtures import SELF, UNPAID, WAGED, make_bundle, make_experience, make_state
 from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowState
 from app.countries import Country
 from app.server_dependencies.database_collections import Collections
+from app.store.in_memory_application_state_store import InMemoryApplicationStateStore
 
 WASHING_CARS = "Washing cars at a garage"
 SELLING_TOMATOES = "Selling tomatoes at the market"
@@ -149,12 +150,41 @@ class _UpdateRecorder:
     def __init__(self) -> None:
         self.calls: list[tuple[int, list[StateUpdate]]] = []
 
-    async def __call__(self, session_id: int, updates: list[StateUpdate]) -> None:
+    async def __call__(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
         self.calls.append((session_id, updates))
+        return [True] * len(updates)
 
     @property
     def all_updates(self) -> list[StateUpdate]:
         return [update for _, updates in self.calls for update in updates]
+
+    def claim_updates(self, exp_uuid: str | None = None) -> list[StateUpdate]:
+        return [
+            update for update in self.all_updates
+            if self._matches_field(update, exp_uuid, "linking_started_at")
+            and not self._matches_field(update, exp_uuid, "skill_linking_status")
+            and all(v is not None for k, v in update.set_fields.items() if k.endswith(".linking_started_at"))
+        ]
+
+    def release_updates(self, exp_uuid: str | None = None) -> list[StateUpdate]:
+        return [
+            update for update in self.all_updates
+            if self._matches_field(update, exp_uuid, "linking_started_at")
+            and not self._matches_field(update, exp_uuid, "skill_linking_status")
+            and any(v is None for k, v in update.set_fields.items() if k.endswith(".linking_started_at"))
+        ]
+
+    def linked_updates(self, exp_uuid: str | None = None) -> list[StateUpdate]:
+        return [
+            update for update in self.all_updates
+            if self._matches_field(update, exp_uuid, "skill_linking_status")
+        ]
+
+    @staticmethod
+    def _matches_field(update: StateUpdate, exp_uuid: str | None, field: str) -> bool:
+        if exp_uuid is not None:
+            return f"experiences.{exp_uuid}.{field}" in update.set_fields
+        return any(key.endswith(f".{field}") for key in update.set_fields)
 
 
 class TestLinkPendingExperiences:
@@ -179,16 +209,8 @@ class TestLinkPendingExperiences:
         # AND expect a claim update followed by a linked-skills update for each experience
         exp0_uuid = given_state.experiences[0].uuid
         exp1_uuid = given_state.experiences[1].uuid
-        linked_updates = [
-            update for update in given_recorder.all_updates
-            if any(key.endswith(".skill_linking_status") for key in update.set_fields)
-        ]
-        claim_updates = [
-            update for update in given_recorder.all_updates
-            if any(key.endswith(".linking_started_at") for key in update.set_fields)
-            and not any(key.endswith(".skill_linking_status") for key in update.set_fields)
-        ]
-        assert len(claim_updates) == 2
+        assert len(given_recorder.claim_updates()) == 2
+        linked_updates = given_recorder.linked_updates()
         assert len(linked_updates) == 2
         updates_by_filter = {
             next(iter(update.filter_conditions)): update
@@ -243,29 +265,34 @@ class TestLinkPendingExperiences:
         assert [call.experience_title for call in given_linker.calls] == [WASHING_CARS]
 
     @pytest.mark.asyncio
-    async def test_filters_by_experience_id_or_uuid(self):
-        # GIVEN two pending experiences
-        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED),
-                                        make_experience(SELLING_TOMATOES, SELF))
-        given_state.experiences[0].skill_linking_status = "PENDING"
-        given_state.experiences[1].skill_linking_status = "PENDING"
-        given_recorder = _UpdateRecorder()
+    async def test_concurrent_workers_only_link_experience_once(self):
+        # GIVEN a persisted session with one PENDING, unleased experience in an InMemoryApplicationStateStore
+        given_now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_store = InMemoryApplicationStateStore()
+        given_flow_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_flow_state.experiences[0].skill_linking_status = "PENDING"
+        given_app_state = ApplicationState.new_state(session_id=given_flow_state.session_id)
+        given_app_state.conversation_flow_state = given_flow_state
+        await given_store.save_state(given_app_state)
         given_linker = FakeSkillLinker()
 
-        # WHEN linking is requested for only exp_1 (by experience_id)
-        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker,
-                                       country_of_user=Country.KENYA, experience_id="exp_1")
+        # AND two workers that both loaded the same unleased snapshot before either claimed the lease
+        snapshot_a = given_flow_state.model_copy(deep=True)
+        snapshot_b = given_flow_state.model_copy(deep=True)
 
-        # THEN expect only exp_1 to be linked
-        assert [call.experience_title for call in given_linker.calls] == [SELLING_TOMATOES]
+        # WHEN both workers run link_pending_experiences concurrently
+        await asyncio.gather(
+            link_pending_experiences(snapshot_a, update_state=given_store.update_state,
+                                     skill_linker=given_linker, country_of_user=Country.KENYA, now=given_now),
+            link_pending_experiences(snapshot_b, update_state=given_store.update_state,
+                                     skill_linker=given_linker, country_of_user=Country.KENYA, now=given_now),
+        )
 
-        # WHEN linking is requested for exp_0 by uuid
-        given_linker_uuid = FakeSkillLinker()
-        await link_pending_experiences(given_state, update_state=given_recorder, skill_linker=given_linker_uuid,
-                                       country_of_user=Country.KENYA, experience_id=given_state.experiences[0].uuid)
-
-        # THEN expect only exp_0 to be linked
-        assert [call.experience_title for call in given_linker_uuid.calls] == [WASHING_CARS]
+        # THEN expect the skill linker to have been called exactly once
+        assert len(given_linker.calls) == 1
+        # AND expect the experience to be persisted as LINKED in the store
+        actual_state = await given_store.get_state(given_flow_state.session_id)
+        assert actual_state.conversation_flow_state.experiences[0].skills_linked is True
 
     @pytest.mark.asyncio
     async def test_an_experience_linked_already_is_skipped(self):
@@ -300,24 +327,78 @@ class TestLinkPendingExperiences:
         # THEN expect the first experience to have released its lease (and not written skills)
         exp0_uuid = given_state.experiences[0].uuid
         exp1_uuid = given_state.experiences[1].uuid
-        exp0_release_updates = [
-            update for update in given_recorder.all_updates
-            if update.set_fields.get(f"experiences.{exp0_uuid}.linking_started_at") is None
-            and f"experiences.{exp0_uuid}.linking_started_at" in update.set_fields
-            and f"experiences.{exp0_uuid}.skill_linking_status" not in update.set_fields
-        ]
+        exp0_release_updates = given_recorder.release_updates(exp0_uuid)
         assert len(exp0_release_updates) == 1
         assert exp0_release_updates[0].filter_conditions == {
             f"experiences.{exp0_uuid}": {"$exists": True},
             f"experiences.{exp0_uuid}.linking_started_at": {"$eq": given_now},
         }
         # AND expect the second experience to be persisted as LINKED
-        linked_updates = [
-            update for update in given_recorder.all_updates
-            if update.set_fields.get(f"experiences.{exp1_uuid}.skill_linking_status") == "LINKED"
-        ]
+        linked_updates = given_recorder.linked_updates(exp1_uuid)
         assert len(linked_updates) == 1
         assert linked_updates[0].filter_conditions == {
             f"experiences.{exp1_uuid}": {"$exists": True},
             f"experiences.{exp1_uuid}.skill_linking_status": {"$ne": "LINKED"},
         }
+
+    @pytest.mark.asyncio
+    async def test_claim_or_persist_db_failure_does_not_abort_siblings_and_releases_lease_on_persist_error(self):
+        # GIVEN three pending experiences:
+        # - exp0 fails on claim update_state
+        # - exp1 fails on final persist update_state (and should release its lease)
+        # - exp2 succeeds completely
+        given_now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED),
+                                        make_experience(SELLING_TOMATOES, SELF),
+                                        make_experience(CARING_FOR_A_RELATIVE, UNPAID))
+        for experience in given_state.experiences:
+            experience.skill_linking_status = "PENDING"
+        exp0_uuid, exp1_uuid, exp2_uuid = [e.uuid for e in given_state.experiences]
+        given_recorder = _UpdateRecorder()
+
+        async def _flaky_update_state(session_id: int, updates: list[StateUpdate]) -> list[bool]:
+            for update in updates:
+                if f"experiences.{exp0_uuid}.linking_started_at" in update.set_fields:
+                    raise RuntimeError("transient DB error on claim")
+                if f"experiences.{exp1_uuid}.skill_linking_status" in update.set_fields:
+                    raise RuntimeError("transient DB error on persist")
+            return await given_recorder(session_id, updates)
+
+        given_linker = FakeSkillLinker()
+
+        # WHEN pending experiences are linked
+        await link_pending_experiences(given_state, update_state=_flaky_update_state, skill_linker=given_linker,
+                                       country_of_user=Country.KENYA, now=given_now)
+
+        # THEN expect exp0 never called the linker, exp1 released its lease after persist failed, and exp2 persisted
+        assert {call.experience_title for call in given_linker.calls} == {SELLING_TOMATOES, CARING_FOR_A_RELATIVE}
+        assert len(given_recorder.release_updates(exp1_uuid)) == 1
+        assert len(given_recorder.linked_updates(exp2_uuid)) == 1
+
+    @pytest.mark.asyncio
+    async def test_lease_release_failure_does_not_abort_siblings(self):
+        # GIVEN two pending experiences, where exp0 fails linking AND its lease release also raises
+        given_now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED),
+                                        make_experience(SELLING_TOMATOES, SELF))
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        given_state.experiences[1].skill_linking_status = "PENDING"
+        exp0_uuid = given_state.experiences[0].uuid
+        exp1_uuid = given_state.experiences[1].uuid
+        given_recorder = _UpdateRecorder()
+
+        async def _failing_release_update_state(session_id: int, updates: list[StateUpdate]) -> list[bool]:
+            for update in updates:
+                if (f"experiences.{exp0_uuid}.linking_started_at" in update.set_fields
+                        and update.set_fields[f"experiences.{exp0_uuid}.linking_started_at"] is None):
+                    raise RuntimeError("DB down during lease release")
+            return await given_recorder(session_id, updates)
+
+        given_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
+
+        # WHEN pending experiences are linked
+        await link_pending_experiences(given_state, update_state=_failing_release_update_state,
+                                       skill_linker=given_linker, country_of_user=Country.KENYA, now=given_now)
+
+        # THEN expect the error to be absorbed and the sibling experience to still be persisted
+        assert len(given_recorder.linked_updates(exp1_uuid)) == 1

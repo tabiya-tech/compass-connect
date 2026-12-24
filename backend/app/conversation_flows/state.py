@@ -19,7 +19,7 @@ from app.vector_search.esco_entities import SkillEntity
 from common_libs.time_utilities import get_now, mongo_date_to_datetime, truncate_microseconds
 
 EXPERIENCE_ID_PREFIX = "exp_"
-LINKING_LEASE_SECONDS = 120
+LINKING_LEASE_SECONDS = 180
 """How long a background skill-linking claim stays active before another request may retry it."""
 
 Phase = Literal["opener", "discovery", "breadth", "depth", "closing"]

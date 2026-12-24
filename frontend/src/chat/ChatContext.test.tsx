@@ -98,7 +98,10 @@ describe("ChatContext", () => {
   });
 
   test("should expose skill linking state and retry callback when provided", () => {
-    const mockRetryLinkPendingSkills = jest.fn();
+    // GIVEN skill linking state and a retry callback
+    const givenRetryLinkPendingSkills = jest.fn();
+
+    // WHEN ChatProvider is rendered with skill linking props
     render(
       <ChatProvider
         handleOpenExperiencesDrawer={mockHandleOpenExperiencesDrawer}
@@ -106,16 +109,21 @@ describe("ChatContext", () => {
         addMessageToChat={mockAddMessage}
         isLinkingSkills={true}
         linkingSkillsFailed={true}
-        retryLinkPendingSkills={mockRetryLinkPendingSkills}
+        retryLinkPendingSkills={givenRetryLinkPendingSkills}
       >
         <TestComponent />
       </ChatProvider>
     );
 
+    // THEN expect the context to expose the linking state
     expect(screen.getByTestId("is-linking-skills")).toHaveTextContent("true");
     expect(screen.getByTestId("linking-skills-failed")).toHaveTextContent("true");
+
+    // WHEN retryLinkPendingSkills is invoked
     fireEvent.click(screen.getByText("Retry Linking"));
-    expect(mockRetryLinkPendingSkills).toHaveBeenCalledTimes(1);
+
+    // THEN expect the provided retry callback to be called once
+    expect(givenRetryLinkPendingSkills).toHaveBeenCalledTimes(1);
   });
 
   test("should call handleOpenExperiencesDrawer when button is clicked", async () => {

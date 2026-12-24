@@ -16,7 +16,7 @@ from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.explore_experiences_agent_director import ConversationPhase as ExploreExperiencesConversationPhase, \
     ExperienceState, DiveInPhase
 from app.application_state import ApplicationState, StateUpdate
-from app.conversation_flows.state import ConversationFlowExperience
+from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowExperience
 from app.conversation_flows.state_updates import (
     claim_skill_linking_update,
     diff_flow_state,
@@ -846,46 +846,66 @@ class TestDatabaseApplicationStateStore:
         await database_application_state_store.save_state(given_state)
 
         # WHEN a worker claims the lease when none is held
-        t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
-        await database_application_state_store.update_state(
+        given_t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        actual_claimed = await database_application_state_store.update_state(
             given_session_id,
-            [claim_skill_linking_update(given_exp.uuid, started_at=t0, stale_before=t0 - timedelta(seconds=120))],
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t0,
+                stale_before=given_t0 - timedelta(seconds=LINKING_LEASE_SECONDS),
+            )],
         )
-        # THEN the lease is recorded
+        # THEN the claim succeeds and the lease is recorded
+        assert actual_claimed == [True]
         actual_state = await database_application_state_store.get_state(given_session_id)
-        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == t0
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == given_t0
 
         # WHEN a second worker tries to claim while the lease is still active
-        t1 = t0 + timedelta(seconds=30)
-        await database_application_state_store.update_state(
+        given_t1 = given_t0 + timedelta(seconds=30)
+        actual_reclaimed_active = await database_application_state_store.update_state(
             given_session_id,
-            [claim_skill_linking_update(given_exp.uuid, started_at=t1, stale_before=t1 - timedelta(seconds=120))],
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t1,
+                stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+            )],
         )
-        # THEN the existing lease is preserved
+        # THEN the claim is rejected and the existing lease is preserved
+        assert actual_reclaimed_active == [False]
         actual_state = await database_application_state_store.get_state(given_session_id)
-        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == t0
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == given_t0
 
         # WHEN the lease expires and another worker reclaims it
-        t2 = t0 + timedelta(seconds=125)
-        await database_application_state_store.update_state(
+        given_t2 = given_t0 + timedelta(seconds=LINKING_LEASE_SECONDS + 5)
+        actual_reclaimed_stale = await database_application_state_store.update_state(
             given_session_id,
-            [claim_skill_linking_update(given_exp.uuid, started_at=t2, stale_before=t2 - timedelta(seconds=120))],
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t2,
+                stale_before=given_t2 - timedelta(seconds=LINKING_LEASE_SECONDS),
+            )],
         )
-        # THEN the new lease takes effect
+        # THEN the claim succeeds and the new lease takes effect
+        assert actual_reclaimed_stale == [True]
         actual_state = await database_application_state_store.get_state(given_session_id)
-        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == t2
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == given_t2
 
-        # WHEN the original worker tries to release its old lease, it is a no-op; releasing t2 clears it
-        await database_application_state_store.update_state(
+        # WHEN the original worker tries to release its old lease
+        actual_released_wrong = await database_application_state_store.update_state(
             given_session_id,
-            [release_skill_linking_update(given_exp.uuid, started_at=t0)],
+            [release_skill_linking_update(given_exp.uuid, started_at=given_t0)],
         )
+        # THEN it is a no-op and the active lease remains
+        assert actual_released_wrong == [False]
         actual_state = await database_application_state_store.get_state(given_session_id)
-        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == t2
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == given_t2
 
-        await database_application_state_store.update_state(
+        # WHEN the current lease holder releases its lease
+        actual_released = await database_application_state_store.update_state(
             given_session_id,
-            [release_skill_linking_update(given_exp.uuid, started_at=t2)],
+            [release_skill_linking_update(given_exp.uuid, started_at=given_t2)],
         )
+        # THEN the lease is cleared
+        assert actual_released == [True]
         actual_state = await database_application_state_store.get_state(given_session_id)
         assert actual_state.conversation_flow_state.experiences[0].linking_started_at is None

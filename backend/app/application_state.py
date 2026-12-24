@@ -152,9 +152,11 @@ class ApplicationStateStore(ABC):
         """
         raise NotImplementedError
 
-    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
         """
         Apply targeted partial updates to one or more state collections for a session.
+
+        :return: One boolean per ``StateUpdate`` indicating whether its filter matched and the update was applied.
         """
         raise NotImplementedError
 
@@ -196,9 +198,11 @@ class IApplicationStateManager(ABC):
         """
         raise NotImplementedError()
 
-    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
         """
         Apply targeted partial updates to one or more state collections for a session.
+
+        :return: One boolean per ``StateUpdate`` indicating whether its filter matched and the update was applied.
         """
         raise NotImplementedError()
 
@@ -263,8 +267,8 @@ class ApplicationStateManager(IApplicationStateManager):
     async def save_state(self, state: ApplicationState):
         return await self._store.save_state(state)
 
-    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
-        await self._store.update_state(session_id, updates)
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
+        return await self._store.update_state(session_id, updates)
 
     async def delete_state(self, session_id: int) -> None:
         return await self._store.delete_state(session_id)

@@ -131,27 +131,33 @@ const ConversationConclusionFooter: React.FC = () => {
       >
         <Typography variant="body1">
           {isLinkingSkills ? (
-            <Box
-              component="span"
-              display="inline-flex"
-              alignItems="center"
-              gap={theme.spacing(theme.tabiyaSpacing.xs)}
-              data-testid={DATA_TEST_ID.LINKING_SKILLS_LOADING}
-            >
-              <CircularProgress size={16} />
-              {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsInProgress")}
-            </Box>
-          ) : linkingSkillsFailed ? (
-            <span data-testid={DATA_TEST_ID.LINKING_SKILLS_FAILED}>
-              {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsFailed")}{" "}
-              <StyledCustomLink
-                onClick={retryLinkPendingSkills}
-                disableWhenOffline
-                data-testid={DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON}
+            <>
+              <Box
+                component="span"
+                role="status"
+                aria-live="polite"
+                display="inline-flex"
+                alignItems="center"
+                gap={theme.fixedSpacing(theme.tabiyaSpacing.xs)}
+                data-testid={DATA_TEST_ID.LINKING_SKILLS_LOADING}
               >
-                {t("chat.chatMessage.conversationConclusionFooter.tryAgain")}
-              </StyledCustomLink>
-            </span>
+                <CircularProgress size={16} aria-hidden="true" />
+                {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsInProgress")}
+              </Box>{" "}
+            </>
+          ) : linkingSkillsFailed ? (
+            <>
+              <span role="alert" data-testid={DATA_TEST_ID.LINKING_SKILLS_FAILED}>
+                {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsFailed")}{" "}
+                <StyledCustomLink
+                  onClick={retryLinkPendingSkills}
+                  disableWhenOffline
+                  data-testid={DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON}
+                >
+                  {t("chat.chatMessage.conversationConclusionFooter.tryAgain")}
+                </StyledCustomLink>
+              </span>{" "}
+            </>
           ) : (
             <>
               {t("chat.chatMessage.conversationConclusionFooter.youCanNow")}{" "}

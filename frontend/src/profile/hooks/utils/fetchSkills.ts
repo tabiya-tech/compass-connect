@@ -10,6 +10,7 @@ export interface FetchSkillsResult {
   exploredExperiences: number;
   experiences: Experience[];
   sessionsPendingSkillLinking: number[];
+  pendingSkillLinkingBySession?: Record<number, string[]>;
 }
 
 const aggregateTopSkills = (experiences: Experience[]): Skill[] => {
@@ -38,6 +39,7 @@ export async function fetchSkills(): Promise<FetchSkillsResult> {
       exploredExperiences: 0,
       experiences: [],
       sessionsPendingSkillLinking: [],
+      pendingSkillLinkingBySession: {},
     };
   }
 
@@ -54,11 +56,17 @@ export async function fetchSkills(): Promise<FetchSkillsResult> {
     })
   );
 
-  const sessionsPendingSkillLinking = sessionResults
-    .filter(({ experiences }) =>
-      experiences.some((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING)
-    )
-    .map(({ sessionId }) => sessionId);
+  const pendingSkillLinkingBySession: Record<number, string[]> = {};
+  const sessionsPendingSkillLinking: number[] = [];
+  sessionResults.forEach(({ sessionId, experiences }) => {
+    const pendingUuids = experiences
+      .filter((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING)
+      .map((experience) => experience.UUID);
+    if (pendingUuids.length > 0) {
+      sessionsPendingSkillLinking.push(sessionId);
+      pendingSkillLinkingBySession[sessionId] = pendingUuids;
+    }
+  });
 
   // Flatten all experiences into a single array
   const allExperiences = sessionResults.flatMap(({ experiences }) => experiences);
@@ -73,5 +81,6 @@ export async function fetchSkills(): Promise<FetchSkillsResult> {
     exploredExperiences,
     experiences: allExperiences,
     sessionsPendingSkillLinking,
+    pendingSkillLinkingBySession,
   };
 }

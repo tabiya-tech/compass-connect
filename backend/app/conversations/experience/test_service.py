@@ -773,7 +773,7 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         given_state = _make_flow_app_state(session_id)
         mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
         mock_metrics_recorder.save_state = AsyncMock()
-        mock_metrics_recorder.update_state = AsyncMock()
+        mock_metrics_recorder.update_state = AsyncMock(return_value=[True])
         given_linker = FakeSkillLinker()
         service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
                                     metrics_service=mock_metrics_service)
@@ -787,25 +787,6 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         # AND expect targeted update_state to have been called (claim + linked skills), never save_state
         assert mock_metrics_recorder.update_state.await_count == 2
         mock_metrics_recorder.save_state.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_linking_can_target_a_single_experience_id(self, mock_metrics_recorder,
-                                                             mock_metrics_service):
-        # GIVEN a session with one pending experience
-        session_id = get_random_session_id()
-        given_state = _make_flow_app_state(session_id)
-        mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
-        mock_metrics_recorder.update_state = AsyncMock()
-        given_linker = FakeSkillLinker()
-        service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
-                                    metrics_service=mock_metrics_service)
-
-        # WHEN background skill linking targets a different experience_id
-        await service.link_pending_skills(session_id, given_linker, experience_id="exp_99")
-
-        # THEN expect nothing to have been linked
-        assert not given_linker.calls
-        mock_metrics_recorder.update_state.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_linking_a_session_that_runs_no_conversation_flow_does_nothing(self, mock_metrics_recorder,

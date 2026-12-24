@@ -856,20 +856,26 @@ describe("ExperiencesDrawer", () => {
   describe("skill linking in progress", () => {
     test("should disable download and share buttons and show status indicator when isLinkingSkills is true", async () => {
       // GIVEN processed experiences while background skill linking is active
+      const givenExperiences = mockExperiences;
+
+      // WHEN the drawer is rendered with isLinkingSkills=true
       render(
         <ExperiencesDrawer
           isOpen={true}
           isLoading={false}
           isLinkingSkills={true}
-          experiences={mockExperiences}
+          experiences={givenExperiences}
           notifyOnClose={jest.fn()}
           conversationConductedAt="2021-06-01T00:00:00Z"
           onExperiencesUpdated={jest.fn()}
         />
       );
 
-      // THEN expect the linking status indicator to be displayed
-      expect(screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_STATUS)).toBeInTheDocument();
+      // THEN expect the linking status indicator to be displayed with status role
+      const actualStatus = screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_STATUS);
+      expect(actualStatus).toBeInTheDocument();
+      expect(actualStatus).toHaveAttribute("role", "status");
+      expect(actualStatus).toHaveAttribute("aria-live", "polite");
       // AND expect DownloadReportDropdown and ShareReportButton to be disabled
       await waitFor(() => {
         expect(DownloadReportDropdown).toHaveBeenLastCalledWith(
@@ -885,7 +891,7 @@ describe("ExperiencesDrawer", () => {
 
     test("should disable download and share buttons when any experience is in LINKING_RANKING phase", async () => {
       // GIVEN one processed experience and one experience still in LINKING_RANKING
-      const experiencesWithLinking = [
+      const givenExperiencesWithLinking = [
         { ...mockExperiences[0], exploration_phase: DiveInPhase.PROCESSED },
         { ...mockExperiences[1], exploration_phase: DiveInPhase.LINKING_RANKING, top_skills: [] },
       ];
@@ -895,7 +901,7 @@ describe("ExperiencesDrawer", () => {
         <ExperiencesDrawer
           isOpen={true}
           isLoading={false}
-          experiences={experiencesWithLinking}
+          experiences={givenExperiencesWithLinking}
           notifyOnClose={jest.fn()}
           conversationConductedAt="2021-06-01T00:00:00Z"
           onExperiencesUpdated={jest.fn()}
@@ -909,6 +915,47 @@ describe("ExperiencesDrawer", () => {
         expect(DownloadReportDropdown).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }), {});
       });
       expect(ShareReportButton).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }), {});
+    });
+
+    test("should show error and retry button instead of spinner when linkingSkillsFailed is true", async () => {
+      // GIVEN an experience still in LINKING_RANKING after skill linking failed
+      const givenExperiencesWithLinking = [
+        { ...mockExperiences[0], exploration_phase: DiveInPhase.PROCESSED },
+        { ...mockExperiences[1], exploration_phase: DiveInPhase.LINKING_RANKING, top_skills: [] },
+      ];
+      const givenOnRetryLinkSkills = jest.fn();
+
+      // WHEN the drawer is rendered with linkingSkillsFailed=true and isLinkingSkills=false
+      render(
+        <ExperiencesDrawer
+          isOpen={true}
+          isLoading={false}
+          isLinkingSkills={false}
+          linkingSkillsFailed={true}
+          onRetryLinkSkills={givenOnRetryLinkSkills}
+          experiences={givenExperiencesWithLinking}
+          notifyOnClose={jest.fn()}
+          conversationConductedAt="2021-06-01T00:00:00Z"
+          onExperiencesUpdated={jest.fn()}
+        />
+      );
+
+      // THEN expect the error alert and retry button to be displayed instead of the spinner
+      const actualError = screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_FAILED);
+      expect(actualError).toBeInTheDocument();
+      expect(actualError).toHaveAttribute("role", "alert");
+      expect(screen.queryByTestId(DATA_TEST_ID.LINKING_SKILLS_STATUS)).not.toBeInTheDocument();
+      // AND expect DownloadReportDropdown and ShareReportButton to remain disabled
+      await waitFor(() => {
+        expect(DownloadReportDropdown).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }), {});
+      });
+      expect(ShareReportButton).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }), {});
+
+      // WHEN the user clicks Try again
+      await userEvent.click(screen.getByTestId(DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON));
+
+      // THEN expect onRetryLinkSkills to be called
+      expect(givenOnRetryLinkSkills).toHaveBeenCalledTimes(1);
     });
   });
 });

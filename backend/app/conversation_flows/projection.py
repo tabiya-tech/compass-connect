@@ -25,6 +25,30 @@ from app.conversation_flows.skills import timeline_of, work_type_of
 from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
 
 
+def _apply_skills_to_editable(editable_target: ExperienceEntity, entity: ExperienceEntity) -> None:
+    """Copy linked skills and normalized title onto an editable experience that has no top skills yet."""
+    if editable_target.top_skills:
+        return
+    editable = get_editable_experience(entity)
+    editable_target.top_skills = editable.top_skills
+    editable_target.remaining_skills = editable.remaining_skills
+    if editable.normalized_experience_title:
+        editable_target.normalized_experience_title = editable.normalized_experience_title
+
+
+def _apply_skills_to_experience_state(exp_state: ExperienceState,
+                                      entity: ExperienceEntity,
+                                      *,
+                                      was_linking: bool) -> None:
+    """Mark an experience state ``PROCESSED`` and populate its linked skills when safe."""
+    exp_state.dive_in_phase = DiveInPhase.PROCESSED
+    if was_linking or not exp_state.experience.top_skills:
+        exp_state.experience.top_skills = list(entity.top_skills)
+        exp_state.experience.remaining_skills = list(entity.remaining_skills)
+        if entity.normalized_experience_title:
+            exp_state.experience.normalized_experience_title = entity.normalized_experience_title
+
+
 def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
                                         target: ExploreExperiencesAgentDirectorState) -> None:
     """
@@ -47,25 +71,23 @@ def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
         if exp_state is None:
             continue
         was_linking = exp_state.dive_in_phase != DiveInPhase.PROCESSED
-        if not was_linking and exp_state.experience.top_skills:
+        deleted = deleted_by_uuid.get(flow_experience.uuid)
+        if deleted is not None:
+            entity = to_experience_entity(flow_experience)
+            _apply_skills_to_experience_state(exp_state, entity, was_linking=was_linking)
+            _apply_skills_to_editable(deleted, entity)
+            continue
+        explored = explored_by_uuid.get(flow_experience.uuid)
+        if not was_linking and explored is not None:
             continue
         entity = to_experience_entity(flow_experience)
-        exp_state.dive_in_phase = DiveInPhase.PROCESSED
-        if not exp_state.experience.top_skills:
-            exp_state.experience.top_skills = list(entity.top_skills)
-            exp_state.experience.remaining_skills = list(entity.remaining_skills)
-            if entity.normalized_experience_title:
-                exp_state.experience.normalized_experience_title = entity.normalized_experience_title
-        editable_target = deleted_by_uuid.get(flow_experience.uuid) or explored_by_uuid.get(flow_experience.uuid)
-        editable = get_editable_experience(entity)
-        if editable_target is None:
+        _apply_skills_to_experience_state(exp_state, entity, was_linking=was_linking)
+        if explored is None:
+            editable = get_editable_experience(entity)
             target.explored_experiences.append(editable)
             explored_by_uuid[flow_experience.uuid] = editable
-        elif not editable_target.top_skills:
-            editable_target.top_skills = editable.top_skills
-            editable_target.remaining_skills = editable.remaining_skills
-            if editable.normalized_experience_title:
-                editable_target.normalized_experience_title = editable.normalized_experience_title
+        elif was_linking:
+            _apply_skills_to_editable(explored, entity)
 
 
 def project_to_explore_state(flow_state: ConversationFlowState,
@@ -110,6 +132,8 @@ def project_to_explore_state(flow_state: ConversationFlowState,
             target.experiences_state[entity.uuid] = ExperienceState(dive_in_phase=DiveInPhase.LINKING_RANKING,
                                                                     experience=entity)
             continue
+        # Both LINKED and NOT_READY (e.g. flows with link_skills.trigger == "never", or before linking is
+        # scheduled) project as PROCESSED so the experience appears in explored_experiences.
         target.experiences_state[entity.uuid] = ExperienceState(dive_in_phase=DiveInPhase.PROCESSED,
                                                                 experience=entity)
         editable = get_editable_experience(entity)

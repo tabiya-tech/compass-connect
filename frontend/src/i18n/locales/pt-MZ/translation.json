@@ -654,8 +654,8 @@
       "reportTitle": "Seu Relatório de Competências {{appName}}",
       "educationLabel": "EDUCAÇÃO",
       "experiencesAndSkillsLabel": "EXPERIÊNCIAS E COMPETÊNCIAS",
-      "linkingSkillsInProgress": "A finalizar as suas competências — a transferência estará disponível em breve…",
-      "linkingSkillsDownloadDisabled": "As suas competências ainda estão a ser finalizadas. Poderá transferir o seu relatório assim que estiverem prontas."
+      "linkingSkillsInProgress": "A finalizar as suas competências — poderá descarregar em breve…",
+      "linkingSkillsDownloadDisabled": "As suas competências ainda estão a ser finalizadas. Poderá descarregar o seu relatório assim que estiverem prontas."
     },
     "report": {
       "skillsReportTitle": "Relatório de Competências",

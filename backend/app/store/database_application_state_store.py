@@ -302,15 +302,19 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
             self._logger.error("Failed to save application state for session ID %s: %s", state.agent_director_state.session_id, e, exc_info=True)
             raise
 
-    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
         """
         Apply targeted partial updates ($set / $unset) to one or more state collections for a session.
+
+        Returns one boolean per ``StateUpdate`` indicating whether its filter matched a document.
         """
         if not updates:
-            return
+            return []
         try:
+            applied = [False] * len(updates)
+            op_indices: list[int] = []
             write_ops: list[tuple[str, Awaitable[Any]]] = []
-            for update in updates:
+            for idx, update in enumerate(updates):
                 collection = self._collections_by_name.get(update.collection)
                 if collection is None:
                     raise ValueError(f"Unknown state collection: {update.collection!r}")
@@ -324,12 +328,16 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
                 if not update_doc:
                     continue
                 query = {**update.filter_conditions, "session_id": {"$eq": session_id}}
+                op_indices.append(idx)
                 write_ops.append((update.collection, collection.update_one(query, update_doc)))
 
             if not write_ops:
-                return
+                return applied
 
-            await self._run_collection_writes("update_state", session_id, write_ops)
+            results = await self._run_collection_writes("update_state", session_id, write_ops)
+            for idx, result in zip(op_indices, results):
+                applied[idx] = result.matched_count > 0
+            return applied
         except Exception as e:  # pylint: disable=broad-except
             self._logger.error("Failed to update application state for session ID %s: %s", session_id, e, exc_info=True)
             raise
@@ -339,7 +347,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
         op_name: str,
         session_id: int,
         write_ops: list[tuple[str, Awaitable[Any]]],
-    ) -> None:
+    ) -> list[Any]:
         """Run per-collection MongoDB writes concurrently and raise if any fail."""
         results = await asyncio.gather(*(coro for _, coro in write_ops), return_exceptions=True)
         failed_parts: list[str] = []
@@ -362,6 +370,7 @@ class DatabaseApplicationStateStore(ApplicationStateStore):
             raise RuntimeError(
                 f"{op_name} failed for session ID {session_id}; failing collections: {failed_parts}"
             )
+        return results
 
     async def delete_state(self, session_id: int) -> None:
         """

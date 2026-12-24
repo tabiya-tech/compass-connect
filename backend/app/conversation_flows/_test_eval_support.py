@@ -240,11 +240,11 @@ class ScriptedInterview:  # pylint: disable=too-many-instance-attributes  # a dr
         if not self.state.pending_skill_experience_ids:
             return
 
-        async def _apply_updates(_session_id: int, updates: list[StateUpdate]) -> None:
+        async def _apply_updates(_session_id: int, updates: list[StateUpdate]) -> list[bool]:
             doc = self.state.to_document()
-            for update in updates:
-                apply_state_update_to_dict(doc, update)
+            results = [apply_state_update_to_dict(doc, update) for update in updates]
             self.state = ConversationFlowState.from_document(doc)
+            return results
 
         await link_pending_experiences(
             self.state,

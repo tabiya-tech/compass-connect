@@ -16,7 +16,7 @@ describe("fetchSkills", () => {
     jest.spyOn(UserPreferencesStateService.getInstance(), "getUserPreferences").mockReturnValue({
       sessions: [101, 202],
     } as never);
-    const processedExperience: Experience = {
+    const givenProcessedExperience: Experience = {
       UUID: "exp-1",
       experience_title: "Cashier",
       company: "Shop",
@@ -28,7 +28,7 @@ describe("fetchSkills", () => {
       summary: null,
       exploration_phase: DiveInPhase.PROCESSED,
     };
-    const linkingExperience: Experience = {
+    const givenLinkingExperience: Experience = {
       UUID: "exp-2",
       experience_title: "Baker",
       company: "Bakery",
@@ -42,16 +42,17 @@ describe("fetchSkills", () => {
     };
     jest
       .spyOn(ExperienceService.getInstance(), "getExperiences")
-      .mockResolvedValueOnce([processedExperience])
-      .mockResolvedValueOnce([linkingExperience]);
+      .mockResolvedValueOnce([givenProcessedExperience])
+      .mockResolvedValueOnce([givenLinkingExperience]);
 
     // WHEN fetchSkills is called
-    const result = await fetchSkills();
+    const actualResult = await fetchSkills();
 
     // THEN session 202 is reported as pending skill linking and skills are aggregated from processed experiences
-    expect(result.sessionsPendingSkillLinking).toEqual([202]);
-    expect(result.workSkills).toHaveLength(1);
-    expect(result.totalExperiences).toBe(2);
-    expect(result.exploredExperiences).toBe(1);
+    expect(actualResult.sessionsPendingSkillLinking).toEqual([202]);
+    expect(actualResult.pendingSkillLinkingBySession).toEqual({ 202: ["exp-2"] });
+    expect(actualResult.workSkills).toHaveLength(1);
+    expect(actualResult.totalExperiences).toBe(2);
+    expect(actualResult.exploredExperiences).toBe(1);
   });
 });

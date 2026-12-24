@@ -6,6 +6,7 @@ Everything downstream of the conversation (the Skills Report, ``GET /experiences
 metrics recorder) reads that state, so what these tests assert is what those modules will see.
 """
 from app.agent.experience.timeline import Timeline
+from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.experience.work_type import WorkType
 from app.agent.explore_experiences_agent_director import (
     ConversationPhase,
@@ -285,6 +286,48 @@ class TestSyncLinkedSkillsToExploreState:
         # THEN expect the user's edits and existing skills to remain intact
         assert given_explore_state.explored_experiences[0].experience_title == given_edited_title
         assert [skill for _, skill in given_explore_state.explored_experiences[0].top_skills] == [given_skill]
+
+    def test_does_not_overwrite_user_edits_on_already_processed_zero_skill_experience(self):
+        # GIVEN a zero-skill experience that was already synced/projected as PROCESSED
+        given_experience = make_experience(WASHING_CARS, WAGED, status="COMPLETE")
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.remaining_skills = [a_skill("unlinked remaining skill")]
+        given_experience.normalized_title = "Car Washer"
+        given_flow_state = _given_flow_state(given_experience)
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+
+        # AND the user edited its remaining_skills and normalized_experience_title (while top_skills stays empty)
+        given_explore_state.explored_experiences[0].remaining_skills = []
+        given_explore_state.explored_experiences[0].normalized_experience_title = "Custom Car Detailer"
+
+        # WHEN syncing linked skills into explore state again
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect the user's edits not to be overwritten even though top_skills is empty
+        assert given_explore_state.explored_experiences[0].remaining_skills == []
+        assert given_explore_state.explored_experiences[0].normalized_experience_title == "Custom Car Detailer"
+
+    def test_does_not_resurrect_deleted_experience(self):
+        # GIVEN an experience projected into explore state and then deleted by the user
+        given_experience = make_experience(WASHING_CARS, WAGED, status="COMPLETE")
+        given_experience.skill_linking_status = "PENDING"
+        given_flow_state = _given_flow_state(given_experience)
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+        given_explore_state.deleted_experiences.append(
+            get_editable_experience(given_explore_state.experiences_state[given_experience.uuid].experience)
+        )
+
+        # AND background linking then finishes for that deleted experience
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.top_skills = [a_skill("clean vehicles")]
+
+        # WHEN syncing linked skills into explore state
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect the deleted experience NOT to be resurrected into explored_experiences
+        assert given_explore_state.explored_experiences == []
 
     def test_newly_linked_skills_are_synced_to_deleted_experience_without_skills(self):
         # GIVEN an experience projected before background linking completed

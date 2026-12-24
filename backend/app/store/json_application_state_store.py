@@ -135,30 +135,33 @@ class JSONApplicationStateStore(ApplicationStateStore):
             self._logger.error("Error saving state for session %s: %s", state.session_id, e)
             raise
 
-    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> None:
+    async def update_state(self, session_id: int, updates: list[StateUpdate]) -> list[bool]:
         """Apply targeted partial updates to a session's JSON state file."""
         if not updates:
-            return
+            return []
         file_path = self._get_file_path(session_id)
         if not os.path.exists(file_path):
-            return
+            return [False] * len(updates)
         with open(file_path, 'r', encoding='utf-8') as f:
             state_dict = json.load(f)
 
+        results: list[bool] = []
         for update in updates:
             if update.collection == "session_id" or update.collection not in ApplicationState.model_fields:
                 raise ValueError(f"Unknown state collection: {update.collection!r}")
             target_doc = state_dict.get(update.collection)
             if not isinstance(target_doc, dict):
+                results.append(False)
                 continue
             normalized_doc = normalize_state_doc(update.collection, target_doc)
             if normalized_doc is not target_doc:
                 target_doc = _json_safe(normalized_doc)
                 state_dict[update.collection] = target_doc
-            apply_state_update_to_dict(target_doc, update, serialize_value=_json_safe)
+            results.append(apply_state_update_to_dict(target_doc, update, serialize_value=_json_safe))
 
         with open(file_path, 'w', encoding='utf-8') as f:
             json.dump(state_dict, f, indent=2)
+        return results
 
     async def delete_state(self, session_id: int) -> bool:
         """

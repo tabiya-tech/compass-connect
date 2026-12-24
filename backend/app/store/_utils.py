@@ -70,19 +70,31 @@ def _coerce_comparable(value: Any, expected: Any) -> Any:
     return value
 
 
+def _matches_lt(exists: bool, value: Any, expected: Any) -> bool:
+    """Evaluate MongoDB ``$lt`` against a resolved dot-path value."""
+    if not exists or value is None or expected is None:
+        return False
+    lhs = _coerce_comparable(value, expected)
+    if lhs is None:
+        return False
+    try:
+        return bool(lhs < expected)
+    except TypeError:
+        return False
+
+
 def _matches_operator(exists: bool, value: Any, operator: str, expected: Any) -> bool:
     """Evaluate a single MongoDB field operator against a resolved dot-path value."""
     if operator == "$exists":
         return exists == bool(expected)
     if operator == "$eq":
+        if expected is None:
+            return not exists or value is None
         return exists and _coerce_comparable(value, expected) == expected
     if operator == "$ne":
-        return not exists or _coerce_comparable(value, expected) != expected
+        return not _matches_operator(exists, value, "$eq", expected)
     if operator == "$lt":
-        if not exists or value is None:
-            return False
-        lhs = _coerce_comparable(value, expected)
-        return lhs is not None and lhs < expected
+        return _matches_lt(exists, value, expected)
     raise NotImplementedError(f"Unsupported filter operator in StateUpdate: {operator!r}")
 
 
@@ -104,7 +116,7 @@ def matches_filter_conditions(doc: dict[str, Any], filter_conditions: dict[str, 
         if isinstance(condition, dict):
             if not all(_matches_operator(exists, value, op, exp) for op, exp in condition.items()):
                 return False
-        elif not exists or _coerce_comparable(value, condition) != condition:
+        elif not _matches_operator(exists, value, "$eq", condition):
             return False
     return True
 
@@ -141,6 +153,8 @@ def apply_state_update_to_dict(doc: dict[str, Any],
 
     Returns ``True`` if the filter conditions matched and updates were applied, ``False`` otherwise.
     """
+    if not update.set_fields and not update.unset_fields:
+        return False
     if not matches_filter_conditions(doc, update.filter_conditions):
         return False
     for path, value in update.set_fields.items():
