@@ -381,3 +381,95 @@ class TestSyncLinkedSkillsToExploreState:
         assert [skill for _, skill in actual_deleted.top_skills] == [given_user_skill]
         assert actual_deleted.remaining_skills == []
         assert actual_deleted.normalized_experience_title == "Custom Car Washer"
+
+    def test_processed_explored_experience_without_top_skills_receives_linked_skills_while_edited_keeps_edits(self):
+        # GIVEN two experiences projected while NOT_READY (so both are PROCESSED with empty top_skills)
+        given_empty_exp = make_experience(WASHING_CARS, WAGED)
+        given_edited_exp = make_experience(SELLING_TOMATOES, SELF)
+        given_flow_state = _given_flow_state(given_empty_exp, given_edited_exp)
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+
+        # AND the user edited the second experience to have their own top skill and title
+        given_user_skill = a_skill("user edited skill")
+        given_edited_title = "Running a tomato stall"
+        given_explore_state.explored_experiences[1].top_skills = [(0, given_user_skill)]
+        given_explore_state.explored_experiences[1].experience_title = given_edited_title
+
+        # AND background linking then populated skills for both in conversation_flow_state
+        given_linked_skill = a_skill("clean vehicles")
+        given_remaining_skill = a_skill("handle customer complaints")
+        given_empty_exp.skill_linking_status = "LINKED"
+        given_empty_exp.top_skills = [given_linked_skill]
+        given_empty_exp.remaining_skills = [given_remaining_skill]
+        given_empty_exp.normalized_title = "Car Washer"
+
+        given_edited_exp.skill_linking_status = "LINKED"
+        given_edited_exp.top_skills = [a_skill("other linked skill")]
+
+        # WHEN syncing linked skills into explore state
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect the PROCESSED experience with empty top_skills to receive its linked skills
+        actual_empty = given_explore_state.explored_experiences[0]
+        assert [skill for _, skill in actual_empty.top_skills] == [given_linked_skill]
+        assert [skill for _, skill in actual_empty.remaining_skills] == [given_remaining_skill]
+        assert actual_empty.normalized_experience_title == "Car Washer"
+        assert given_explore_state.experiences_state[given_empty_exp.uuid].experience.top_skills == [given_linked_skill]
+
+        # AND expect the already-edited experience with top_skills to keep its edits
+        actual_edited = given_explore_state.explored_experiences[1]
+        assert actual_edited.experience_title == given_edited_title
+        assert [skill for _, skill in actual_edited.top_skills] == [given_user_skill]
+
+    def test_does_not_overwrite_processed_experience_whose_top_skills_were_cleared_into_remaining_skills(self):
+        # GIVEN a LINKED experience projected as PROCESSED with linked top_skills and normalized title
+        given_top_skill = a_skill("clean vehicles")
+        given_experience = make_experience(WASHING_CARS, WAGED, status="COMPLETE")
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.top_skills = [given_top_skill]
+        given_experience.normalized_title = "Car Washer"
+        given_flow_state = _given_flow_state(given_experience)
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+
+        # AND the user cleared top_skills (moving the skill into remaining_skills) and edited the title
+        given_explored = given_explore_state.explored_experiences[0]
+        given_explored.remaining_skills = list(given_explored.top_skills)
+        given_explored.top_skills = []
+        given_explored.normalized_experience_title = "Custom Car Detailer"
+
+        # WHEN syncing linked skills into explore state again
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect the cleared top_skills, remaining_skills, and edited title to be preserved
+        actual_explored = given_explore_state.explored_experiences[0]
+        assert actual_explored.top_skills == []
+        assert [skill for _, skill in actual_explored.remaining_skills] == [given_top_skill]
+        assert actual_explored.normalized_experience_title == "Custom Car Detailer"
+
+    def test_does_not_overwrite_deleted_zero_top_skills_experience_edits(self):
+        # GIVEN a LINKED experience with zero top_skills and one remaining skill, projected as PROCESSED
+        given_remaining_skill = a_skill("unlinked remaining skill")
+        given_experience = make_experience(WASHING_CARS, WAGED, status="COMPLETE")
+        given_experience.skill_linking_status = "LINKED"
+        given_experience.remaining_skills = [given_remaining_skill]
+        given_experience.normalized_title = "Car Washer"
+        given_flow_state = _given_flow_state(given_experience)
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+
+        # AND the user cleared remaining_skills, edited normalized_experience_title, and deleted it
+        deleted = given_explore_state.explored_experiences.pop(0)
+        deleted.remaining_skills = []
+        deleted.normalized_experience_title = "Custom Car Detailer"
+        given_explore_state.deleted_experiences.append(deleted)
+
+        # WHEN syncing linked skills into explore state again
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect the deleted experience's edits not to be overwritten
+        actual_deleted = given_explore_state.deleted_experiences[0]
+        assert actual_deleted.top_skills == []
+        assert actual_deleted.remaining_skills == []
+        assert actual_deleted.normalized_experience_title == "Custom Car Detailer"

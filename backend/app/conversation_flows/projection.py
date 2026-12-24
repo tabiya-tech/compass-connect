@@ -26,8 +26,8 @@ from app.conversation_flows.state import ConversationFlowState
 
 
 def _apply_skills_to_editable(editable_target: ExperienceEntity, entity: ExperienceEntity) -> None:
-    """Copy linked skills and normalized title onto an editable experience that has no top skills yet."""
-    if editable_target.top_skills:
+    """Copy linked skills and normalized title onto an editable experience that has no top or remaining skills yet."""
+    if editable_target.top_skills or editable_target.remaining_skills:
         return
     editable = get_editable_experience(entity)
     editable_target.top_skills = editable.top_skills
@@ -57,8 +57,8 @@ def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
 
     Transitions experiences that finished background linking from ``LINKING_RANKING`` to ``PROCESSED``,
     populates their skills, and adds non-deleted experiences to ``target.explored_experiences`` while
-    syncing linked skills onto deleted experiences that have no ``top_skills`` yet and never overwriting
-    post-interview user edits in ``target.explored_experiences`` or ``target.deleted_experiences``.
+    syncing linked skills onto deleted experiences that have no top or remaining skills yet and never
+    overwriting post-interview user edits in ``target.explored_experiences`` or ``target.deleted_experiences``.
     """
     if target.explored_experiences is None:
         return
@@ -73,12 +73,17 @@ def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
         was_linking = exp_state.dive_in_phase != DiveInPhase.PROCESSED
         deleted = deleted_by_uuid.get(flow_experience.uuid)
         if deleted is not None:
+            if (not was_linking
+                    and (deleted.top_skills or deleted.remaining_skills or not flow_experience.top_skills)):
+                continue
             entity = to_experience_entity(flow_experience)
             _apply_skills_to_experience_state(exp_state, entity, was_linking=was_linking)
             _apply_skills_to_editable(deleted, entity)
             continue
         explored = explored_by_uuid.get(flow_experience.uuid)
-        if not was_linking and explored is not None:
+        # Skip already-PROCESSED explored experiences unless linking just populated top_skills on an empty entry.
+        if (not was_linking and explored is not None
+                and (explored.top_skills or explored.remaining_skills or not flow_experience.top_skills)):
             continue
         entity = to_experience_entity(flow_experience)
         _apply_skills_to_experience_state(exp_state, entity, was_linking=was_linking)
@@ -86,7 +91,7 @@ def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
             editable = get_editable_experience(entity)
             target.explored_experiences.append(editable)
             explored_by_uuid[flow_experience.uuid] = editable
-        elif was_linking:
+        else:
             _apply_skills_to_editable(explored, entity)
 
 

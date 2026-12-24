@@ -310,10 +310,21 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
   const showLinkingError = linkingSkillsFailed && !isLinkingSkills;
   const showLinkingInProgress = !showLinkingError && hasLinkingExperiences;
 
-  // Disable download button if no explored experiences are available or skills are still being finalized / failed to link
+  const disabledTooltip = useMemo(() => {
+    if (showLinkingError) {
+      return t("experiences.experiencesDrawer.linkingSkillsFailedDownloadDisabled");
+    }
+    if (showLinkingInProgress) {
+      return t("experiences.experiencesDrawer.linkingSkillsDownloadDisabled");
+    }
+    return undefined;
+  }, [showLinkingError, showLinkingInProgress, t]);
+
+  // Disable download button if no explored experiences are available or skills are still being finalized.
+  // If linking failed, allow downloading/sharing any already-processed experiences while keeping the retry alert.
   const disableDownloadButton = useMemo(
-    () => exploredExperiences.length < 1 || hasLinkingExperiences || linkingSkillsFailed,
-    [exploredExperiences.length, hasLinkingExperiences, linkingSkillsFailed]
+    () => exploredExperiences.length < 1 || showLinkingInProgress,
+    [exploredExperiences.length, showLinkingInProgress]
   );
 
   const renderDrawerContent = () => {
@@ -379,13 +390,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     experiences={exploredExperiences}
                     conversationConductedAt={conversationConductedAt}
                     disabled={disableDownloadButton}
-                    disabledTooltip={
-                      showLinkingError
-                        ? t("experiences.experiencesDrawer.linkingSkillsFailedDownloadDisabled")
-                        : hasLinkingExperiences
-                          ? t("experiences.experiencesDrawer.linkingSkillsDownloadDisabled")
-                          : undefined
-                    }
+                    disabledTooltip={disabledTooltip}
                     outputConfig={outputConfig}
                   />
                 </Box>
@@ -428,7 +433,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                 gap={theme.fixedSpacing(theme.tabiyaSpacing.xs)}
                 data-testid={DATA_TEST_ID.LINKING_SKILLS_FAILED}
               >
-                <Typography variant="body2" color="error">
+                <Typography variant="body2" sx={{ color: theme.palette.error.dark }}>
                   {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsFailed")}
                 </Typography>
                 {onRetryLinkSkills && (

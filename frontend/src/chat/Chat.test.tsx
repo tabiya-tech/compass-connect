@@ -26,7 +26,7 @@ import ExperiencesDrawer, {
   DATA_TEST_ID as EXPERIENCE_DRAWER_TEST_ID,
 } from "src/experiences/experiencesDrawer/ExperiencesDrawer";
 import { ExperiencesDrawerProvider } from "src/experiences/ExperiencesDrawerProvider";
-import { DiveInPhase, WorkType } from "src/experiences/experienceService/experiences.types";
+import { DiveInPhase, LinkSkillsResponse, WorkType } from "src/experiences/experienceService/experiences.types";
 import {
   Language,
   SensitivePersonalDataRequirement,
@@ -59,6 +59,7 @@ import { DATA_TEST_ID as MODULE_HANDOFF_BANNER_DATA_TEST_ID } from "src/home/com
 import { PlatformModule } from "src/home/modulesService";
 import { RebuildProfileProvider, useRebuildProfile } from "src/chat/RebuildProfileContext";
 import { getNewSessionEnabled } from "src/envService";
+import SkillsDiscoverySidebar from "src/home/components/Sidebar/SkillsDiscoverySidebar";
 
 // Mock Components ----------
 // mock the snackbar
@@ -189,7 +190,7 @@ jest.mock("src/home/useNextModule", () => {
 // mock SkillsDiscoverySidebar so it does not call ExperienceService and interfere with test mocks
 jest.mock("src/home/components/Sidebar/SkillsDiscoverySidebar", () => ({
   __esModule: true,
-  default: () => <div data-testid="skills-discovery-sidebar-mock" />,
+  default: jest.fn(() => <div data-testid="skills-discovery-sidebar-mock" />),
 }));
 
 describe("Chat", () => {
@@ -1862,6 +1863,13 @@ describe("Chat", () => {
   });
 
   describe("linking skills in the background", () => {
+    const completedLinkResponse: LinkSkillsResponse = {
+      status: "completed",
+      linked_count: 1,
+      in_progress_count: 0,
+      failed_count: 0,
+    };
+
     function givenAConversationThatStartsWith(response: ConversationResponse, sessionId: number) {
       // GIVEN a logged-in user with an active session that has no messages yet
       const givenUser: TabiyaUser = getMockUser();
@@ -1886,7 +1894,9 @@ describe("Chat", () => {
       let resolveLinkSkills!: () => void;
       const linkSkillsSpy = jest
         .spyOn(ExperienceService.prototype, "linkSkills")
-        .mockImplementation(() => new Promise<void>((resolve) => (resolveLinkSkills = resolve)));
+        .mockImplementation(
+          () => new Promise<LinkSkillsResponse>((resolve) => (resolveLinkSkills = () => resolve(completedLinkResponse)))
+        );
       mockGetExperiences.mockResolvedValue([]);
 
       // WHEN the chat is rendered
@@ -1903,6 +1913,7 @@ describe("Chat", () => {
       });
       // AND WHEN the linking is done
       const fetchesBeforeLinking = mockGetExperiences.mock.calls.length;
+      const refreshTokenBeforeLinking = (SkillsDiscoverySidebar as jest.Mock).mock.calls.at(-1)?.[0]?.refreshToken;
       await act(async () => {
         resolveLinkSkills();
       });
@@ -1911,6 +1922,16 @@ describe("Chat", () => {
         expect(mockGetExperiences).toHaveBeenCalledTimes(fetchesBeforeLinking + 1);
       });
       expect(mockGetExperiences).toHaveBeenLastCalledWith(givenActiveSessionId);
+      // AND expect SkillsDiscoverySidebar to receive an incremented refreshToken
+      await waitFor(() => {
+        expect((SkillsDiscoverySidebar as jest.Mock).mock.calls.at(-1)?.[0]?.refreshToken).toBe(
+          refreshTokenBeforeLinking + 1
+        );
+      });
+      // Settle linking state so the active linking lock for session 123 is released before later tests run
+      await waitFor(() => {
+        expect((ChatProvider as jest.Mock).mock.calls.at(-1)?.[0]?.isLinkingSkills).toBe(false);
+      });
       // AND expect no errors or warnings to have occurred
       expect(console.error).not.toHaveBeenCalled();
       expect(console.warn).not.toHaveBeenCalled();
@@ -1930,7 +1951,9 @@ describe("Chat", () => {
       const resolvers: Array<() => void> = [];
       const linkSkillsSpy = jest
         .spyOn(ExperienceService.prototype, "linkSkills")
-        .mockImplementation(() => new Promise<void>((resolve) => resolvers.push(resolve)));
+        .mockImplementation(
+          () => new Promise<LinkSkillsResponse>((resolve) => resolvers.push(() => resolve(completedLinkResponse)))
+        );
 
       // WHEN the chat is rendered
       render(
@@ -1962,6 +1985,13 @@ describe("Chat", () => {
         expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
       });
       expect(linkSkillsSpy).toHaveBeenLastCalledWith(givenActiveSessionId);
+      // Settle the follow-up request so the active linking lock for session 123 is released before later tests run
+      await act(async () => {
+        resolvers[1]();
+      });
+      await waitFor(() => {
+        expect((ChatProvider as jest.Mock).mock.calls.at(-1)?.[0]?.isLinkingSkills).toBe(false);
+      });
     });
 
     test("should link the pending skills when the conversation is loaded from its history", async () => {
@@ -1989,7 +2019,9 @@ describe("Chat", () => {
         ),
         experiences_pending_skills: ["exp_0"],
       });
-      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockResolvedValue(completedLinkResponse);
 
       // WHEN the chat is rendered
       render(
@@ -2013,7 +2045,9 @@ describe("Chat", () => {
         getMockConversationResponse([], ConversationPhase.COLLECT_EXPERIENCES, 10),
         givenActiveSessionId
       );
-      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockResolvedValue(completedLinkResponse);
 
       // WHEN the chat is rendered
       render(
@@ -2076,8 +2110,10 @@ describe("Chat", () => {
       let resolveRetry!: () => void;
       const linkSkillsSpy = jest
         .spyOn(ExperienceService.prototype, "linkSkills")
-        .mockImplementationOnce(() => new Promise<void>((_, reject) => (rejectFirst = reject)))
-        .mockImplementationOnce(() => new Promise<void>((resolve) => (resolveRetry = resolve)));
+        .mockImplementationOnce(() => new Promise<LinkSkillsResponse>((_, reject) => (rejectFirst = reject)))
+        .mockImplementationOnce(
+          () => new Promise<LinkSkillsResponse>((resolve) => (resolveRetry = () => resolve(completedLinkResponse)))
+        );
       mockGetExperiences.mockResolvedValue([]);
 
       // WHEN the chat is rendered
@@ -2192,7 +2228,9 @@ describe("Chat", () => {
           },
         ])
         .mockResolvedValue([]);
-      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockResolvedValue(completedLinkResponse);
 
       // WHEN the chat is rendered and the experiences drawer is opened
       render(
@@ -2212,7 +2250,7 @@ describe("Chat", () => {
       });
     });
 
-    test("should set linkingSkillsFailed when 204 linkSkills leaves an experience in LINKING_RANKING and allow retry", async () => {
+    test("should set linkingSkillsFailed when linkSkills leaves an experience in LINKING_RANKING and allow retry", async () => {
       // GIVEN a turn that leaves an experience to link
       const givenActiveSessionId = 123;
       givenAConversationThatStartsWith(
@@ -2239,8 +2277,16 @@ describe("Chat", () => {
         ...givenLinkingExperience,
         exploration_phase: DiveInPhase.PROCESSED,
       };
-      // AND linkSkills resolves (204), but the first post-link getExperiences still returns LINKING_RANKING
-      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+      // AND linkSkills resolves with failed on the first call, then completed on retry
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockResolvedValueOnce({
+          status: "failed",
+          linked_count: 0,
+          in_progress_count: 0,
+          failed_count: 1,
+        })
+        .mockResolvedValueOnce(completedLinkResponse);
       mockGetExperiences
         .mockResolvedValueOnce([givenLinkingExperience])
         .mockResolvedValueOnce([givenProcessedExperience]);
@@ -2253,7 +2299,7 @@ describe("Chat", () => {
       );
       await assertChatInitialized();
 
-      // THEN expect linkingSkillsFailed to become true despite the 204 response
+      // THEN expect linkingSkillsFailed to become true because the experience stayed LINKING_RANKING
       await waitFor(() => {
         const lastProps = (ChatProvider as jest.Mock).mock.calls.at(-1)?.[0];
         expect({
@@ -2284,84 +2330,103 @@ describe("Chat", () => {
       expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
     });
 
-    test("should reset linkingSkillsFailed and ignore stale in-flight linking when switching to a new session", async () => {
-      // GIVEN a user with new session enabled and an active session 123 with a pending skill link in flight
-      (getNewSessionEnabled as jest.Mock).mockReturnValue(true);
-      const givenOldSessionId = 123;
-      const givenNewSessionId = 456;
-      givenAConversationThatStartsWith(
-        {
-          ...getMockConversationResponse([], ConversationPhase.ENDED, 100),
-          conversation_completed: true,
-          experiences_pending_skills: ["exp_0"],
-        },
-        givenOldSessionId
-      );
-      let rejectOldLinkSkills!: (reason?: unknown) => void;
-      jest
-        .spyOn(ExperienceService.prototype, "linkSkills")
-        .mockImplementationOnce(() => new Promise<void>((_, reject) => (rejectOldLinkSkills = reject)));
-      mockGetExperiences.mockResolvedValue([]);
+    test.each(["rejects", "resolves"] as const)(
+      "should reset linkingSkillsFailed and ignore stale in-flight linking when switching to a new session and it %s",
+      async (staleOutcome) => {
+        // GIVEN a user with new session enabled and an active session 123 with a pending skill link in flight
+        (getNewSessionEnabled as jest.Mock).mockReturnValue(true);
+        const givenOldSessionId = 123;
+        const givenNewSessionId = 456;
+        givenAConversationThatStartsWith(
+          {
+            ...getMockConversationResponse([], ConversationPhase.ENDED, 100),
+            conversation_completed: true,
+            experiences_pending_skills: ["exp_0"],
+          },
+          givenOldSessionId
+        );
+        let resolveOldLinkSkills!: (value: LinkSkillsResponse) => void;
+        let rejectOldLinkSkills!: (reason?: unknown) => void;
+        jest.spyOn(ExperienceService.prototype, "linkSkills").mockImplementationOnce(
+          () =>
+            new Promise<LinkSkillsResponse>((resolve, reject) => {
+              resolveOldLinkSkills = resolve;
+              rejectOldLinkSkills = reject;
+            })
+        );
+        mockGetExperiences.mockResolvedValue([]);
 
-      // AND starting a new session issues session 456 with no pending skills
-      const givenUser = AuthenticationStateService.getInstance().getUser()!;
-      jest
-        .spyOn(UserPreferencesService.getInstance(), "getNewSession")
-        .mockResolvedValue(getMockUserPreferences(givenUser, givenNewSessionId));
-      jest
-        .spyOn(ChatService.getInstance(), "sendMessage")
-        .mockResolvedValue(getMockConversationResponse([], ConversationPhase.INTRO, 0));
+        // AND starting a new session issues session 456 with no pending skills
+        const givenUser = AuthenticationStateService.getInstance().getUser()!;
+        jest
+          .spyOn(UserPreferencesService.getInstance(), "getNewSession")
+          .mockResolvedValue(getMockUserPreferences(givenUser, givenNewSessionId));
+        jest
+          .spyOn(ChatService.getInstance(), "sendMessage")
+          .mockResolvedValue(getMockConversationResponse([], ConversationPhase.INTRO, 0));
 
-      let rebuildCtx: ReturnType<typeof useRebuildProfile> | null = null;
-      const RebuildCapture = () => {
-        rebuildCtx = useRebuildProfile();
-        return null;
-      };
+        let rebuildCtx: ReturnType<typeof useRebuildProfile> | null = null;
+        const RebuildCapture = () => {
+          rebuildCtx = useRebuildProfile();
+          return null;
+        };
 
-      // WHEN the chat is rendered
-      render(
-        <RebuildProfileProvider>
-          <ExperiencesDrawerProvider>
-            <Chat />
-            <RebuildCapture />
-          </ExperiencesDrawerProvider>
-        </RebuildProfileProvider>
-      );
-      await assertChatInitialized();
+        // WHEN the chat is rendered
+        render(
+          <RebuildProfileProvider>
+            <ExperiencesDrawerProvider>
+              <Chat />
+              <RebuildCapture />
+            </ExperiencesDrawerProvider>
+          </RebuildProfileProvider>
+        );
+        await assertChatInitialized();
 
-      // Wait for linking on session 123 to be in flight
-      await waitFor(() => {
-        expect((ChatProvider as jest.Mock).mock.calls.at(-1)?.[0]?.isLinkingSkills).toBe(true);
-      });
-
-      // WHEN the user confirms starting a new conversation while session 123's linkSkills is still in flight
-      act(() => {
-        rebuildCtx?.triggerRebuildProfile?.();
-      });
-      await waitFor(() => {
-        expect((ConfirmModalDialog as jest.Mock).mock.calls.length).toBeGreaterThan(0);
-      });
-      await act(async () => {
-        await (ConfirmModalDialog as jest.Mock).mock.calls.at(-1)[0].onConfirm();
-      });
-
-      // AND the stale in-flight linkSkills for session 123 subsequently rejects
-      await act(async () => {
-        rejectOldLinkSkills(new Error("stale session failure"));
-      });
-
-      // THEN expect linkingSkillsFailed to remain false and isLinkingSkills to settle to false
-      await waitFor(() => {
-        const lastProps = (ChatProvider as jest.Mock).mock.calls.at(-1)?.[0];
-        expect({
-          isLinkingSkills: lastProps?.isLinkingSkills,
-          linkingSkillsFailed: lastProps?.linkingSkillsFailed,
-        }).toEqual({
-          isLinkingSkills: false,
-          linkingSkillsFailed: false,
+        // Wait for linking on session 123 to be in flight
+        await waitFor(() => {
+          expect((ChatProvider as jest.Mock).mock.calls.at(-1)?.[0]?.isLinkingSkills).toBe(true);
         });
-      });
-    });
+
+        // WHEN the user confirms starting a new conversation while session 123's linkSkills is still in flight
+        act(() => {
+          rebuildCtx?.triggerRebuildProfile?.();
+        });
+        await waitFor(() => {
+          expect((ConfirmModalDialog as jest.Mock).mock.calls.length).toBeGreaterThan(0);
+        });
+        await act(async () => {
+          await (ConfirmModalDialog as jest.Mock).mock.calls.at(-1)[0].onConfirm();
+        });
+
+        const refreshTokenBeforeStaleSettle = (SkillsDiscoverySidebar as jest.Mock).mock.calls.at(-1)?.[0]
+          ?.refreshToken;
+
+        // AND the stale in-flight linkSkills for session 123 subsequently settles
+        await act(async () => {
+          if (staleOutcome === "rejects") {
+            rejectOldLinkSkills(new Error("stale session failure"));
+          } else {
+            resolveOldLinkSkills(completedLinkResponse);
+          }
+        });
+
+        // THEN expect linkingSkillsFailed to remain false, isLinkingSkills to settle to false,
+        // AND SkillsDiscoverySidebar refreshToken not to increment for the stale session
+        await waitFor(() => {
+          const lastProps = (ChatProvider as jest.Mock).mock.calls.at(-1)?.[0];
+          expect({
+            isLinkingSkills: lastProps?.isLinkingSkills,
+            linkingSkillsFailed: lastProps?.linkingSkillsFailed,
+          }).toEqual({
+            isLinkingSkills: false,
+            linkingSkillsFailed: false,
+          });
+        });
+        expect((SkillsDiscoverySidebar as jest.Mock).mock.calls.at(-1)?.[0]?.refreshToken).toBe(
+          refreshTokenBeforeStaleSettle
+        );
+      }
+    );
 
     test("should not loop drawer heal-on-open while open and should retry when closed and reopened", async () => {
       // GIVEN a logged-in user with an experience in LINKING_RANKING that stays LINKING_RANKING on first link attempt
@@ -2408,7 +2473,9 @@ describe("Chat", () => {
         .mockResolvedValueOnce([givenLinkingExperience]) // post-link refresh (still LINKING_RANKING)
         .mockResolvedValueOnce([givenLinkingExperience]) // second drawer open fetch
         .mockResolvedValueOnce([givenProcessedExperience]); // post-retry refresh (PROCESSED)
-      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockResolvedValue(completedLinkResponse);
 
       // WHEN the chat is rendered and the drawer is opened
       render(

@@ -6,6 +6,7 @@ import { useUserProfile } from "./useUserProfile";
 import UserMeService from "src/userMe/UserMeService";
 import ChatService from "src/chat/ChatService/ChatService";
 import ExperienceService from "src/experiences/experienceService/experienceService";
+import { isSessionLinkingSkills } from "src/experiences/ExperiencesDrawerProvider";
 import { fetchSkills } from "./utils/fetchSkills";
 import type { ModuleSummary } from "src/careerReadiness/types";
 import { ConversationPhase } from "src/chat/chatProgressbar/types";
@@ -89,6 +90,13 @@ const mockProgressResponse = {
   sector_engagement: [],
 };
 
+const completedLinkResponse = {
+  status: "completed" as const,
+  linked_count: 1,
+  in_progress_count: 0,
+  failed_count: 0,
+};
+
 describe("useUserProfile", () => {
   let mockGetProfile: jest.Mock;
   let mockGetProgress: jest.Mock;
@@ -96,6 +104,7 @@ describe("useUserProfile", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    window.location.hash = "";
     mockGetProfile = jest.fn(() => Promise.resolve(mockProfileResponse));
     mockGetProgress = jest.fn(() => Promise.resolve(mockProgressResponse));
     mockGetChatHistory = jest.fn(() => Promise.resolve(mockChatHistoryResponse));
@@ -107,6 +116,10 @@ describe("useUserProfile", () => {
     (ChatService.getInstance as jest.Mock).mockReturnValue({
       getChatHistory: mockGetChatHistory,
     });
+  });
+
+  afterEach(() => {
+    window.location.hash = "";
   });
 
   test("should fetch and return module statuses from UserMeService.getProgress", async () => {
@@ -237,7 +250,9 @@ describe("useUserProfile", () => {
         sessionsPendingSkillLinking: [123],
         pendingSkillLinkingBySession: { 123: ["exp-1"] },
       });
-    const linkSkillsSpy = jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(undefined);
+    const linkSkillsSpy = jest
+      .spyOn(ExperienceService.getInstance(), "linkSkills")
+      .mockResolvedValue(completedLinkResponse);
     const getProfileMock = UserMeService.getInstance().getProfile as jest.Mock;
 
     // WHEN the hook is rendered
@@ -294,7 +309,7 @@ describe("useUserProfile", () => {
     const linkSkillsSpy = jest
       .spyOn(ExperienceService.getInstance(), "linkSkills")
       .mockRejectedValueOnce(givenError)
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce(completedLinkResponse);
 
     // WHEN the hook is rendered and the first heal attempt rejects
     const { result } = renderHook(() => useUserProfile());
@@ -364,7 +379,9 @@ describe("useUserProfile", () => {
         sessionsPendingSkillLinking: [],
         pendingSkillLinkingBySession: {},
       });
-    const linkSkillsSpy = jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(undefined);
+    const linkSkillsSpy = jest
+      .spyOn(ExperienceService.getInstance(), "linkSkills")
+      .mockResolvedValue(completedLinkResponse);
 
     // WHEN the hook renders and heals exp-1
     const { result } = renderHook(() => useUserProfile());
@@ -413,7 +430,9 @@ describe("useUserProfile", () => {
         pendingSkillLinkingBySession: {},
       });
     // AND the link request always succeeds
-    const linkSkillsSpy = jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(undefined);
+    const linkSkillsSpy = jest
+      .spyOn(ExperienceService.getInstance(), "linkSkills")
+      .mockResolvedValue(completedLinkResponse);
 
     // WHEN the hook is rendered and the first heal is done
     const { result } = renderHook(() => useUserProfile());
@@ -430,4 +449,164 @@ describe("useUserProfile", () => {
     await waitFor(() => expect(result.current.profileData.skills).toHaveLength(1));
     expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
   });
+
+  test.each(["#/skills-interests", "#/skills-interests?foo=bar", "#/skills-interests/", "#/Skills-Interests?foo=bar"])(
+    "should skip healing the active session on chat route %s while still healing other pending sessions",
+    async (givenHash) => {
+      // GIVEN the user is on the chat page under the hash router
+      window.location.hash = givenHash;
+      // AND both the active session (123) and another session (456) have pending skill linking
+      const mockFetchSkills = fetchSkills as jest.Mock;
+      mockFetchSkills
+        .mockResolvedValueOnce({
+          workSkills: [],
+          educationSkills: [],
+          totalExperiences: 2,
+          exploredExperiences: 0,
+          experiences: [{ UUID: "exp-1" }, { UUID: "exp-2" }],
+          sessionsPendingSkillLinking: [123, 456],
+          pendingSkillLinkingBySession: { 123: ["exp-1"], 456: ["exp-2"] },
+        })
+        .mockResolvedValue({
+          workSkills: [{ UUID: "skill-1", preferredLabel: "Cooking", description: "", altLabels: [], orderIndex: 0 }],
+          educationSkills: [],
+          totalExperiences: 2,
+          exploredExperiences: 1,
+          experiences: [{ UUID: "exp-1" }, { UUID: "exp-2" }],
+          sessionsPendingSkillLinking: [123],
+          pendingSkillLinkingBySession: { 123: ["exp-1"] },
+        });
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.getInstance(), "linkSkills")
+        .mockResolvedValue(completedLinkResponse);
+
+      // WHEN the hook is rendered
+      const { result } = renderHook(() => useUserProfile());
+
+      // THEN only the non-active pending session (456) is healed and the active session (123) is skipped
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
+      });
+      expect(linkSkillsSpy).toHaveBeenCalledWith(456);
+      expect(linkSkillsSpy).not.toHaveBeenCalledWith(123);
+      await waitFor(() => {
+        expect(result.current.profileData.skills).toHaveLength(1);
+      });
+    }
+  );
+
+  test.each([
+    { outcome: "resolves", shouldReject: false, expectedErrorCallCount: 0 },
+    { outcome: "rejects", shouldReject: true, expectedErrorCallCount: 1 },
+  ])(
+    "should mark the active session as linking while healing on #/profile and clear it after linkSkills $outcome",
+    async ({ shouldReject, expectedErrorCallCount }) => {
+      // GIVEN the user is on the profile page
+      window.location.hash = "#/profile";
+      // AND session 123 has a pending experience
+      const mockFetchSkills = fetchSkills as jest.Mock;
+      mockFetchSkills
+        .mockResolvedValueOnce({
+          workSkills: [],
+          educationSkills: [],
+          totalExperiences: 1,
+          exploredExperiences: 0,
+          experiences: [{ UUID: "exp-1" }],
+          sessionsPendingSkillLinking: [123],
+          pendingSkillLinkingBySession: { 123: ["exp-1"] },
+        })
+        .mockResolvedValue({
+          workSkills: [{ UUID: "skill-1", preferredLabel: "Baking", description: "", altLabels: [], orderIndex: 0 }],
+          educationSkills: [],
+          totalExperiences: 1,
+          exploredExperiences: 1,
+          experiences: [{ UUID: "exp-1" }],
+          sessionsPendingSkillLinking: [],
+          pendingSkillLinkingBySession: {},
+        });
+      let resolveLink!: (value: typeof completedLinkResponse) => void;
+      let rejectLink!: (reason?: unknown) => void;
+      const linkSkillsSpy = jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            resolveLink = resolve;
+            rejectLink = reject;
+          })
+      );
+
+      // WHEN the hook is rendered and healing starts
+      renderHook(() => useUserProfile());
+
+      // THEN session 123 is marked as actively linking while the request is in flight
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledWith(123);
+      });
+      expect(isSessionLinkingSkills(123)).toBe(true);
+
+      // WHEN linkSkills settles
+      const givenError = new Error("link failed");
+      await act(async () => {
+        if (shouldReject) {
+          rejectLink(givenError);
+        } else {
+          resolveLink(completedLinkResponse);
+        }
+      });
+
+      // THEN the active linking mark is released
+      await waitFor(() => {
+        expect(isSessionLinkingSkills(123)).toBe(false);
+      });
+      expect(console.error).toHaveBeenCalledTimes(expectedErrorCallCount);
+    }
+  );
+
+  test.each([
+    {
+      label: "in_progress with linked_count 0",
+      response: { status: "in_progress" as const, linked_count: 0, in_progress_count: 1, failed_count: 0 },
+      expectedErrorCalls: [],
+    },
+    {
+      label: "failed with linked_count 0",
+      response: { status: "failed" as const, linked_count: 0, in_progress_count: 0, failed_count: 1 },
+      expectedErrorCalls: [
+        [
+          "Failed to link pending skills for session 123:",
+          { status: "failed", linked_count: 0, in_progress_count: 0, failed_count: 1 },
+        ],
+      ],
+    },
+  ])(
+    "should not fire a redundant fetchSkills when heal resolves with $label",
+    async ({ response, expectedErrorCalls }) => {
+      // GIVEN fetchSkills reports session 123 has exp-1 pending skill linking
+      const mockFetchSkills = fetchSkills as jest.Mock;
+      mockFetchSkills.mockResolvedValueOnce({
+        workSkills: [],
+        educationSkills: [],
+        totalExperiences: 1,
+        exploredExperiences: 0,
+        experiences: [{ UUID: "exp-1" }],
+        sessionsPendingSkillLinking: [123],
+        pendingSkillLinkingBySession: { 123: ["exp-1"] },
+      });
+      const linkSkillsSpy = jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValueOnce(response);
+
+      // WHEN the hook is rendered and the heal call resolves
+      renderHook(() => useUserProfile());
+
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledWith(123);
+      });
+      await waitFor(() => {
+        expect(isSessionLinkingSkills(123)).toBe(false);
+      });
+
+      // THEN no redundant follow-up fetchSkills is triggered
+      expect(mockFetchSkills).toHaveBeenCalledTimes(1);
+      // AND errors are logged only when the heal response reports status "failed"
+      expect((console.error as jest.Mock).mock.calls).toEqual(expectedErrorCalls);
+    }
+  );
 });

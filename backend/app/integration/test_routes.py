@@ -197,7 +197,23 @@ class TestResultsRoute:
         # THEN it gets them
         assert actual.status_code == HTTPStatus.OK
         assert actual.json()["conversations"][0]["conversation_completed"] is True
+        assert actual.json()["conversations"][0]["skills_linking_pending"] is False
         mocked_service.get_results.assert_awaited_once_with("ext-1")
+
+    def test_results_reports_skills_linking_pending(self, client: TestClient, mocked_service: AsyncMock):
+        # GIVEN a completed conversation whose skills are still being linked
+        mocked_service.get_results.return_value = ExternalUserResultsResponse(
+            external_id="ext-1", email="person@example.com",
+            conversations=[ConversationResults(session_id=1, conversation_completed=True,
+                                               conversation_conducted_at=_CREATED_AT,
+                                               skills_linking_pending=True, experiences=[])])
+
+        # WHEN the platform fetches the results
+        actual = _get_results(client, "ext-1")
+
+        # THEN skills_linking_pending is serialized as true
+        assert actual.status_code == HTTPStatus.OK
+        assert actual.json()["conversations"][0]["skills_linking_pending"] is True
 
     def test_unknown_user_is_404(self, client: TestClient, mocked_service: AsyncMock):
         mocked_service.get_results.side_effect = ExternalUserNotFoundError()

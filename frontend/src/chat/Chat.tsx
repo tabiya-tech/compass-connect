@@ -290,6 +290,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
         onSuccess: () => {
           if (activeSessionIdRef.current === sessionId) {
             setExploredExperiencesNotification(true);
+            setSidebarRefreshToken((prev) => prev + 1);
           }
         },
       });

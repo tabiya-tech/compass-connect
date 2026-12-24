@@ -46,6 +46,12 @@ class ChannelUserNotFoundError(Exception):
     """
 
 
+class ChannelSkillLinkingError(Exception):
+    """
+    Background skill linking failed after retrying for one or more experiences on a channel turn.
+    """
+
+
 def get_channel_client_id(channel: Channel) -> str:
     """
     The client id of the users of a channel. The same for every user of the channel: the bot is their only client.
@@ -268,10 +274,40 @@ class ChannelGatewayService(IChannelGatewayService):
     async def _link_pending_skills(self, user_id: str, session_id: int) -> None:
         """
         Link the experiences the conversation left without skills. The web app does it with a request of its own, a
-        channel has no client that can. A failure is only reported: the user still gets the closing message.
+        channel has no client that can. Per-experience linking failures (`result.failed_uuids`) are retried once before
+        reporting; exceptions go straight to `except Exception`. The user still gets the closing message.
         """
         try:
-            await self._experience_service.link_pending_skills(user_id, session_id, self._skill_linker)
+            result = await self._experience_service.link_pending_skills(user_id, session_id, self._skill_linker)
+            initial_failed = set(result.failed_uuids)
+            if initial_failed:
+                self._logger.warning(
+                    "Retrying failed skill linking for %d experience(s) in session %s (user %s)",
+                    len(initial_failed), session_id, user_id,
+                )
+                result = await self._experience_service.link_pending_skills(user_id, session_id, self._skill_linker)
+                unresolved_failed = tuple(dict.fromkeys((
+                    *result.failed_uuids,
+                    *(exp_uuid for exp_uuid in result.in_progress_uuids if exp_uuid in initial_failed),
+                )))
+                if unresolved_failed:
+                    error = ChannelSkillLinkingError(
+                        f"Failed to link pending skills for {len(unresolved_failed)} experience(s) in session "
+                        f"{session_id}"
+                    )
+                    capture_gateway_error(error)
+                    self._logger.error(
+                        "Failed to link pending skills for user %s in session %s: %s",
+                        user_id, session_id, list(unresolved_failed),
+                    )
+            unrelated_in_progress = tuple(
+                exp_uuid for exp_uuid in result.in_progress_uuids if exp_uuid not in initial_failed
+            )
+            if unrelated_in_progress:
+                self._logger.warning(
+                    "Skill linking still in progress for %d experience(s) in session %s (user %s): %s",
+                    len(unrelated_in_progress), session_id, user_id, list(unrelated_in_progress),
+                )
         except Exception as e:  # pylint: disable=broad-except
             capture_gateway_error(e)
             self._logger.exception("Failed to link the pending skills of the user %s: %s", user_id, e)

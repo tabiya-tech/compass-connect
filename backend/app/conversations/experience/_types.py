@@ -1,9 +1,10 @@
-from typing import Annotated, Optional, List
+from typing import Annotated, Literal, Optional, List
 
 from pydantic import Field, BaseModel, field_serializer
 
 from app.agent.experience import ExperienceEntity, Timeline, WorkType
 from app.agent.explore_experiences_agent_director import DiveInPhase
+from app.conversation_flows.skills import LinkPendingResult
 from app.vector_search.esco_entities import SkillEntity
 
 
@@ -34,6 +35,41 @@ def convert_skill_entities_to_skills_response(skills_entities: list[SkillEntity 
         ]
 
 # ------------------------- Response Models -------------------------
+
+
+LinkSkillsStatus = Literal["completed", "in_progress", "failed"]
+
+
+class LinkSkillsResponse(BaseModel):
+    """
+    Response model for POST /experiences/link-skills describing the outcome of one linking pass.
+    """
+
+    status: LinkSkillsStatus
+    linked_count: int = 0
+    in_progress_count: int = 0
+    failed_count: int = 0
+
+    class Config:
+        """Pydantic configuration."""
+        extra = "forbid"
+
+    @staticmethod
+    def from_result(result: LinkPendingResult) -> "LinkSkillsResponse":
+        """Build a LinkSkillsResponse from a LinkPendingResult."""
+        if result.in_progress_uuids:
+            status: LinkSkillsStatus = "in_progress"
+        elif result.failed_uuids:
+            status = "failed"
+        else:
+            status = "completed"
+
+        return LinkSkillsResponse(
+            status=status,
+            linked_count=len(result.linked_uuids),
+            in_progress_count=len(result.in_progress_uuids),
+            failed_count=len(result.failed_uuids),
+        )
 
 
 class SkillResponse(BaseModel):

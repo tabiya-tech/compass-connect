@@ -8,11 +8,37 @@ import { useTranslation } from "react-i18next";
 import { ChatError } from "src/error/commonErrors";
 import ChatService from "src/chat/ChatService/ChatService";
 
-// Tracks sessions whose skills are currently being linked by the provider so background
-// heal-on-read hooks (e.g. useUserProfile) avoid firing a duplicate concurrent request.
-const activeLinkingSessions = new Set<number>();
+export const LINK_SKILLS_POLL_INTERVAL_MS = 3000;
+// 65 * 3000ms = 195s, covering the backend LINKING_LEASE_SECONDS = 180 TTL with a 15s buffer.
+export const MAX_LINK_SKILLS_IN_PROGRESS_POLLS = 65;
 
-export const isSessionLinkingSkills = (sessionId: number): boolean => activeLinkingSessions.has(sessionId);
+const hasPendingSkillLinking = (experiences: Experience[]): boolean =>
+  experiences.some((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING);
+
+// Tracks active skill-linking requests per session (reference-counted) so the provider and
+// background heal-on-read hooks (e.g. useUserProfile) avoid firing duplicate concurrent requests.
+const activeLinkingSessions = new Map<number, number>();
+
+/**
+ * Increments the active skill-linking reference count for `sessionId` and returns
+ * an idempotent release function that decrements it at most once.
+ */
+export const markSessionLinkingSkills = (sessionId: number): (() => void) => {
+  activeLinkingSessions.set(sessionId, (activeLinkingSessions.get(sessionId) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const nextCount = (activeLinkingSessions.get(sessionId) ?? 1) - 1;
+    if (nextCount <= 0) {
+      activeLinkingSessions.delete(sessionId);
+    } else {
+      activeLinkingSessions.set(sessionId, nextCount);
+    }
+  };
+};
+
+export const isSessionLinkingSkills = (sessionId: number): boolean => (activeLinkingSessions.get(sessionId) ?? 0) > 0;
 
 export interface LinkPendingSkillsOptions {
   onSuccess?: () => void;
@@ -78,6 +104,9 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
         const data = await experienceService.getExperiences(activeSessionId);
         if (!isLatest()) return data;
         setExperiences(data);
+        if (!hasPendingSkillLinking(data)) {
+          setLinkingSkillsFailed(false);
+        }
 
         try {
           const history = await ChatService.getInstance().getChatHistory(activeSessionId);
@@ -108,11 +137,24 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
   const nextSessionToLinkRef = useRef<{ sessionId: number; onSuccess?: () => void } | null>(null);
   const sessionEpochRef = useRef(0);
   const activeSessionIdRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
+  const cancelPendingPollRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      cancelPendingPollRef.current?.();
+    };
+  }, []);
 
   const resetLinkingSkillsState = useCallback((newActiveSessionId?: number | null) => {
     sessionEpochRef.current += 1;
+    latestFetchRef.current += 1;
     activeSessionIdRef.current = newActiveSessionId ?? null;
     nextSessionToLinkRef.current = null;
+    cancelPendingPollRef.current?.();
+    setIsLoading(false);
     setLinkingSkillsFailed(false);
   }, []);
 
@@ -124,13 +166,26 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
       setIsLinkingSkills(true);
       setLinkingSkillsFailed(false);
 
+      const waitForNextPoll = () =>
+        new Promise<boolean>((resolve) => {
+          const timeoutId = setTimeout(() => {
+            cancelPendingPollRef.current = null;
+            resolve(true);
+          }, LINK_SKILLS_POLL_INTERVAL_MS);
+          cancelPendingPollRef.current = () => {
+            clearTimeout(timeoutId);
+            cancelPendingPollRef.current = null;
+            resolve(false);
+          };
+        });
+
       const linkUntilNothingIsPending = async () => {
         try {
-          while (nextSessionToLinkRef.current !== null) {
+          while (nextSessionToLinkRef.current !== null && isMountedRef.current) {
             const { sessionId: sessionToLink, onSuccess } = nextSessionToLinkRef.current;
             nextSessionToLinkRef.current = null;
             const epochAtStart = sessionEpochRef.current;
-            activeLinkingSessions.add(sessionToLink);
+            const releaseSessionLinking = markSessionLinkingSkills(sessionToLink);
 
             const isStaleSession = () => {
               if (sessionEpochRef.current !== epochAtStart) return true;
@@ -141,35 +196,53 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
             };
 
             try {
-              await ExperienceService.getInstance().linkSkills(sessionToLink);
-              if (isStaleSession()) continue;
+              let pollCount = 0;
+              while (!isStaleSession() && isMountedRef.current) {
+                const linkResult = await ExperienceService.getInstance().linkSkills(sessionToLink);
+                if (isStaleSession() || !isMountedRef.current) break;
 
-              const refreshedExperiences = await fetchExperiencesInternal(sessionToLink);
-              if (isStaleSession()) continue;
+                const isIdleInProgress = linkResult.status === "in_progress" && linkResult.linked_count === 0;
+                if (!isIdleInProgress) {
+                  const refreshedExperiences = await fetchExperiencesInternal(sessionToLink);
+                  if (isStaleSession() || !isMountedRef.current) break;
 
-              // POST /experiences/link-skills returns 204 even when an LLM linker call fails,
-              // leaving the experience in LINKING_RANKING. Only a refresh that succeeds and shows none left
-              // confirms the linking. Anything else is a failure, so the user can retry.
-              const isLinkingConfirmed =
-                refreshedExperiences !== null &&
-                !refreshedExperiences.some(
-                  (experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING
-                );
-              setLinkingSkillsFailed(!isLinkingConfirmed);
-              if (isLinkingConfirmed) onSuccess?.();
+                  if (refreshedExperiences === null) {
+                    setLinkingSkillsFailed(true);
+                    break;
+                  }
+
+                  if (!hasPendingSkillLinking(refreshedExperiences)) {
+                    setLinkingSkillsFailed(false);
+                    onSuccess?.();
+                    break;
+                  }
+                }
+
+                if (linkResult.status === "in_progress" && pollCount < MAX_LINK_SKILLS_IN_PROGRESS_POLLS) {
+                  pollCount += 1;
+                  setLinkingSkillsFailed(false);
+                  if (!(await waitForNextPoll())) break;
+                  continue;
+                }
+
+                setLinkingSkillsFailed(true);
+                break;
+              }
             } catch (error) {
               // The next turn or retry links them instead
               console.error(new ChatError("Failed to link the skills of the experiences:", error));
-              if (!isStaleSession()) {
+              if (!isStaleSession() && isMountedRef.current) {
                 setLinkingSkillsFailed(true);
               }
             } finally {
-              activeLinkingSessions.delete(sessionToLink);
+              releaseSessionLinking();
             }
           }
         } finally {
           isLinkingSkillsRef.current = false;
-          setIsLinkingSkills(false);
+          if (isMountedRef.current) {
+            setIsLinkingSkills(false);
+          }
         }
       };
 
@@ -198,8 +271,9 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
     if (
       sessionId !== null &&
       !isLinkingSkillsRef.current &&
+      !isSessionLinkingSkills(sessionId) &&
       !drawerHealAttemptedRef.current &&
-      experiences.some((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING)
+      hasPendingSkillLinking(experiences)
     ) {
       drawerHealAttemptedRef.current = true;
       linkPendingSkills(sessionId);

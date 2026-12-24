@@ -1,9 +1,30 @@
 import { getBackendUrl } from "src/envService";
-import { getRestAPIErrorFactory } from "src/error/restAPIError/RestAPIError";
+import { getRestAPIErrorFactory, RestAPIErrorFactory } from "src/error/restAPIError/RestAPIError";
 import { customFetch } from "src/utils/customFetch/customFetch";
 import { StatusCodes } from "http-status-codes";
 import ErrorConstants from "src/error/restAPIError/RestAPIError.constants";
-import { Experience, UpdateExperienceRequest } from "src/experiences/experienceService/experiences.types";
+import {
+  Experience,
+  LinkSkillsResponse,
+  LinkSkillsStatus,
+  UpdateExperienceRequest,
+} from "src/experiences/experienceService/experiences.types";
+
+const VALID_LINK_SKILLS_STATUSES: ReadonlySet<string> = new Set<LinkSkillsStatus>([
+  "completed",
+  "in_progress",
+  "failed",
+]);
+
+function isLinkSkillsResponse(value: unknown): value is LinkSkillsResponse {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "status" in value &&
+    typeof (value as { status: unknown }).status === "string" &&
+    VALID_LINK_SKILLS_STATUSES.has((value as { status: string }).status)
+  );
+}
 
 export default class ExperienceService {
   readonly experiencesEndpointUrl: string;
@@ -27,6 +48,23 @@ export default class ExperienceService {
     this.experiencesEndpointUrl = `${this.apiServeUrl}/conversations`;
   }
 
+  private async parseJsonResponse<T>(response: Response, errorFactory: RestAPIErrorFactory): Promise<T> {
+    const responseBody = await response.text();
+    try {
+      return JSON.parse(responseBody) as T;
+    } catch (error: unknown) {
+      throw errorFactory(
+        response.status,
+        ErrorConstants.ErrorCodes.INVALID_RESPONSE_BODY,
+        "Response did not contain valid JSON",
+        {
+          responseBody,
+          error,
+        }
+      );
+    }
+  }
+
   async getExperiences(sessionId: number, deleted: boolean = false): Promise<Experience[]> {
     const constructedExperiencesUrl = `${this.experiencesEndpointUrl}/${sessionId}/experiences?deleted=${deleted}`;
     const errorFactory = getRestAPIErrorFactory(
@@ -36,9 +74,7 @@ export default class ExperienceService {
       constructedExperiencesUrl
     );
 
-    let response: Response;
-    let responseBody: string;
-    response = await customFetch(constructedExperiencesUrl, {
+    const response = await customFetch(constructedExperiencesUrl, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -50,24 +86,8 @@ export default class ExperienceService {
       expectedContentType: "application/json",
       retryOnFailedToFetch: true,
     });
-    responseBody = await response.text();
 
-    let experiencesResponse: Experience[];
-    try {
-      experiencesResponse = JSON.parse(responseBody);
-    } catch (error: unknown) {
-      throw errorFactory(
-        response.status,
-        ErrorConstants.ErrorCodes.INVALID_RESPONSE_BODY,
-        "Response did not contain valid JSON",
-        {
-          responseBody,
-          error: error,
-        }
-      );
-    }
-
-    return experiencesResponse;
+    return this.parseJsonResponse<Experience[]>(response, errorFactory);
   }
 
   async updateExperience(
@@ -94,21 +114,7 @@ export default class ExperienceService {
       expectedContentType: "application/json",
     });
 
-    let updatedExperience: Experience;
-    try {
-      updatedExperience = JSON.parse(await response.text());
-    } catch (error: unknown) {
-      throw errorFactory(
-        response.status,
-        ErrorConstants.ErrorCodes.INVALID_RESPONSE_BODY,
-        "Response did not contain valid JSON",
-        {
-          error: error,
-        }
-      );
-    }
-
-    return updatedExperience;
+    return this.parseJsonResponse<Experience>(response, errorFactory);
   }
 
   async getUneditedExperience(sessionId: number, experienceId: string): Promise<Experience> {
@@ -131,21 +137,7 @@ export default class ExperienceService {
       retryOnFailedToFetch: true,
     });
 
-    let updatedExperience: Experience;
-    try {
-      updatedExperience = JSON.parse(await response.text());
-    } catch (error: unknown) {
-      throw errorFactory(
-        response.status,
-        ErrorConstants.ErrorCodes.INVALID_RESPONSE_BODY,
-        "Response did not contain valid JSON",
-        {
-          error: error,
-        }
-      );
-    }
-
-    return updatedExperience;
+    return this.parseJsonResponse<Experience>(response, errorFactory);
   }
 
   async deleteExperience(sessionId: number, experienceId: string): Promise<void> {
@@ -165,17 +157,34 @@ export default class ExperienceService {
 
   /**
    * Link the skills of the experiences the last conversation turn left to the frontend
-   * (`experiences_pending_skills`). The request lasts as long as the linking does; fetch the
+   * (`experiences_pending_skills`). The request lasts as long as the linking does and returns
+   * the linking status (`completed`, `in_progress`, or `failed`) and counts; fetch the
    * experiences afterwards to see the skills.
    */
-  async linkSkills(sessionId: number): Promise<void> {
-    await customFetch(`${this.experiencesEndpointUrl}/${sessionId}/experiences/link-skills`, {
+  async linkSkills(sessionId: number): Promise<LinkSkillsResponse> {
+    const url = `${this.experiencesEndpointUrl}/${sessionId}/experiences/link-skills`;
+    const errorFactory = getRestAPIErrorFactory("ExperienceService", "linkSkills", "POST", url);
+    const response = await customFetch(url, {
       method: "POST",
-      expectedStatusCode: StatusCodes.NO_CONTENT,
+      expectedStatusCode: StatusCodes.OK,
       serviceName: "ExperienceService",
       serviceFunction: "linkSkills",
       failureMessage: "Failed to link the skills of the experiences",
+      expectedContentType: "application/json",
     });
+
+    const linkSkillsResponse = await this.parseJsonResponse<unknown>(response, errorFactory);
+    if (!isLinkSkillsResponse(linkSkillsResponse)) {
+      throw errorFactory(
+        response.status,
+        ErrorConstants.ErrorCodes.INVALID_RESPONSE_BODY,
+        "Response did not contain a valid link skills status",
+        {
+          responseBody: linkSkillsResponse,
+        }
+      );
+    }
+    return linkSkillsResponse;
   }
 
   async restoreDeletedExperience(sessionId: number, experienceId: string): Promise<Experience> {
@@ -189,19 +198,6 @@ export default class ExperienceService {
       failureMessage: `Failed to restore experience with UUID ${experienceId}`,
     });
 
-    let restoredExperience: Experience;
-    try {
-      restoredExperience = JSON.parse(await response.text());
-    } catch (error: unknown) {
-      throw errorFactory(
-        response.status,
-        ErrorConstants.ErrorCodes.INVALID_RESPONSE_BODY,
-        "Response did not contain valid JSON",
-        {
-          error: error,
-        }
-      );
-    }
-    return restoredExperience;
+    return this.parseJsonResponse<Experience>(response, errorFactory);
   }
 }

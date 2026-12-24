@@ -9,7 +9,7 @@ from app.constants.errors import HTTPErrorResponse
 from app.app_config import get_application_config
 from app.context_vars import session_id_ctx_var, user_id_ctx_var, client_id_ctx_var, user_language_ctx_var
 from app.conversations.constants import UNEXPECTED_FAILURE_MESSAGE
-from app.conversations.experience._types import ExperienceResponse, UpdateExperienceRequest
+from app.conversations.experience._types import ExperienceResponse, LinkSkillsResponse, UpdateExperienceRequest
 from app.conversations.experience.get_experience_service import get_experience_service
 from app.conversations.experience.service import ExperienceNotFoundError, ExperienceService, IExperienceService
 from app.errors.constants import NO_PERMISSION_FOR_SESSION
@@ -85,18 +85,19 @@ def add_experience_routes(conversation_router: APIRouter, authentication: Authen
             logger.exception(e)
             raise HTTPException(status_code=HTTPStatus.INTERNAL_SERVER_ERROR, detail=UNEXPECTED_FAILURE_MESSAGE)
 
-    @experience_router.post(path="/link-skills", status_code=HTTPStatus.NO_CONTENT, response_model=None,
+    @experience_router.post(path="/link-skills", status_code=HTTPStatus.OK, response_model=LinkSkillsResponse,
                             responses={HTTPStatus.FORBIDDEN: {"model": HTTPErrorResponse},
                                        HTTPStatus.INTERNAL_SERVER_ERROR: {"model": HTTPErrorResponse}},
                             description="""Link the skills of the experiences the conversation left to the frontend
                             (``experiences_pending_skills`` of a conversation response). Runs for as long as the
-                            linking takes; get the experiences afterwards to see the skills.""")
+                            linking takes and returns the linking status (``completed``, ``in_progress``, or
+                            ``failed``) and counts; get the experiences afterwards to see the skills.""")
     async def _link_skills(session_id: Annotated[
         int, Path(description="The session id for the conversation history.", examples=[123])],
                            user_info: UserInfo = Depends(authentication.get_user_info()),
                            user_preferences_repository=Depends(get_user_preferences_repository),
                            skill_linker: ISkillLinker = Depends(get_configured_skill_linker),
-                           service: IExperienceService = Depends(get_experience_service)) -> None:
+                           service: IExperienceService = Depends(get_experience_service)) -> LinkSkillsResponse:
         user_id = user_info.user_id
 
         session_id_ctx_var.set(session_id)
@@ -112,7 +113,8 @@ def add_experience_routes(conversation_router: APIRouter, authentication: Authen
             # experience is linked to no skills.
             user_language_ctx_var.set(get_application_config().language_config.default_locale)
 
-            await service.link_pending_skills(user_id, session_id, skill_linker)
+            result = await service.link_pending_skills(user_id, session_id, skill_linker)
+            return LinkSkillsResponse.from_result(result)
         except UnauthorizedSessionAccessError as e:
             logger.warning(str(e))
             raise HTTPException(status_code=HTTPStatus.FORBIDDEN, detail=NO_PERMISSION_FOR_SESSION) from e

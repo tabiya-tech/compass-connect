@@ -10,6 +10,7 @@ from app.conversations.experience._types import UpdateExperienceRequest, SkillUp
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker, a_skill
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.stages._test_fixtures import WAGED, make_bundle, make_experience, make_state
+from app.conversation_flows.state_updates import diff_flow_state
 from app.conversations.experience.service import ExperienceService, ExperienceNotFoundError
 from app.countries import Country
 from app.metrics.application_state_metrics_recorder.recorder import ApplicationStateMetricsRecorder, \
@@ -709,13 +710,13 @@ class TestRestoreDeletedExperience:
 WASHING_CARS = "Washing cars at a garage"
 
 
-def _make_flow_app_state(session_id: int) -> ApplicationState:
+def _make_flow_app_state(session_id: int, *, skill_linking_status: str = "PENDING") -> ApplicationState:
     """A session that runs a conversation flow, with one experience ready for background skill linking."""
     app_state = ApplicationState.new_state(session_id)
     app_state.explore_experiences_director_state.country_of_user = Country.KENYA
     flow_state = make_state(make_bundle(), session_id=session_id,
                             experiences=[make_experience(WASHING_CARS, WAGED, status="COMPLETE")])
-    flow_state.experiences[0].skill_linking_status = "PENDING"
+    flow_state.experiences[0].skill_linking_status = skill_linking_status
     app_state.conversation_flow_state = flow_state
     project_to_explore_state(flow_state, app_state.explore_experiences_director_state)
     return app_state
@@ -874,3 +875,113 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         # THEN expect nothing to have been linked or updated
         assert not given_linker.calls
         mock_metrics_recorder.update_state.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_restoring_deleted_experience_preserves_skills_linked_while_deleted(self, mock_metrics_service):
+        # GIVEN a real in-memory store with a flow session whose experience is NOT_READY (so projected as PROCESSED)
+        given_user_id = get_random_user_id()
+        given_session_id = get_random_session_id()
+        given_store = InMemoryApplicationStateStore()
+        given_state = _make_flow_app_state(given_session_id, skill_linking_status="NOT_READY")
+        given_exp_uuid = given_state.conversation_flow_state.experiences[0].uuid
+        await given_store.save_state(given_state)
+
+        given_recorder = ApplicationStateMetricsRecorder(
+            application_state_manager=ApplicationStateManager(store=given_store),
+            metrics_service=mock_metrics_service,
+        )
+        service = ExperienceService(
+            application_state_metrics_recorder=given_recorder,
+            metrics_service=mock_metrics_service,
+        )
+
+        # STEP 1: delete the experience while it is NOT_READY (before skills are linked)
+        await service.delete_experience(given_user_id, given_session_id, given_exp_uuid)
+
+        # STEP 2: mark the experience PENDING and link skills in conversation_flow_state
+        before_flow = (await given_store.get_state(given_session_id)).conversation_flow_state
+        after_flow = before_flow.model_copy(deep=True)
+        after_flow.experiences[0].skill_linking_status = "PENDING"
+        pending_update = diff_flow_state(before_flow, after_flow)
+        await given_store.update_state(given_session_id, [pending_update])
+        given_linker = FakeSkillLinker()
+        await service.link_pending_skills(given_user_id, given_session_id, given_linker)
+
+        # STEP 3: get_deleted_experiences_by_session_id returns the linked skills
+        actual_deleted = await service.get_deleted_experiences_by_session_id(given_session_id)
+        assert len(actual_deleted) == 1
+        actual_deleted_exp, actual_deleted_phase = actual_deleted[0]
+        assert actual_deleted_exp.uuid == given_exp_uuid
+        assert actual_deleted_phase == DiveInPhase.PROCESSED
+        assert [skill.preferredLabel for _, skill in actual_deleted_exp.top_skills] == [
+            f"top skill of {WASHING_CARS}"
+        ]
+
+        # STEP 4: restore_deleted_experience saves and returns the linked skills
+        actual_restored_exp, actual_restored_phase = await service.restore_deleted_experience(
+            given_user_id, given_session_id, given_exp_uuid
+        )
+        assert actual_restored_exp.uuid == given_exp_uuid
+        assert actual_restored_phase == DiveInPhase.PROCESSED
+        assert [skill.preferredLabel for _, skill in actual_restored_exp.top_skills] == [
+            f"top skill of {WASHING_CARS}"
+        ]
+
+        # AND subsequent get_experiences_by_session_id still returns the linked skills
+        actual_experiences = await service.get_experiences_by_session_id(given_session_id)
+        assert len(actual_experiences) == 1
+        actual_exp, actual_phase = actual_experiences[0]
+        assert actual_exp.uuid == given_exp_uuid
+        assert actual_phase == DiveInPhase.PROCESSED
+        assert [skill.preferredLabel for _, skill in actual_exp.top_skills] == [
+            f"top skill of {WASHING_CARS}"
+        ]
+
+    @pytest.mark.asyncio
+    async def test_restoring_deleted_experience_preserves_cleared_top_skills(self, mock_metrics_service):
+        # GIVEN a real in-memory store with a flow session whose experience already finished skill linking
+        given_user_id = get_random_user_id()
+        given_session_id = get_random_session_id()
+        given_store = InMemoryApplicationStateStore()
+        given_state = _make_flow_app_state(given_session_id, skill_linking_status="LINKED")
+        given_skill = a_skill("clean vehicles")
+        given_state.conversation_flow_state.experiences[0].top_skills = [given_skill]
+        given_exp_uuid = given_state.conversation_flow_state.experiences[0].uuid
+        project_to_explore_state(given_state.conversation_flow_state, given_state.explore_experiences_director_state)
+        await given_store.save_state(given_state)
+
+        given_recorder = ApplicationStateMetricsRecorder(
+            application_state_manager=ApplicationStateManager(store=given_store),
+            metrics_service=mock_metrics_service,
+        )
+        service = ExperienceService(
+            application_state_metrics_recorder=given_recorder,
+            metrics_service=mock_metrics_service,
+        )
+
+        # STEP 1: user clears top_skills (moving them into remaining_skills) and deletes the experience
+        await service.update_experience(
+            given_user_id,
+            given_session_id,
+            given_exp_uuid,
+            UpdateExperienceRequest(top_skills=[]),
+        )
+        await service.delete_experience(given_user_id, given_session_id, given_exp_uuid)
+
+        # STEP 2: get_deleted_experiences_by_session_id preserves the cleared top_skills
+        actual_deleted = await service.get_deleted_experiences_by_session_id(given_session_id)
+        assert len(actual_deleted) == 1
+        actual_deleted_exp, actual_deleted_phase = actual_deleted[0]
+        assert actual_deleted_exp.uuid == given_exp_uuid
+        assert actual_deleted_phase == DiveInPhase.PROCESSED
+        assert actual_deleted_exp.top_skills == []
+        assert [skill.preferredLabel for _, skill in actual_deleted_exp.remaining_skills] == [given_skill.preferredLabel]
+
+        # STEP 3: restore_deleted_experience preserves the cleared top_skills
+        actual_restored_exp, actual_restored_phase = await service.restore_deleted_experience(
+            given_user_id, given_session_id, given_exp_uuid
+        )
+        assert actual_restored_exp.uuid == given_exp_uuid
+        assert actual_restored_phase == DiveInPhase.PROCESSED
+        assert actual_restored_exp.top_skills == []
+        assert [skill.preferredLabel for _, skill in actual_restored_exp.remaining_skills] == [given_skill.preferredLabel]

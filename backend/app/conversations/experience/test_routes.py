@@ -14,6 +14,7 @@ from app.conversations.experience._types import ExperienceResponse, EXPERIENCE_T
     COMPANY_MAX_LENGTH, LOCATION_MAX_LENGTH, \
     SUMMARY_MAX_LENGTH, SKILL_LABEL_MAX_LENGTH
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker
+from app.conversation_flows.skills import LinkPendingResult
 from app.app_config import ApplicationConfig
 from app.context_vars import user_language_ctx_var
 from app.conversations.experience.routes import get_experience_service
@@ -833,18 +834,67 @@ class TestLinkSkillsRoute:
         given_session_id = get_random_session_id()
         mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
             return_value=get_mock_user_preferences(given_session_id))
-        mocked_service.link_pending_skills = AsyncMock(return_value=None)
+        mocked_service.link_pending_skills = AsyncMock(
+            return_value=LinkPendingResult(linked_uuids=("exp-1",)))
 
         # WHEN the frontend asks for its skills to be linked
         response = client.post(f"/conversations/{given_session_id}/experiences/link-skills")
 
-        # THEN expect no content
-        assert response.status_code == HTTPStatus.NO_CONTENT
+        # THEN expect OK with the completed status and counts
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {
+            "status": "completed",
+            "linked_count": 1,
+            "in_progress_count": 0,
+            "failed_count": 0,
+        }
         # AND expect the service to have linked the session's skills for the authenticated user
         mocked_service.link_pending_skills.assert_awaited_once()
         assert mocked_service.link_pending_skills.await_args.args[0] == mocked_user.user_id
         assert mocked_service.link_pending_skills.await_args.args[1] == given_session_id
         assert mocked_service.link_pending_skills.await_args.kwargs == {}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "given_result, expected_body",
+        [
+            (
+                LinkPendingResult(),
+                {"status": "completed", "linked_count": 0, "in_progress_count": 0, "failed_count": 0},
+            ),
+            (
+                LinkPendingResult(linked_uuids=("exp-1",), in_progress_uuids=("exp-2",)),
+                {"status": "in_progress", "linked_count": 1, "in_progress_count": 1, "failed_count": 0},
+            ),
+            (
+                LinkPendingResult(linked_uuids=("exp-1",), failed_uuids=("exp-2", "exp-3")),
+                {"status": "failed", "linked_count": 1, "in_progress_count": 0, "failed_count": 2},
+            ),
+            (
+                LinkPendingResult(linked_uuids=("exp-1",), in_progress_uuids=("exp-2",), failed_uuids=("exp-3",)),
+                {"status": "in_progress", "linked_count": 1, "in_progress_count": 1, "failed_count": 1},
+            ),
+        ],
+        ids=["completed_empty", "in_progress", "failed", "in_progress_takes_precedence_over_failed"],
+    )
+    async def test_returns_linking_status_and_counts(self,
+                                                     authenticated_client_with_mocks: TestClientWithMocks,
+                                                     setup_application_config: ApplicationConfig,  # pylint: disable=unused-argument
+                                                     given_result: LinkPendingResult,
+                                                     expected_body: dict):
+        client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
+        # GIVEN a session the user owns and a linking pass that returns the given outcome
+        given_session_id = get_random_session_id()
+        mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
+            return_value=get_mock_user_preferences(given_session_id))
+        mocked_service.link_pending_skills = AsyncMock(return_value=given_result)
+
+        # WHEN the frontend asks for its skills to be linked
+        response = client.post(f"/conversations/{given_session_id}/experiences/link-skills")
+
+        # THEN expect OK with the matching status and counts
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == expected_body
 
     @pytest.mark.asyncio
     async def test_links_in_the_language_of_the_conversation(self, authenticated_client_with_mocks: TestClientWithMocks,
@@ -860,6 +910,7 @@ class TestLinkSkillsRoute:
 
         async def _record_language(*_args, **_kwargs):
             actual_languages.append(user_language_ctx_var.get())
+            return LinkPendingResult()
 
         mocked_service.link_pending_skills = AsyncMock(side_effect=_record_language)
 
@@ -867,7 +918,7 @@ class TestLinkSkillsRoute:
         response = client.post(f"/conversations/{given_session_id}/experiences/link-skills")
 
         # THEN expect the skills to have been linked in the deployment's language, as during a turn
-        assert response.status_code == HTTPStatus.NO_CONTENT
+        assert response.status_code == HTTPStatus.OK
         assert actual_languages == [setup_application_config.language_config.default_locale]
 
     @pytest.mark.asyncio
@@ -878,7 +929,7 @@ class TestLinkSkillsRoute:
         given_session_id = get_random_session_id()
         mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
             return_value=get_mock_user_preferences(given_session_id + 1))
-        mocked_service.link_pending_skills = AsyncMock(return_value=None)
+        mocked_service.link_pending_skills = AsyncMock(return_value=LinkPendingResult())
 
         # WHEN the user asks for its skills to be linked
         response = client.post(f"/conversations/{given_session_id}/experiences/link-skills")

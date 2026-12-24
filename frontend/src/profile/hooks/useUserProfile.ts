@@ -3,7 +3,7 @@ import { ReconnectVersionContext } from "src/app/isOnlineProvider/IsOnlineProvid
 import { fetchSkills } from "./utils/fetchSkills";
 import { Experience, Skill } from "src/experiences/experienceService/experiences.types";
 import ExperienceService from "src/experiences/experienceService/experienceService";
-import { isSessionLinkingSkills } from "src/experiences/ExperiencesDrawerProvider";
+import { isSessionLinkingSkills, markSessionLinkingSkills } from "src/experiences/ExperiencesDrawerProvider";
 import { routerPaths } from "src/app/routerPaths";
 import UserPreferencesStateService from "src/userPreferences/UserPreferencesStateService";
 import authenticationStateService from "src/auth/services/AuthenticationState.service";
@@ -54,6 +54,13 @@ export interface UseUserProfileResult {
   };
   refreshModules: () => void;
 }
+
+const getHashRoutePath = (hash: string): string => {
+  const withoutHash = hash.replace(/^#/, "");
+  const pathOnly = withoutHash.split(/[?#]/, 1)[0] || "/";
+  const normalized = pathOnly.startsWith("/") ? pathOnly : `/${pathOnly}`;
+  return (normalized.replace(/\/+$/, "") || "/").toLowerCase();
+};
 
 /**
  * Hook to fetch and manage user profile data.
@@ -271,7 +278,9 @@ export const useUserProfile = (): UseUserProfileResult => {
       // Skip sessions already being linked or the active session while on /chat (handled by Chat).
       if (skillsResult.status === "fulfilled") {
         const activeSessionId = UserPreferencesStateService.getInstance().getActiveSessionId();
-        const isOnChatPage = typeof window !== "undefined" && window.location.pathname === routerPaths.SKILLS_INTERESTS;
+        const isOnChatPage =
+          typeof window !== "undefined" &&
+          getHashRoutePath(window.location.hash) === routerPaths.SKILLS_INTERESTS.toLowerCase();
         const pendingBySession = skillsResult.value.pendingSkillLinkingBySession ?? {};
         const pendingEntries = (skillsResult.value.sessionsPendingSkillLinking ?? [])
           .filter((sessionId) => {
@@ -290,20 +299,37 @@ export const useUserProfile = (): UseUserProfileResult => {
           pendingEntries.forEach(({ healKey }) => healedSessionKeysRef.current.add(healKey));
           void (async () => {
             const results = await Promise.allSettled(
-              pendingEntries.map(({ sessionId }) => ExperienceService.getInstance().linkSkills(sessionId))
+              pendingEntries.map(async ({ sessionId }) => {
+                const release = markSessionLinkingSkills(sessionId);
+                try {
+                  return await ExperienceService.getInstance().linkSkills(sessionId);
+                } finally {
+                  release();
+                }
+              })
             );
             results.forEach((result, index) => {
-              // A 204 does not mean that everything was linked, so let a later refresh retry what is still
-              // pending. The refresh below does not re-run this effect, so this cannot loop.
+              // LinkSkillsResponse reports completed / in_progress / failed, so clear the key and let a
+              // later refresh retry anything still pending. The refresh below does not re-run this effect,
+              // so this cannot loop.
               healedSessionKeysRef.current.delete(pendingEntries[index].healKey);
               if (result.status === "rejected") {
                 console.error(
                   `Failed to link pending skills for session ${pendingEntries[index].sessionId}:`,
                   result.reason
                 );
+              } else if (result.value.status === "failed") {
+                console.error(
+                  `Failed to link pending skills for session ${pendingEntries[index].sessionId}:`,
+                  result.value
+                );
               }
             });
-            if (results.some((result) => result.status === "fulfilled") && isMountedRef.current) {
+            const shouldRefreshSkills = results.some(
+              (result) =>
+                result.status === "fulfilled" && (result.value.status === "completed" || result.value.linked_count > 0)
+            );
+            if (shouldRefreshSkills && isMountedRef.current) {
               try {
                 const refreshedSkills = await fetchSkills();
                 if (!isMountedRef.current) return;

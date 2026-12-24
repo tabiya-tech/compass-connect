@@ -12,9 +12,11 @@ from app.agent.skill_linker.linker import ISkillLinker
 from app.agent.welcome_agent import WelcomeAgent
 from app.channels.observability import ChannelOperation
 from app.channels.repository import ChannelStateRepository
-from app.channels.service import ChannelGatewayService, ChannelUserNotFoundError, get_channel_client_id
+from app.channels.service import ChannelGatewayService, ChannelSkillLinkingError, ChannelUserNotFoundError, \
+    get_channel_client_id
 from app.channels.types import Channel, IncomingMessage
 from app.context_vars import channel_ctx_var, channel_operation_ctx_var
+from app.conversation_flows.skills import LinkPendingResult
 from app.conversations.constants import MAX_MESSAGE_LENGTH
 from app.conversations.experience.service import IExperienceService
 from app.conversations.service import ConversationAlreadyConcludedError, IConversationService
@@ -56,6 +58,7 @@ async def setup(in_memory_application_database: Awaitable[AsyncIOMotorDatabase],
     conversation_service.get_history_by_session_id.return_value = _response()
     conversation_service.send.return_value = _response(_compass_message("Compass reply"))
     experience_service = AsyncMock(spec=IExperienceService)
+    experience_service.link_pending_skills.return_value = LinkPendingResult()
     skill_linker = AsyncMock(spec=ISkillLinker)
     plain_personal_data_service = AsyncMock(spec=IPlainPersonalDataService)
     plain_personal_data_service.get.return_value = None
@@ -400,6 +403,115 @@ class TestLinkPendingSkills:
         actual_messages = await s.service.handle_sent_message(_message("100200300", text="That is all"))
 
         # THEN the bot still gets the closing messages, not an error
+        assert [m.text for m in actual_messages] == ["Goodbye", _text("conversationCompleted")]
+
+    async def test_retries_once_and_does_not_report_when_retry_succeeds(self, setup: Awaitable[_Setup], mocker):
+        s = await setup
+        given_capture_exception = mocker.patch("app.channels.observability.sentry_sdk.capture_exception")
+        # GIVEN a Telegram user whose last turn completes the conversation and leaves an experience pending
+        given_user_id, given_session_id = await _initialize(s)
+        _started(s)
+        s.conversation_service.send.return_value = _response(_compass_message("Goodbye"), completed=True,
+                                                             pending_skills=["exp_1"])
+        # AND the first linking pass fails for one experience, then the retry succeeds
+        s.experience_service.link_pending_skills.side_effect = [
+            LinkPendingResult(failed_uuids=("u1",)),
+            LinkPendingResult(linked_uuids=("u1",)),
+        ]
+
+        # WHEN the user sends the last text
+        actual_messages = await s.service.handle_sent_message(_message("100200300", text="That is all"))
+
+        # THEN linking was retried once
+        assert s.experience_service.link_pending_skills.await_count == 2
+        assert all(call.args == (given_user_id, given_session_id, s.skill_linker)
+                   for call in s.experience_service.link_pending_skills.await_args_list)
+        # AND no error is reported to Sentry
+        given_capture_exception.assert_not_called()
+        # AND the bot gets the closing messages
+        assert [m.text for m in actual_messages] == ["Goodbye", _text("conversationCompleted")]
+
+    async def test_retries_once_and_reports_gateway_error_when_retry_also_fails(self, setup: Awaitable[_Setup],
+                                                                                mocker):
+        s = await setup
+        given_capture_exception = mocker.patch("app.channels.observability.sentry_sdk.capture_exception")
+        # GIVEN a Telegram user whose last turn completes the conversation and leaves an experience pending
+        given_user_id, given_session_id = await _initialize(s)
+        _started(s)
+        s.conversation_service.send.return_value = _response(_compass_message("Goodbye"), completed=True,
+                                                             pending_skills=["exp_1"])
+        # AND both linking passes fail for one experience
+        s.experience_service.link_pending_skills.side_effect = [
+            LinkPendingResult(failed_uuids=("u1",)),
+            LinkPendingResult(failed_uuids=("u1",)),
+        ]
+
+        # WHEN the user sends the last text
+        actual_messages = await s.service.handle_sent_message(_message("100200300", text="That is all"))
+
+        # THEN linking was attempted twice
+        assert s.experience_service.link_pending_skills.await_count == 2
+        assert all(call.args == (given_user_id, given_session_id, s.skill_linker)
+                   for call in s.experience_service.link_pending_skills.await_args_list)
+        # AND a ChannelSkillLinkingError is reported to Sentry once
+        given_capture_exception.assert_called_once()
+        actual_error = given_capture_exception.call_args.args[0]
+        assert isinstance(actual_error, ChannelSkillLinkingError)
+        # AND the bot still gets the closing messages
+        assert [m.text for m in actual_messages] == ["Goodbye", _text("conversationCompleted")]
+
+    async def test_reports_gateway_error_when_failed_experience_is_in_progress_on_retry(self, setup: Awaitable[_Setup],
+                                                                                       mocker):
+        s = await setup
+        given_capture_exception = mocker.patch("app.channels.observability.sentry_sdk.capture_exception")
+        # GIVEN a Telegram user whose last turn completes the conversation and leaves an experience pending
+        given_user_id, given_session_id = await _initialize(s)
+        _started(s)
+        s.conversation_service.send.return_value = _response(_compass_message("Goodbye"), completed=True,
+                                                             pending_skills=["exp_1"])
+        # AND the first pass fails for an experience, then the retry reports it as still in progress
+        s.experience_service.link_pending_skills.side_effect = [
+            LinkPendingResult(failed_uuids=("u1",)),
+            LinkPendingResult(in_progress_uuids=("u1",)),
+        ]
+
+        # WHEN the user sends the last text
+        actual_messages = await s.service.handle_sent_message(_message("100200300", text="That is all"))
+
+        # THEN linking was attempted twice
+        assert s.experience_service.link_pending_skills.await_count == 2
+        assert all(call.args == (given_user_id, given_session_id, s.skill_linker)
+                   for call in s.experience_service.link_pending_skills.await_args_list)
+        # AND a ChannelSkillLinkingError is reported to Sentry once
+        given_capture_exception.assert_called_once()
+        actual_error = given_capture_exception.call_args.args[0]
+        assert isinstance(actual_error, ChannelSkillLinkingError)
+        # AND the bot still gets the closing messages
+        assert [m.text for m in actual_messages] == ["Goodbye", _text("conversationCompleted")]
+
+    async def test_warns_without_reporting_when_unrelated_experience_is_in_progress(self, setup: Awaitable[_Setup],
+                                                                                    mocker,
+                                                                                    caplog: pytest.LogCaptureFixture):
+        s = await setup
+        given_capture_exception = mocker.patch("app.channels.observability.sentry_sdk.capture_exception")
+        # GIVEN a Telegram user whose last turn completes the conversation and leaves an experience pending
+        await _initialize(s)
+        _started(s)
+        s.conversation_service.send.return_value = _response(_compass_message("Goodbye"), completed=True,
+                                                             pending_skills=["exp_1"])
+        # AND linking reports an experience in progress with no initial failure
+        s.experience_service.link_pending_skills.return_value = LinkPendingResult(in_progress_uuids=("u2",))
+
+        # WHEN the user sends the last text
+        with caplog.at_level(logging.WARNING):
+            actual_messages = await s.service.handle_sent_message(_message("100200300", text="That is all"))
+
+        # THEN linking was attempted once and no error is reported to Sentry
+        s.experience_service.link_pending_skills.assert_awaited_once()
+        given_capture_exception.assert_not_called()
+        # AND a warning is logged for the in-progress experience
+        assert "u2" in caplog.text
+        # AND the bot still gets the closing messages
         assert [m.text for m in actual_messages] == ["Goodbye", _text("conversationCompleted")]
 
 

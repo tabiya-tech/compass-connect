@@ -301,7 +301,7 @@ class ExperienceService(IExperienceService):
     async def get_deleted_experiences_by_session_id(self,
                                                     session_id: int) -> list[tuple[ExperienceEntity, DiveInPhase]]:
         # Get the experiences from the application state
-        state = await self._application_state_metrics_recorder.get_state(session_id)
+        state = await self._get_synced_state(session_id)
         director_state = state.explore_experiences_director_state
 
         # experiences to return to the user.
@@ -381,7 +381,7 @@ class ExperienceService(IExperienceService):
                                          user_id: str,
                                          session_id: int,
                                          experience_uuid: str) -> tuple[ExperienceEntity, DiveInPhase]:
-        state = await self._application_state_metrics_recorder.get_state(session_id)
+        state = await self._get_synced_state(session_id)
         director_state = state.explore_experiences_director_state
 
         deleted_experience: ExperienceEntity | None = None
