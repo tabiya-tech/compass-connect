@@ -102,7 +102,7 @@ class TestInferOccupationTool:
         assert actual_output.esco_occupations == [_with_skills(given_unseen[0])]
 
     @pytest.mark.asyncio
-    async def test_keeps_the_other_occupations_when_loading_skills_fails(self):
+    async def test_keeps_the_other_occupations_when_loading_skills_fails(self, caplog: pytest.LogCaptureFixture):
         # GIVEN two occupations that match the titles
         given_a, given_b = _occupation("a"), _occupation("b")
         given_service = _given_occupation_skill_search_service(found=[given_a, given_b])
@@ -114,17 +114,28 @@ class TestInferOccupationTool:
 
         # THEN the other occupation is returned with its skills
         assert actual_output.esco_occupations == [_with_skills(given_b)]
+        # AND the failure is logged with the name of the occupation
+        assert "Failed to load the skills of occupation 'a'. Error: db error" in caplog.text
 
     @pytest.mark.asyncio
-    async def test_keeps_the_occupations_of_the_other_titles_when_a_search_fails(self):
+    async def test_keeps_the_occupations_of_the_other_titles_when_a_search_fails(
+            self, caplog: pytest.LogCaptureFixture):
         # GIVEN an occupation that matches the titles
         given_a = _occupation("a")
         given_service = _given_occupation_skill_search_service(found=[given_a])
+
         # AND the search fails for one of the two titles
-        given_service.search_occupations.side_effect = [RuntimeError("db error"), [given_a]]
+        async def _fail_for_baker(*, query: str, k: int):  # pylint: disable=unused-argument
+            if query == "baker":
+                raise RuntimeError("db error")
+            return [given_a]
+
+        given_service.search_occupations.side_effect = _fail_for_baker
 
         # WHEN the occupations are inferred
         actual_output, _ = await _execute(service=given_service, most_relevant=[given_a])
 
         # THEN the occupation found by the other title is returned
         assert actual_output.esco_occupations == [_with_skills(given_a)]
+        # AND the failure is logged with the title
+        assert "Failed to search the occupations for title 'baker'. Error: db error" in caplog.text

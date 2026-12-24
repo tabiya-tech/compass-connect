@@ -1,7 +1,9 @@
+import { waitFor } from "@testing-library/react";
 import { startUploadPolling, stopUploadPolling, getCvUploadDisplayMessage } from "./cvUploadPolling";
 import i18n from "src/i18n/i18n";
 
-// Use real timers for these tests since the async nature of setInterval is complex with fake timers
+// Use real timers for these tests since the async nature of setInterval is complex with fake timers.
+// Wait for the expected final event instead of a fixed time, because timers can fire late on a busy machine.
 
 describe("cvUploadPolling", () => {
   test("getCvUploadDisplayMessage maps states", () => {
@@ -52,7 +54,7 @@ describe("cvUploadPolling", () => {
     });
 
     // Wait for all three polls to complete
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitFor(() => expect(recordedEvents).toContain("complete:COMPLETED"));
 
     // stop timers and cleanup
     stopUploadPolling(handles);
@@ -90,7 +92,7 @@ describe("cvUploadPolling", () => {
     });
 
     // Wait for both polls to complete
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await waitFor(() => expect(recordedEvents).toContain("terminal:FAILED"));
 
     stopUploadPolling(handles);
 
@@ -119,7 +121,7 @@ describe("cvUploadPolling", () => {
     });
 
     // Wait for the error to be triggered
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await waitFor(() => expect(recordedEvents).toContain("error:boom"));
     stopUploadPolling(handles);
     // THEN expect the error to be recorded
     expect(recordedEvents).toEqual(["error:boom"]);
@@ -146,10 +148,9 @@ describe("cvUploadPolling", () => {
       },
     });
 
-    // Wait for timeout to trigger
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    // THEN expect the timeout to be reported
+    await waitFor(() => expect(events).toContain("error:timeout"));
 
     stopUploadPolling(handles);
-    expect(events).toContain("error:timeout");
   });
 });

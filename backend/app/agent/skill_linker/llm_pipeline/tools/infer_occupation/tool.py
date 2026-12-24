@@ -113,18 +113,20 @@ class InferOccupationTool:
         
         # create a task for each title
         # search for the top_p matching occupations for each title initially, and later filter out the irrelevant ones
-        tasks = [self._occupation_skill_search_service.search_occupations(query=title, k=top_p) for title in titles]
+        tasks = [(title, self._occupation_skill_search_service.search_occupations(query=title, k=top_p))
+                 for title in titles]
         if work_type == WorkType.UNSEEN_UNPAID or work_type is None:
             # get the UUIDs of the unseen occupations from the taxonomy domain
             unseen_occupations = await self._occupation_search_service.get_by_esco_code(code=re.compile("^I.*"))
             filter_spec = FilterSpec(UUID=[occupation.UUID for occupation in unseen_occupations])
             unseen_tasks = [
-                self._occupation_skill_search_service.search_occupations(query=title, k=top_p, filter_spec=filter_spec)
+                (f"{title} (unseen occupations)",
+                 self._occupation_skill_search_service.search_occupations(query=title, k=top_p, filter_spec=filter_spec))
                 for title in titles
             ]
             tasks.extend(unseen_tasks)
 
-        found_occupations = await self._gather_successful(tasks, action="search occupations for title")
+        found_occupations = await self._gather_successful(tasks, action="search the occupations for title")
         candidate_occupations = _flatten_unique(found_occupations)
 
         self._logger.debug("Finding the top_p occupations for the contextualized titles took %.2f seconds",
@@ -146,9 +148,11 @@ class InferOccupationTool:
         self._logger.debug("Filter out the irrelevant occupations took %.2f seconds", time.time() - last_time)
         last_time = time.time()
 
-        # 4. Load the associated skills of the most relevant occupations only
+        # 4. Load the associated skills of the most relevant occupations only.
+        #    Each occupation is loaded in its own call, so that if one fails, the others keep their skills.
         loaded_occupations_skills = await self._gather_successful(
-            [self._occupation_skill_search_service.get_skills_of_occupations(occupations=[occupation])
+            [(occupation.preferredLabel,
+              self._occupation_skill_search_service.get_skills_of_occupations(occupations=[occupation]))
              for occupation in relevant_occupations],
             action="load the skills of occupation")
         relevant_occupations_skills: list[OccupationSkillEntity] = [
@@ -164,15 +168,18 @@ class InferOccupationTool:
         self._logger.info("Occupation inference took %.2f seconds in total", time.time() - start_time)
         return result
 
-    async def _gather_successful[T](self, tasks: list[Awaitable[T]], *, action: str) -> list[T]:
+    async def _gather_successful[T](self, tasks: list[tuple[str, Awaitable[T]]], *, action: str) -> list[T]:
         """
         Run the tasks concurrently and return the results of the ones that succeed, in order.
         A failed task is logged and skipped, so that it does not fail the others.
+        :param tasks: The tasks to run, each with the name of what it works on, to identify it in the logs.
+        :param action: What the tasks do, for the logs.
         """
+        results = await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)
         successful_results: list[T] = []
-        for i, result in enumerate(await asyncio.gather(*tasks, return_exceptions=True)):
+        for (name, _), result in zip(tasks, results):
             if isinstance(result, BaseException):
-                self._logger.error("Failed to %s (task %d). Error: %s", action, i, result, exc_info=result)
+                self._logger.error("Failed to %s '%s'. Error: %s", action, name, result, exc_info=result)
             else:
                 successful_results.append(result)
         return successful_results
