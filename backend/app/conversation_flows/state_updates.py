@@ -102,6 +102,25 @@ def diff_flow_state(before: ConversationFlowState,
     )
 
 
+def apply_flow_state_bookkeeping(state: ConversationFlowState, update: StateUpdate) -> None:
+    """
+    Mirror the bookkeeping fields emitted by :func:`diff_flow_state` onto ``state`` after the update succeeds.
+
+    ``diff_flow_state`` stays pure so a failed or conflicted write never mutates ``state``; calling this after
+    persistence ensures the turn response sees reset linking attempts and cleared leases immediately.
+    """
+    if "turn_revision" in update.set_fields:
+        state.turn_revision = update.set_fields["turn_revision"]
+    for experience in state.experiences:
+        prefix = f"experiences.{experience.uuid}."
+        if f"{prefix}linking_input_version" in update.set_fields:
+            experience.linking_input_version = update.set_fields[f"{prefix}linking_input_version"]
+        if f"{prefix}linking_started_at" in update.set_fields:
+            experience.linking_started_at = update.set_fields[f"{prefix}linking_started_at"]
+        if f"{prefix}linking_attempts" in update.set_fields:
+            experience.linking_attempts = update.set_fields[f"{prefix}linking_attempts"]
+
+
 def claim_skill_linking_update(experience_uuid: str,
                                *,
                                started_at: datetime,

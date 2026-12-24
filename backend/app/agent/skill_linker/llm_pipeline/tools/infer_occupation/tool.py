@@ -179,6 +179,8 @@ class InferOccupationTool:
         successful_results: list[T] = []
         for (name, _), result in zip(tasks, results):
             if isinstance(result, BaseException):
+                if not isinstance(result, Exception):
+                    raise result
                 self._logger.error("Failed to %s '%s'. Error: %s", action, name, result, exc_info=result)
             else:
                 successful_results.append(result)

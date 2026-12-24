@@ -6,11 +6,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.agent.agent_types import LLMStats
 from app.agent.experience.work_type import WorkType
 from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.agent.skill_linker.classifier import ClassifierApiVersion
 from app.agent.skill_linker.classifier.client import ClassifierClient, ClassifierServiceError, ClassifierV2Response
 from app.agent.skill_linker.classifier.linker import ClassifierSkillLinker
+from app.agent.skill_linker.linker import SkillLinkerUnavailableError
 from app.application_state import ApplicationState, StateUpdate
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker
 from app.conversation_flows.projection import project_to_explore_state
@@ -121,6 +123,24 @@ class TestLinkExperiences:
         assert given_state.experiences[0].skills_linked is False
         assert not given_state.experiences[0].top_skills
         assert given_state.experiences[1].skills_linked is True
+
+    @pytest.mark.asyncio
+    async def test_an_unavailable_linker_leaves_the_experience_unlinked_but_keeps_its_llm_stats(self):
+        # GIVEN a session with one experience and a linker that fails after making an LLM call
+        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_stats = [LLMStats(prompt_token_count=10, response_token_count=5, response_time_in_sec=0.2)]
+        given_linker = MagicMock()
+        given_linker.execute = AsyncMock(
+            side_effect=SkillLinkerUnavailableError("classifier down", llm_stats=given_stats)
+        )
+
+        # WHEN it is linked
+        actual_stats = await link_experiences(given_state, ["exp_0"],
+                                              skill_linker=given_linker, country_of_user=Country.KENYA)
+
+        # THEN expect the experience to stay unlinked while preserving the stats recorded before the failure
+        assert given_state.experiences[0].skills_linked is False
+        assert actual_stats == given_stats
 
     @pytest.mark.asyncio
     async def test_an_experience_that_no_longer_exists_is_skipped(self):

@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -139,3 +140,16 @@ class TestInferOccupationTool:
         assert actual_output.esco_occupations == [_with_skills(given_a)]
         # AND the failure is logged with the title
         assert "Failed to search the occupations for title 'baker'. Error: db error" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_does_not_swallow_cancellation_when_loading_skills(self):
+        # GIVEN an occupation that matches the titles
+        given_a = _occupation("a")
+        given_service = _given_occupation_skill_search_service(found=[given_a])
+        # AND loading its skills is cancelled
+        given_service.get_skills_of_occupations.side_effect = asyncio.CancelledError()
+
+        # WHEN the occupations are inferred
+        # THEN expect the cancellation to propagate rather than be logged and skipped
+        with pytest.raises(asyncio.CancelledError):
+            await _execute(service=given_service, most_relevant=[given_a])

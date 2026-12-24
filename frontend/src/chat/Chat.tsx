@@ -290,7 +290,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
   );
 
   const linkPendingSkills = useCallback(
-    (sessionId: number, isUserRetry = false) => {
+    (sessionId: number, { isUserRetry = false } = {}) => {
       linkPendingSkillsInProvider(sessionId, {
         isUserRetry,
         onSuccess: () => {
@@ -307,7 +307,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
   const retryLinkPendingSkills = useCallback(() => {
     const sessionId = activeSessionIdRef.current;
     if (sessionId !== null) {
-      linkPendingSkills(sessionId, true);
+      linkPendingSkills(sessionId, { isUserRetry: true });
     }
   }, [linkPendingSkills]);
 

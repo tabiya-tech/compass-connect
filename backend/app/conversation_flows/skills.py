@@ -24,7 +24,7 @@ from app.agent.agent_types import LLMStats
 from app.agent.experience.experience_entity import ExperienceEntity, ResponsibilitiesData
 from app.agent.experience.timeline import Timeline
 from app.agent.experience.work_type import WorkType
-from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse
+from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse, SkillLinkerUnavailableError
 from app.application_state import StateUpdate
 from app.conversation_flows.state import (
     LINKER_TIMEOUT_SECONDS,
@@ -134,6 +134,8 @@ async def link_experiences(state: ConversationFlowState,
     llm_stats: list[LLMStats] = []
     for experience, result in zip(experiences, results):
         if isinstance(result, BaseException):
+            if isinstance(result, SkillLinkerUnavailableError):
+                llm_stats.extend(result.llm_stats)
             logger.error("Session %s: could not link skills for experience %s ('%s'): %s. "
                          "It stays unlinked and is tried again on a later turn.",
                          state.session_id, experience.experience_id, experience.title, result,
