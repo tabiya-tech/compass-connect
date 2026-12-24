@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Database migration: rename legacy ``harness_*`` MongoDB collections and ``FlowHarnessAgent`` values
-to the ``conversation_flow_*`` / ``ConversationFlowAgent`` names.
+Database migration: rename legacy ``harness_*`` MongoDB collections and ``FLOW_HARNESS_AGENT`` values
+to the ``conversation_flow_*`` / ``CONVERSATION_FLOW_AGENT`` names.
 
 What this migration does:
 1. Renames ``harness_session_state`` -> ``conversation_flow_state`` (or merges into it if the new
    collection was already created empty on startup, then drops the old collection).
 2. Renames ``harness_session_linked_skills`` -> ``conversation_flow_linked_skills`` (same merge
    behaviour if the target collection already exists).
-3. Updates ``agent_director_state.last_routed_agent`` from ``"FlowHarnessAgent"`` to
-   ``"ConversationFlowAgent"``.
+3. Updates ``agent_director_state.last_routed_agent`` from ``"FLOW_HARNESS_AGENT"`` to
+   ``"CONVERSATION_FLOW_AGENT"``.
 4. Updates ``conversation_memory_manager_state`` turn outputs (``all_history``,
-   ``unsummarized_history``, ``to_be_summarized_history``) from ``"FlowHarnessAgent"`` to
-   ``"ConversationFlowAgent"``.
+   ``unsummarized_history``, ``to_be_summarized_history``) from ``"FLOW_HARNESS_AGENT"`` to
+   ``"CONVERSATION_FLOW_AGENT"``.
 
 Dry-run by default. Pass ``--apply`` to commit changes to MongoDB.
 
@@ -47,8 +47,8 @@ logger = logging.getLogger(__name__)
 
 OLD_STATE_COLLECTION = "harness_session_state"
 OLD_LINKED_SKILLS_COLLECTION = "harness_session_linked_skills"
-OLD_AGENT_TYPE_VALUE = "FlowHarnessAgent"
-NEW_AGENT_TYPE_VALUE = AgentType.CONVERSATION_FLOW_AGENT.value
+OLD_AGENT_TYPE_NAME = "FLOW_HARNESS_AGENT"
+NEW_AGENT_TYPE_NAME = AgentType.CONVERSATION_FLOW_AGENT.name
 
 _HISTORY_FIELDS = ("all_history", "unsummarized_history", "to_be_summarized_history")
 
@@ -151,19 +151,19 @@ async def migrate_database(db: AsyncIOMotorDatabase, *, apply: bool = False) -> 
 
     # Update agent_director_state.last_routed_agent
     director_coll = db.get_collection(Collections.AGENT_DIRECTOR_STATE)
-    director_filter = {"last_routed_agent": OLD_AGENT_TYPE_VALUE}
+    director_filter = {"last_routed_agent": OLD_AGENT_TYPE_NAME}
     if apply:
         result = await director_coll.update_many(
             director_filter,
-            {"$set": {"last_routed_agent": NEW_AGENT_TYPE_VALUE}},
+            {"$set": {"last_routed_agent": NEW_AGENT_TYPE_NAME}},
         )
         summary.director_docs_updated = result.modified_count
         logger.info(
             "Updated %d %s documents (last_routed_agent: %s -> %s).",
             summary.director_docs_updated,
             Collections.AGENT_DIRECTOR_STATE,
-            OLD_AGENT_TYPE_VALUE,
-            NEW_AGENT_TYPE_VALUE,
+            OLD_AGENT_TYPE_NAME,
+            NEW_AGENT_TYPE_NAME,
         )
     else:
         summary.director_docs_updated = await director_coll.count_documents(director_filter)
@@ -176,26 +176,26 @@ async def migrate_database(db: AsyncIOMotorDatabase, *, apply: bool = False) -> 
     # Update conversation_memory_manager_state turn outputs
     memory_coll = db.get_collection(Collections.CONVERSATION_MEMORY_MANAGER_STATE)
     memory_filter = {
-        "$or": [{f"{field}.turns.output.agent_type": OLD_AGENT_TYPE_VALUE} for field in _HISTORY_FIELDS]
+        "$or": [{f"{field}.turns.output.agent_type": OLD_AGENT_TYPE_NAME} for field in _HISTORY_FIELDS]
     }
     if apply:
         updated_doc_ids: set[Any] = set()
         for field in _HISTORY_FIELDS:
-            field_filter = {f"{field}.turns.output.agent_type": OLD_AGENT_TYPE_VALUE}
+            field_filter = {f"{field}.turns.output.agent_type": OLD_AGENT_TYPE_NAME}
             async for doc in memory_coll.find(field_filter, {"_id": 1}):
                 updated_doc_ids.add(doc["_id"])
             await memory_coll.update_many(
                 field_filter,
-                {"$set": {f"{field}.turns.$[turn].output.agent_type": NEW_AGENT_TYPE_VALUE}},
-                array_filters=[{"turn.output.agent_type": OLD_AGENT_TYPE_VALUE}],
+                {"$set": {f"{field}.turns.$[turn].output.agent_type": NEW_AGENT_TYPE_NAME}},
+                array_filters=[{"turn.output.agent_type": OLD_AGENT_TYPE_NAME}],
             )
         summary.memory_docs_updated = len(updated_doc_ids)
         logger.info(
             "Updated %d %s documents (turn output.agent_type: %s -> %s).",
             summary.memory_docs_updated,
             Collections.CONVERSATION_MEMORY_MANAGER_STATE,
-            OLD_AGENT_TYPE_VALUE,
-            NEW_AGENT_TYPE_VALUE,
+            OLD_AGENT_TYPE_NAME,
+            NEW_AGENT_TYPE_NAME,
         )
     else:
         summary.memory_docs_updated = await memory_coll.count_documents(memory_filter)
@@ -210,7 +210,7 @@ async def migrate_database(db: AsyncIOMotorDatabase, *, apply: bool = False) -> 
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Migrate harness_* collections and FlowHarnessAgent values to conversation_flow_*."
+        description="Migrate harness_* collections and FLOW_HARNESS_AGENT names to conversation_flow_*."
     )
     parser.add_argument(
         "--apply",
@@ -242,7 +242,7 @@ async def _main() -> None:
             "(set APPLICATION_MONGODB_URI and APPLICATION_DATABASE_NAME or pass --mongo-uri / --db-name)."
         )
 
-    client = AsyncIOMotorClient(mongo_uri, tlsAllowInvalidCertificates=True)
+    client = AsyncIOMotorClient(mongo_uri)
     try:
         db = client.get_database(db_name)
         summary = await migrate_database(db, apply=args.apply)

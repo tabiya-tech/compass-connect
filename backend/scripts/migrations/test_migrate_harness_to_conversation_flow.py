@@ -5,7 +5,7 @@ from app.agent.agent_types import AgentType
 from app.server_dependencies.database_collections import Collections
 from conftest import random_db_name
 from scripts.migrations.migrate_harness_to_conversation_flow import (
-    OLD_AGENT_TYPE_VALUE,
+    OLD_AGENT_TYPE_NAME,
     OLD_LINKED_SKILLS_COLLECTION,
     OLD_STATE_COLLECTION,
     migrate_database,
@@ -25,30 +25,30 @@ class TestMigrateHarnessToConversationFlow:
     """Tests for the harness -> conversation_flow MongoDB migration."""
 
     @pytest.mark.asyncio
-    async def test_renames_collections_and_updates_agent_type_values(self, in_memory_db: AsyncIOMotorDatabase):
-        """Renames legacy collections, updates FlowHarnessAgent values, and is idempotent."""
-        # GIVEN legacy harness collections and documents referencing FlowHarnessAgent
+    async def test_renames_collections_and_updates_agent_type_names(self, in_memory_db: AsyncIOMotorDatabase):
+        """Renames legacy collections, updates FLOW_HARNESS_AGENT names, and is idempotent."""
+        # GIVEN legacy harness collections and documents referencing FLOW_HARNESS_AGENT
         await in_memory_db.get_collection(OLD_STATE_COLLECTION).insert_one({"session_id": 101, "finished": False})
         await in_memory_db.get_collection(OLD_LINKED_SKILLS_COLLECTION).insert_one(
             {"session_id": 101, "experience_id": "exp_1", "top_skills": []}
         )
         await in_memory_db.get_collection(Collections.AGENT_DIRECTOR_STATE).insert_many([
-            {"session_id": 101, "last_routed_agent": OLD_AGENT_TYPE_VALUE},
-            {"session_id": 102, "last_routed_agent": AgentType.WELCOME_AGENT.value},
+            {"session_id": 101, "last_routed_agent": OLD_AGENT_TYPE_NAME},
+            {"session_id": 102, "last_routed_agent": AgentType.WELCOME_AGENT.name},
         ])
         await in_memory_db.get_collection(Collections.CONVERSATION_MEMORY_MANAGER_STATE).insert_one({
             "session_id": 101,
             "all_history": {
                 "turns": [
-                    {"index": 0, "output": {"agent_type": OLD_AGENT_TYPE_VALUE}},
-                    {"index": 1, "output": {"agent_type": AgentType.FAREWELL_AGENT.value}},
+                    {"index": 0, "output": {"agent_type": OLD_AGENT_TYPE_NAME}},
+                    {"index": 1, "output": {"agent_type": AgentType.FAREWELL_AGENT.name}},
                 ]
             },
             "unsummarized_history": {
-                "turns": [{"index": 0, "output": {"agent_type": OLD_AGENT_TYPE_VALUE}}]
+                "turns": [{"index": 0, "output": {"agent_type": OLD_AGENT_TYPE_NAME}}]
             },
             "to_be_summarized_history": {
-                "turns": [{"index": 0, "output": {"agent_type": OLD_AGENT_TYPE_VALUE}}]
+                "turns": [{"index": 0, "output": {"agent_type": OLD_AGENT_TYPE_NAME}}]
             },
             "summary": "",
         })
@@ -73,24 +73,24 @@ class TestMigrateHarnessToConversationFlow:
             {"session_id": 101, "experience_id": "exp_1"}
         )
 
-        # AND FlowHarnessAgent is updated to ConversationFlowAgent without touching other agents
+        # AND FLOW_HARNESS_AGENT is updated to CONVERSATION_FLOW_AGENT without touching other agents
         assert actual_summary.director_docs_updated == 1
         director_101 = await in_memory_db.get_collection(Collections.AGENT_DIRECTOR_STATE).find_one({"session_id": 101})
         director_102 = await in_memory_db.get_collection(Collections.AGENT_DIRECTOR_STATE).find_one({"session_id": 102})
-        assert director_101["last_routed_agent"] == AgentType.CONVERSATION_FLOW_AGENT.value
-        assert director_102["last_routed_agent"] == AgentType.WELCOME_AGENT.value
+        assert director_101["last_routed_agent"] == AgentType.CONVERSATION_FLOW_AGENT.name
+        assert director_102["last_routed_agent"] == AgentType.WELCOME_AGENT.name
 
         assert actual_summary.memory_docs_updated == 1
         memory_101 = await in_memory_db.get_collection(Collections.CONVERSATION_MEMORY_MANAGER_STATE).find_one(
             {"session_id": 101}
         )
-        assert memory_101["all_history"]["turns"][0]["output"]["agent_type"] == AgentType.CONVERSATION_FLOW_AGENT.value
-        assert memory_101["all_history"]["turns"][1]["output"]["agent_type"] == AgentType.FAREWELL_AGENT.value
+        assert memory_101["all_history"]["turns"][0]["output"]["agent_type"] == AgentType.CONVERSATION_FLOW_AGENT.name
+        assert memory_101["all_history"]["turns"][1]["output"]["agent_type"] == AgentType.FAREWELL_AGENT.name
         assert memory_101["unsummarized_history"]["turns"][0]["output"]["agent_type"] == (
-            AgentType.CONVERSATION_FLOW_AGENT.value
+            AgentType.CONVERSATION_FLOW_AGENT.name
         )
         assert memory_101["to_be_summarized_history"]["turns"][0]["output"]["agent_type"] == (
-            AgentType.CONVERSATION_FLOW_AGENT.value
+            AgentType.CONVERSATION_FLOW_AGENT.name
         )
 
         # AND re-running the migration is a safe no-op
@@ -106,7 +106,7 @@ class TestMigrateHarnessToConversationFlow:
         # GIVEN legacy data in MongoDB
         await in_memory_db.get_collection(OLD_STATE_COLLECTION).insert_one({"session_id": 201})
         await in_memory_db.get_collection(Collections.AGENT_DIRECTOR_STATE).insert_one(
-            {"session_id": 201, "last_routed_agent": OLD_AGENT_TYPE_VALUE}
+            {"session_id": 201, "last_routed_agent": OLD_AGENT_TYPE_NAME}
         )
 
         # WHEN the migration runs in dry-run mode (default)
@@ -120,7 +120,7 @@ class TestMigrateHarnessToConversationFlow:
         assert OLD_STATE_COLLECTION in actual_collections
         assert Collections.CONVERSATION_FLOW_STATE not in actual_collections
         director = await in_memory_db.get_collection(Collections.AGENT_DIRECTOR_STATE).find_one({"session_id": 201})
-        assert director["last_routed_agent"] == OLD_AGENT_TYPE_VALUE
+        assert director["last_routed_agent"] == OLD_AGENT_TYPE_NAME
 
     @pytest.mark.asyncio
     async def test_merges_when_target_collection_already_exists(self, in_memory_db: AsyncIOMotorDatabase):

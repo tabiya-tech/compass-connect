@@ -652,6 +652,7 @@ Notes:
 - A session on a flow is interviewed, has its skills linked and gets a Skills Report, then goes straight to
   the farewell: **no preference elicitation, no matching and no recommendations**.
 - With the variable unset, nothing changes: every session runs the legacy flow.
+- **Upgrading from the `harness_*` names:** run `poetry run python scripts/migrations/migrate_harness_to_conversation_flow.py` as a dry run, then with `--apply`, to rename existing `harness_session_*` collections and `FLOW_HARNESS_AGENT` records.
 
 ## Development Workflow
 
