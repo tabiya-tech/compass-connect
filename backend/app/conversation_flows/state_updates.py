@@ -23,6 +23,20 @@ _TOP_LEVEL_DIFF_FIELDS = tuple(
     if field not in _EXCLUDED_TOP_LEVEL_FIELDS
 )
 _EXPERIENCE_FIELDS = tuple(ConversationFlowExperience.model_fields.keys())
+_SKILL_LINKING_INPUT_FIELDS = frozenset({
+    "title",
+    "experience_type",
+    "responsibilities",
+    "questions_and_answers",
+    "company",
+    "location",
+    "timeline",
+})
+
+
+def _input_version_filter(expected_input_version: int) -> dict[str, Any]:
+    expected = [0, None] if expected_input_version == 0 else [expected_input_version]
+    return {"$in": expected}
 
 
 def diff_flow_state(before: ConversationFlowState,
@@ -61,6 +75,12 @@ def diff_flow_state(before: ConversationFlowState,
         for field in _EXPERIENCE_FIELDS:
             if before_exp[field] != after_exp[field]:
                 set_fields[f"experiences.{exp_uuid}.{field}"] = after_exp[field]
+        if any(before_exp[field] != after_exp[field] for field in _SKILL_LINKING_INPUT_FIELDS):
+            set_fields[f"experiences.{exp_uuid}.linking_input_version"] = before_exp["linking_input_version"] + 1
+            # Leave skill_linking_status untouched so a concurrent worker's committed LINKED status is preserved,
+            # while any still-in-flight worker on older inputs is blocked by linking_input_version and linking_started_at.
+            if before_exp["skill_linking_status"] == "PENDING":
+                set_fields[f"experiences.{exp_uuid}.linking_started_at"] = None
 
     for exp_uuid in before_exps:
         if exp_uuid not in after_exps:
@@ -87,29 +107,35 @@ def diff_flow_state(before: ConversationFlowState,
 def claim_skill_linking_update(experience_uuid: str,
                                *,
                                started_at: datetime,
-                               stale_before: datetime) -> StateUpdate:
+                               stale_before: datetime,
+                               expected_input_version: int | None = None) -> StateUpdate:
     """
     Build an atomic :class:`StateUpdate` claiming the background skill-linking lease for one experience.
 
-    Only matches when the experience exists, is not yet ``LINKED``, and has no active lease (missing,
-    ``None``, or older than ``stale_before``).
+    Only matches when the experience exists, is not yet ``LINKED``, has no active lease (missing,
+    ``None``, or older than ``stale_before``), and (when provided) matches ``expected_input_version``.
     """
     lease_field = f"experiences.{experience_uuid}.linking_started_at"
+    filter_conditions: dict[str, Any] = {
+        f"experiences.{experience_uuid}": {"$exists": True},
+        f"experiences.{experience_uuid}.skill_linking_status": {"$ne": "LINKED"},
+        "$or": [
+            {lease_field: {"$exists": False}},
+            {lease_field: {"$eq": None}},
+            {lease_field: {"$lt": stale_before}},
+        ],
+    }
+    if expected_input_version is not None:
+        filter_conditions[f"experiences.{experience_uuid}.linking_input_version"] = _input_version_filter(
+            expected_input_version
+        )
     return StateUpdate(
         collection=Collections.CONVERSATION_FLOW_STATE,
         set_fields={
             lease_field: started_at,
             "updated_at": started_at,
         },
-        filter_conditions={
-            f"experiences.{experience_uuid}": {"$exists": True},
-            f"experiences.{experience_uuid}.skill_linking_status": {"$ne": "LINKED"},
-            "$or": [
-                {lease_field: {"$exists": False}},
-                {lease_field: {"$eq": None}},
-                {lease_field: {"$lt": stale_before}},
-            ],
-        },
+        filter_conditions=filter_conditions,
     )
 
 
@@ -137,18 +163,21 @@ def release_skill_linking_update(experience_uuid: str,
     )
 
 
-def linked_skills_update(experience_uuid: str,
+def linked_skills_update(experience_uuid: str,  # pylint: disable=too-many-arguments
                          *,
                          top_skills: list[SkillEntity],
                          remaining_skills: list[SkillEntity],
                          normalized_title: str | None,
+                         started_at: datetime | None = None,
+                         expected_input_version: int | None = None,
                          updated_at: datetime | None = None) -> StateUpdate:
     """
     Build an atomic :class:`StateUpdate` writing background-linked skills for one experience.
 
     Guarded by ``experiences.<uuid>: {$exists: True}`` and ``experiences.<uuid>.skill_linking_status: {$ne: "LINKED"}``
     so a late result for an experience that was merged away, belongs to a reset session, or was already linked
-    (e.g. by a closing turn) is a safe no-op.
+    (e.g. by a closing turn) is a safe no-op. When ``started_at`` and/or ``expected_input_version`` are provided,
+    also requires that this worker still owns the active lease and that linker inputs have not been revised.
     """
     set_fields: dict[str, Any] = {
         f"experiences.{experience_uuid}.top_skills": [skill.model_dump() for skill in top_skills],
@@ -160,13 +189,21 @@ def linked_skills_update(experience_uuid: str,
     if normalized_title:
         set_fields[f"experiences.{experience_uuid}.normalized_title"] = normalized_title
 
+    filter_conditions: dict[str, Any] = {
+        f"experiences.{experience_uuid}": {"$exists": True},
+        f"experiences.{experience_uuid}.skill_linking_status": {"$ne": "LINKED"},
+    }
+    if started_at is not None:
+        filter_conditions[f"experiences.{experience_uuid}.linking_started_at"] = {"$eq": started_at}
+    if expected_input_version is not None:
+        filter_conditions[f"experiences.{experience_uuid}.linking_input_version"] = _input_version_filter(
+            expected_input_version
+        )
+
     return StateUpdate(
         collection=Collections.CONVERSATION_FLOW_STATE,
         set_fields=set_fields,
-        filter_conditions={
-            f"experiences.{experience_uuid}": {"$exists": True},
-            f"experiences.{experience_uuid}.skill_linking_status": {"$ne": "LINKED"},
-        },
+        filter_conditions=filter_conditions,
     )
 
 

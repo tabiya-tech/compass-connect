@@ -416,3 +416,93 @@ async def test_json_store_update_state_supports_push_fields_and_array_ne_filter(
     assert [e.uuid for e in actual_state.explore_experiences_director_state.explored_experiences] == [
         given_entity.uuid
     ]
+
+
+@pytest.mark.asyncio
+async def test_json_and_in_memory_stores_fence_linked_skills_by_started_at_and_input_version(temp_json_dir):
+    """Both JSON and InMemory stores enforce started_at lease ownership and linking_input_version guards."""
+    for store in (JSONApplicationStateStore(temp_json_dir), InMemoryApplicationStateStore()):
+        # GIVEN a PENDING experience at version 0
+        given_session_id = get_random_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id, conversation_flow_id="compass_lite")
+        given_exp = ConversationFlowExperience(
+            experience_id="exp_0",
+            title="Washing cars",
+            experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
+            skill_linking_status="PENDING",
+        )
+        given_state.conversation_flow_state.experiences.append(given_exp)
+        await store.save_state(given_state)
+
+        given_t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_t1 = given_t0 + timedelta(seconds=LINKING_LEASE_SECONDS + 5)
+
+        # WHEN Worker A claims at t0 and Worker B reclaims after expiry at t1
+        assert await store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t0,
+                stale_before=given_t0 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=0,
+            )],
+        ) == [True]
+        assert await store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t1,
+                stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=0,
+            )],
+        ) == [True]
+
+        # THEN Worker A's stale commit is rejected
+        assert await store.update_state(
+            given_session_id,
+            [linked_skills_update(
+                given_exp.uuid,
+                top_skills=[],
+                remaining_skills=[],
+                normalized_title="Stale",
+                started_at=given_t0,
+                expected_input_version=0,
+            )],
+        ) == [False]
+
+        # WHEN a turn updates the title (bumping linking_input_version to 1 and clearing the lease)
+        turn_before = (await store.get_state(given_session_id)).conversation_flow_state
+        turn_after = turn_before.snapshot()
+        turn_after.experiences[0].title = "Detailer"
+        await store.update_state(given_session_id, [diff_flow_state(turn_before, turn_after)])
+
+        # THEN claiming or committing at version 0 fails, while claiming and committing at version 1 succeeds
+        assert await store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t1,
+                stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=0,
+            )],
+        ) == [False]
+        assert await store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t1,
+                stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=1,
+            )],
+        ) == [True]
+        assert await store.update_state(
+            given_session_id,
+            [linked_skills_update(
+                given_exp.uuid,
+                top_skills=[],
+                remaining_skills=[],
+                normalized_title="Detailer",
+                started_at=given_t1,
+                expected_input_version=1,
+            )],
+        ) == [True]

@@ -13,6 +13,7 @@ from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.skills import LinkPendingResult, link_experiences, link_pending_experiences
 from app.conversation_flows.stages._test_fixtures import SELF, UNPAID, WAGED, make_bundle, make_experience, make_state
 from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowState
+from app.conversation_flows.state_updates import diff_flow_state
 from app.countries import Country
 from app.server_dependencies.database_collections import Collections
 from app.store.in_memory_application_state_store import InMemoryApplicationStateStore
@@ -352,6 +353,8 @@ class TestLinkPendingExperiences:
         assert linked_updates[0].filter_conditions == {
             f"experiences.{exp1_uuid}": {"$exists": True},
             f"experiences.{exp1_uuid}.skill_linking_status": {"$ne": "LINKED"},
+            f"experiences.{exp1_uuid}.linking_started_at": {"$eq": given_now},
+            f"experiences.{exp1_uuid}.linking_input_version": {"$in": [0, None]},
         }
 
     @pytest.mark.asyncio
@@ -509,3 +512,187 @@ class TestLinkPendingExperiences:
             u.collection == Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE for u in given_recorder.all_updates
         )
         assert not given_recorder.release_updates(exp_uuid)
+
+    @pytest.mark.asyncio
+    async def test_expired_lease_reclaim_rejects_stale_worker_commit_without_clobbering_successor(self):  # pylint: disable=too-many-locals
+        # GIVEN a persisted session with one PENDING experience
+        given_store = InMemoryApplicationStateStore()
+        given_flow_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_flow_state.experiences[0].skill_linking_status = "PENDING"
+        given_app_state = ApplicationState.new_state(session_id=given_flow_state.session_id)
+        given_app_state.conversation_flow_state = given_flow_state
+        project_to_explore_state(given_flow_state, given_app_state.explore_experiences_director_state)
+        await given_store.save_state(given_app_state)
+        exp_uuid = given_flow_state.experiences[0].uuid
+
+        given_t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_t1 = given_t0 + timedelta(seconds=LINKING_LEASE_SECONDS + 10)
+        worker_a_linking = asyncio.Event()
+        release_worker_a = asyncio.Event()
+        worker_b_linking = asyncio.Event()
+        release_worker_b = asyncio.Event()
+
+        class _PausingLinker(FakeSkillLinker):
+            def __init__(self, started: asyncio.Event, gate: asyncio.Event) -> None:
+                super().__init__()
+                self._started = started
+                self._gate = gate
+
+            async def execute(self, *, experience_title, responsibilities, **kwargs):
+                self._started.set()
+                await self._gate.wait()
+                return await super().execute(
+                    experience_title=experience_title, responsibilities=responsibilities, **kwargs
+                )
+
+        # WHEN Worker A claims the experience and pauses in the linker
+        task_a = asyncio.create_task(link_pending_experiences(
+            given_flow_state.snapshot(),
+            update_state=given_store.update_state,
+            skill_linker=_PausingLinker(worker_a_linking, release_worker_a),
+            country_of_user=Country.KENYA,
+            now=given_t0,
+        ))
+        await worker_a_linking.wait()
+
+        # AND Worker B reclaims the expired lease at t1 and pauses while still PENDING
+        snapshot_b = (await given_store.get_state(given_flow_state.session_id)).conversation_flow_state
+        task_b = asyncio.create_task(link_pending_experiences(
+            snapshot_b,
+            update_state=given_store.update_state,
+            skill_linker=_PausingLinker(worker_b_linking, release_worker_b),
+            country_of_user=Country.KENYA,
+            now=given_t1,
+        ))
+        await worker_b_linking.wait()
+
+        # AND Worker A resumes first and attempts to commit with its superseded lease
+        release_worker_a.set()
+        worker_a_result = await task_a
+
+        # THEN Worker A is rejected without marking LINKED, clearing Worker B's lease, or touching explore state
+        assert worker_a_result == LinkPendingResult()
+        mid_state = await given_store.get_state(given_flow_state.session_id)
+        mid_exp = mid_state.conversation_flow_state.experiences[0]
+        assert mid_exp.skill_linking_status == "PENDING"
+        assert mid_exp.linking_started_at == given_t1
+        assert mid_state.explore_experiences_director_state.experiences_state[exp_uuid].dive_in_phase == (
+            DiveInPhase.LINKING_RANKING
+        )
+        assert mid_state.explore_experiences_director_state.explored_experiences == []
+
+        # WHEN Worker B resumes and commits
+        release_worker_b.set()
+        worker_b_result = await task_b
+
+        # THEN Worker B commits successfully to both flow state and explore state
+        assert worker_b_result == LinkPendingResult(linked_uuids=(exp_uuid,))
+        actual_state = await given_store.get_state(given_flow_state.session_id)
+        assert actual_state.conversation_flow_state.experiences[0].skills_linked is True
+        assert actual_state.explore_experiences_director_state.experiences_state[exp_uuid].dive_in_phase == (
+            DiveInPhase.PROCESSED
+        )
+
+    @pytest.mark.asyncio
+    async def test_stale_worker_commit_is_rejected_after_in_place_revision_and_retry_succeeds(self):  # pylint: disable=too-many-locals
+        # GIVEN a persisted session with one PENDING experience at linking_input_version 0
+        given_store = InMemoryApplicationStateStore()
+        given_flow_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_flow_state.experiences[0].skill_linking_status = "PENDING"
+        given_app_state = ApplicationState.new_state(session_id=given_flow_state.session_id)
+        given_app_state.conversation_flow_state = given_flow_state
+        project_to_explore_state(given_flow_state, given_app_state.explore_experiences_director_state)
+        await given_store.save_state(given_app_state)
+        exp_uuid = given_flow_state.experiences[0].uuid
+
+        given_t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        worker_a_linking = asyncio.Event()
+        release_worker_a = asyncio.Event()
+
+        class _PausingLinker(FakeSkillLinker):
+            async def execute(self, *, experience_title, responsibilities, **kwargs):
+                worker_a_linking.set()
+                await release_worker_a.wait()
+                return await super().execute(
+                    experience_title=experience_title, responsibilities=responsibilities, **kwargs
+                )
+
+        # WHEN Worker A claims the experience and pauses in the linker
+        task_a = asyncio.create_task(link_pending_experiences(
+            given_flow_state.snapshot(),
+            update_state=given_store.update_state,
+            skill_linker=_PausingLinker(),
+            country_of_user=Country.KENYA,
+            now=given_t0,
+        ))
+        await worker_a_linking.wait()
+
+        # AND a concurrent turn revises the experience's title/responsibilities in place via diff_flow_state
+        turn_before = (await given_store.get_state(given_flow_state.session_id)).conversation_flow_state
+        turn_after = turn_before.snapshot()
+        turn_after.experiences[0].title = "Managing car wash team"
+        turn_after.experiences[0].responsibilities.append("Scheduled shifts")
+        turn_update = diff_flow_state(turn_before, turn_after)
+        assert turn_update is not None
+        await given_store.update_state(given_flow_state.session_id, [turn_update])
+
+        # AND Worker A resumes and tries to commit its stale result
+        release_worker_a.set()
+        worker_a_result = await task_a
+
+        # THEN Worker A's commit is rejected and the experience stays PENDING with version 1 and cleared lease
+        assert worker_a_result == LinkPendingResult()
+        mid_state = await given_store.get_state(given_flow_state.session_id)
+        mid_exp = mid_state.conversation_flow_state.experiences[0]
+        assert mid_exp.skill_linking_status == "PENDING"
+        assert mid_exp.linking_started_at is None
+        assert mid_exp.linking_input_version == 1
+
+        # WHEN a fresh linking pass runs on the revised experience
+        retry_linker = FakeSkillLinker()
+        retry_result = await link_pending_experiences(
+            mid_state.conversation_flow_state,
+            update_state=given_store.update_state,
+            skill_linker=retry_linker,
+            country_of_user=Country.KENYA,
+            now=given_t0 + timedelta(seconds=5),
+        )
+
+        # THEN the revised experience is linked and persisted with the new title's skills
+        assert retry_result == LinkPendingResult(linked_uuids=(exp_uuid,))
+        assert [c.experience_title for c in retry_linker.calls] == ["Managing car wash team"]
+        final_state = await given_store.get_state(given_flow_state.session_id)
+        final_exp = final_state.conversation_flow_state.experiences[0]
+        assert final_exp.skills_linked is True
+        assert [s.preferredLabel for s in final_exp.top_skills] == ["top skill of Managing car wash team"]
+
+    @pytest.mark.asyncio
+    async def test_stale_snapshot_cannot_claim_after_in_place_revision(self):
+        # GIVEN a persisted session where a turn revises the experience after Worker A loaded its snapshot
+        given_store = InMemoryApplicationStateStore()
+        given_flow_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_flow_state.experiences[0].skill_linking_status = "PENDING"
+        given_app_state = ApplicationState.new_state(session_id=given_flow_state.session_id)
+        given_app_state.conversation_flow_state = given_flow_state
+        await given_store.save_state(given_app_state)
+        stale_snapshot = given_flow_state.snapshot()
+
+        turn_before = given_flow_state.snapshot()
+        turn_after = turn_before.snapshot()
+        turn_after.experiences[0].responsibilities.append("Handled cash register")
+        turn_update = diff_flow_state(turn_before, turn_after)
+        assert turn_update is not None
+        await given_store.update_state(given_flow_state.session_id, [turn_update])
+
+        # WHEN Worker A tries to link using the stale snapshot (version 0)
+        given_linker = FakeSkillLinker()
+        actual_result = await link_pending_experiences(
+            stale_snapshot,
+            update_state=given_store.update_state,
+            skill_linker=given_linker,
+            country_of_user=Country.KENYA,
+        )
+
+        # THEN claim is rejected without calling the linker
+        assert not given_linker.calls
+        assert actual_result == LinkPendingResult(in_progress_uuids=(given_flow_state.experiences[0].uuid,))

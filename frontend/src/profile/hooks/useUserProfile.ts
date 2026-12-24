@@ -3,7 +3,11 @@ import { ReconnectVersionContext } from "src/app/isOnlineProvider/IsOnlineProvid
 import { fetchSkills } from "./utils/fetchSkills";
 import { Experience, Skill } from "src/experiences/experienceService/experiences.types";
 import ExperienceService from "src/experiences/experienceService/experienceService";
-import { isSessionLinkingSkills, markSessionLinkingSkills } from "src/experiences/ExperiencesDrawerProvider";
+import {
+  isSessionLinkingSkills,
+  markSessionLinkingSkills,
+  subscribeSessionSkillsLinked,
+} from "src/experiences/ExperiencesDrawerProvider";
 import { routerPaths } from "src/app/routerPaths";
 import UserPreferencesStateService from "src/userPreferences/UserPreferencesStateService";
 import authenticationStateService from "src/auth/services/AuthenticationState.service";
@@ -146,6 +150,26 @@ export const useUserProfile = (): UseUserProfileResult => {
   const refreshProfileData = useCallback(() => {
     setProfileRefreshVersion((version) => version + 1);
   }, []);
+
+  const refreshSkillsOnly = useCallback(async () => {
+    try {
+      const refreshedSkills = await fetchSkills();
+      if (!isMountedRef.current) return;
+      setSkills(refreshedSkills.workSkills);
+      setTotalExperiences(refreshedSkills.totalExperiences ?? 0);
+      setExploredExperiences(refreshedSkills.exploredExperiences ?? 0);
+      setExperiences(refreshedSkills.experiences ?? []);
+    } catch (error) {
+      console.error("Failed to refresh skills after linking:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    return subscribeSessionSkillsLinked(() => {
+      if (!authenticationStateService.getInstance().getUser()?.id || !isMountedRef.current) return;
+      void refreshSkillsOnly();
+    });
+  }, [refreshSkillsOnly]);
 
   // Effect 1: Read security data (email) from auth state — no API call
   useEffect(() => {
@@ -330,16 +354,7 @@ export const useUserProfile = (): UseUserProfileResult => {
                 result.status === "fulfilled" && (result.value.status === "completed" || result.value.linked_count > 0)
             );
             if (shouldRefreshSkills && isMountedRef.current) {
-              try {
-                const refreshedSkills = await fetchSkills();
-                if (!isMountedRef.current) return;
-                setSkills(refreshedSkills.workSkills);
-                setTotalExperiences(refreshedSkills.totalExperiences ?? 0);
-                setExploredExperiences(refreshedSkills.exploredExperiences ?? 0);
-                setExperiences(refreshedSkills.experiences ?? []);
-              } catch (error) {
-                console.error("Failed to refresh skills after healing:", error);
-              }
+              await refreshSkillsOnly();
             }
           })();
         }
@@ -350,7 +365,7 @@ export const useUserProfile = (): UseUserProfileResult => {
     };
 
     fetchProfileAndSkills();
-  }, [profileRefreshVersion, reconnectVersion]);
+  }, [profileRefreshVersion, reconnectVersion, refreshSkillsOnly]);
 
   const fetchProgress = useCallback(async (opts: { setLoading: boolean } = { setLoading: true }) => {
     if (!authenticationStateService.getInstance().getUser()) {

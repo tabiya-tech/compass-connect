@@ -195,6 +195,7 @@ class ChannelGatewayService(IChannelGatewayService):
             raise ChannelUserNotFoundError()
         user_id, _ = found
 
+        session_id: int | None = None
         async with self._get_user_lock(user_id):
             try:
                 # read the preferences again: the previous message of the user may have started a new session
@@ -208,6 +209,8 @@ class ChannelGatewayService(IChannelGatewayService):
                 return await self._handle_text(user_id, session_id, message.text or "")
             except ConversationAlreadyConcludedError:
                 self._logger.info("The user %s sent a message on a concluded conversation", user_id)
+                if session_id is not None:
+                    await self._link_pending_skills(user_id, session_id)
                 return [OutgoingMessage(text=t("messages", "channels.conversationConcluded"))]
             except Exception as e:  # pylint: disable=broad-except
                 capture_gateway_error(e)
@@ -216,13 +219,18 @@ class ChannelGatewayService(IChannelGatewayService):
 
     async def _handle_command(self, user_id: str, session_id: int, command: str) -> list[OutgoingMessage]:
         if command == Command.START:
-            if await self._is_new_conversation(user_id, session_id):
+            history = await self._conversation_service.get_history_by_session_id(user_id, session_id)
+            if not history.messages:
                 return await self._send(user_id, session_id, "")
+            if history.conversation_completed and history.experiences_pending_skills:
+                await self._link_pending_skills(user_id, session_id)
             return [OutgoingMessage(text=t("messages", "channels.welcomeBack"))]
         if command == Command.RESTART:
+            await self._link_pending_skills_if_concluded(user_id, session_id)
             session_id = await self._start_new_session(user_id)
             return await self._send(user_id, session_id, "")
         if command == Command.REPORT:
+            await self._link_pending_skills_if_concluded(user_id, session_id)
             # TODO: send the skills report as a document
             return [OutgoingMessage(text=t("messages", "channels.reportNotAvailable"))]
         return [OutgoingMessage(text=t("messages", "channels.help"))]
@@ -311,6 +319,17 @@ class ChannelGatewayService(IChannelGatewayService):
         except Exception as e:  # pylint: disable=broad-except
             capture_gateway_error(e)
             self._logger.exception("Failed to link the pending skills of the user %s: %s", user_id, e)
+
+    async def _link_pending_skills_if_concluded(self, user_id: str, session_id: int) -> None:
+        try:
+            history = await self._conversation_service.get_history_by_session_id(user_id, session_id)
+        except Exception as e:  # pylint: disable=broad-except
+            capture_gateway_error(e)
+            self._logger.exception("Failed to check pending skills for session %s (user %s): %s",
+                                   session_id, user_id, e)
+            return
+        if history.conversation_completed and history.experiences_pending_skills:
+            await self._link_pending_skills(user_id, session_id)
 
     async def _is_new_conversation(self, user_id: str, session_id: int) -> bool:
         history = await self._conversation_service.get_history_by_session_id(user_id, session_id)

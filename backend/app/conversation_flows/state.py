@@ -159,6 +159,12 @@ class ConversationFlowExperience(_StateModel):
     """Lifecycle of skill linking: ``NOT_READY`` -> ``PENDING`` (set by turn) -> ``LINKED`` (set by linker)."""
     linking_started_at: datetime | None = None
     """UTC timestamp when background skill linking claimed this experience, or ``None`` when idle."""
+    linking_input_version: int = 0
+    """
+    Monotonic revision bumped whenever fields read by the skill linker change on this experience.
+    Background skill linking checks this version on claim and commit so a worker running on older
+    inputs cannot claim or mark LINKED an experience that a turn updated or merged in place.
+    """
     top_skills: list[SkillEntity] = Field(default_factory=list)
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
 

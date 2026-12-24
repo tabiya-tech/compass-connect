@@ -514,6 +514,196 @@ class TestLinkPendingSkills:
         # AND the bot still gets the closing messages
         assert [m.text for m in actual_messages] == ["Goodbye", _text("conversationCompleted")]
 
+    async def test_follow_up_text_on_concluded_conversation_recovers_pending_skills(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a Telegram user whose conversation is already concluded
+        given_user_id, given_session_id = await _initialize(s)
+        _started(s)
+        s.conversation_service.send.side_effect = ConversationAlreadyConcludedError(given_session_id)
+
+        # WHEN the user sends a follow-up text
+        actual_messages = await s.service.handle_sent_message(_message("100200300", text="Hello again"))
+
+        # THEN pending skill linking is attempted for that session
+        s.experience_service.link_pending_skills.assert_awaited_once_with(
+            given_user_id, given_session_id, s.skill_linker
+        )
+        # AND the user still gets the concluded message
+        assert [m.text for m in actual_messages] == [_text("conversationConcluded")]
+
+    async def test_follow_up_text_on_concluded_conversation_returns_concluded_when_linking_fails(
+            self, setup: Awaitable[_Setup], mocker):
+        s = await setup
+        given_capture_exception = mocker.patch("app.channels.observability.sentry_sdk.capture_exception")
+        # GIVEN a Telegram user whose conversation is already concluded
+        given_user_id, given_session_id = await _initialize(s)
+        _started(s)
+        s.conversation_service.send.side_effect = ConversationAlreadyConcludedError(given_session_id)
+        # AND pending skill linking raises an exception
+        given_error = RuntimeError("linking unavailable")
+        s.experience_service.link_pending_skills.side_effect = given_error
+
+        # WHEN the user sends a follow-up text
+        actual_messages = await s.service.handle_sent_message(_message("100200300", text="Hello again"))
+
+        # THEN pending skill linking was attempted
+        s.experience_service.link_pending_skills.assert_awaited_once_with(
+            given_user_id, given_session_id, s.skill_linker
+        )
+        # AND the failure is reported to Sentry
+        given_capture_exception.assert_called_once_with(given_error)
+        # AND the user still gets the concluded message
+        assert [m.text for m in actual_messages] == [_text("conversationConcluded")]
+
+    async def test_start_on_concluded_session_with_pending_skills_links_skills(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a Telegram user whose session is concluded with pending skills
+        given_user_id, given_session_id = await _initialize(s)
+        s.conversation_service.get_history_by_session_id.return_value = _response(
+            _compass_message("Goodbye"), completed=True, pending_skills=["exp_1"]
+        )
+
+        # WHEN the user sends /start
+        actual_messages = await s.service.handle_sent_message(_message("100200300", command="/start"))
+
+        # THEN pending skills are linked for that session
+        s.experience_service.link_pending_skills.assert_awaited_once_with(
+            given_user_id, given_session_id, s.skill_linker
+        )
+        # AND the user gets the welcome back message
+        assert [m.text for m in actual_messages] == [_text("welcomeBack")]
+
+    @pytest.mark.parametrize("given_completed, given_pending_skills", [
+        pytest.param(False, ["exp_1"], id="active session with pending skills"),
+        pytest.param(True, [], id="concluded session with no pending skills"),
+    ])
+    async def test_start_does_not_link_skills_when_not_needed(self, setup: Awaitable[_Setup], given_completed: bool,
+                                                              given_pending_skills: list[str]):
+        s = await setup
+        # GIVEN a Telegram user whose session does not need skill recovery
+        await _initialize(s)
+        s.conversation_service.get_history_by_session_id.return_value = _response(
+            _compass_message("Hello"), completed=given_completed, pending_skills=given_pending_skills
+        )
+
+        # WHEN the user sends /start
+        actual_messages = await s.service.handle_sent_message(_message("100200300", command="/start"))
+
+        # THEN no skills are linked
+        s.experience_service.link_pending_skills.assert_not_awaited()
+        # AND the user gets the welcome back message
+        assert [m.text for m in actual_messages] == [_text("welcomeBack")]
+
+    async def test_report_on_concluded_session_with_pending_skills_links_skills(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a Telegram user whose session is concluded with pending skills
+        given_user_id, given_session_id = await _initialize(s)
+        s.conversation_service.get_history_by_session_id.return_value = _response(
+            _compass_message("Goodbye"), completed=True, pending_skills=["exp_1"]
+        )
+
+        # WHEN the user sends /report
+        actual_messages = await s.service.handle_sent_message(_message("100200300", command="/report"))
+
+        # THEN pending skills are linked for that session
+        s.experience_service.link_pending_skills.assert_awaited_once_with(
+            given_user_id, given_session_id, s.skill_linker
+        )
+        # AND the user still gets the report not available message
+        assert [m.text for m in actual_messages] == [_text("reportNotAvailable")]
+
+    async def test_report_on_active_session_does_not_link_skills(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a Telegram user whose session is still active
+        await _initialize(s)
+        s.conversation_service.get_history_by_session_id.return_value = _response(
+            _compass_message("Hello"), completed=False, pending_skills=["exp_1"]
+        )
+
+        # WHEN the user sends /report
+        actual_messages = await s.service.handle_sent_message(_message("100200300", command="/report"))
+
+        # THEN no skills are linked
+        s.experience_service.link_pending_skills.assert_not_awaited()
+        assert [m.text for m in actual_messages] == [_text("reportNotAvailable")]
+
+    async def test_restart_on_concluded_session_with_pending_skills_links_old_session_first(
+            self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a Telegram user whose session is concluded with pending skills
+        given_user_id, given_old_session_id = await _initialize(s)
+        s.conversation_service.get_history_by_session_id.return_value = _response(
+            _compass_message("Goodbye"), completed=True, pending_skills=["exp_1"]
+        )
+        s.conversation_service.send.return_value = _response(_compass_message("Welcome"))
+        call_order: list[str] = []
+
+        async def _track_link(*_args, **_kwargs):
+            call_order.append("link_pending_skills")
+            return LinkPendingResult()
+
+        async def _track_send(*_args, **_kwargs):
+            call_order.append("send")
+            return _response(_compass_message("Welcome"))
+
+        s.experience_service.link_pending_skills.side_effect = _track_link
+        s.conversation_service.send.side_effect = _track_send
+
+        # WHEN the user sends /restart
+        actual_messages = await s.service.handle_sent_message(_message("100200300", command="/restart"))
+
+        # THEN pending skills are linked for the old session before the new session starts
+        s.experience_service.link_pending_skills.assert_awaited_once_with(
+            given_user_id, given_old_session_id, s.skill_linker
+        )
+        assert call_order == ["link_pending_skills", "send"]
+        # AND the user has a new active session different from the old one
+        _, actual_preferences = await s.user_preferences.get_user_preference_by_channel_user_id(Channel.TELEGRAM,
+                                                                                                "100200300")
+        assert actual_preferences.sessions[0] != given_old_session_id
+        assert actual_preferences.sessions[1] == given_old_session_id
+        assert [m.text for m in actual_messages] == ["Welcome"]
+
+    async def test_restart_on_active_session_does_not_link_skills(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a Telegram user whose session is still active
+        await _initialize(s)
+        s.conversation_service.get_history_by_session_id.return_value = _response(
+            _compass_message("Hello"), completed=False, pending_skills=["exp_1"]
+        )
+        s.conversation_service.send.return_value = _response(_compass_message("Welcome"))
+
+        # WHEN the user sends /restart
+        actual_messages = await s.service.handle_sent_message(_message("100200300", command="/restart"))
+
+        # THEN no skills are linked
+        s.experience_service.link_pending_skills.assert_not_awaited()
+        assert [m.text for m in actual_messages] == ["Welcome"]
+
+    @pytest.mark.parametrize("given_command, expected_reply", [
+        pytest.param("/report", lambda: [_text("reportNotAvailable")], id="report"),
+        pytest.param("/restart", lambda: ["Welcome"], id="restart"),
+    ])
+    async def test_history_failure_during_recovery_check_reports_and_does_not_block_command(
+            self, setup: Awaitable[_Setup], mocker, given_command: str, expected_reply):
+        s = await setup
+        given_capture_exception = mocker.patch("app.channels.observability.sentry_sdk.capture_exception")
+        # GIVEN a Telegram user whose session history cannot be loaded
+        await _initialize(s)
+        given_error = RuntimeError("history unavailable")
+        s.conversation_service.get_history_by_session_id.side_effect = given_error
+        s.conversation_service.send.return_value = _response(_compass_message("Welcome"))
+
+        # WHEN the user sends /report or /restart
+        actual_messages = await s.service.handle_sent_message(_message("100200300", command=given_command))
+
+        # THEN the error is reported to Sentry
+        given_capture_exception.assert_called_once_with(given_error)
+        # AND no skills are linked
+        s.experience_service.link_pending_skills.assert_not_awaited()
+        # AND the command still succeeds
+        assert [m.text for m in actual_messages] == expected_reply()
+
 
 @pytest.mark.asyncio
 class TestCommands:

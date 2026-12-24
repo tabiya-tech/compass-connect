@@ -281,7 +281,12 @@ async def _link_and_persist(session_id: int,  # pylint: disable=too-many-argumen
     try:
         claimed = await update_state(
             session_id,
-            [claim_skill_linking_update(experience.uuid, started_at=started_at, stale_before=stale_before)],
+            [claim_skill_linking_update(
+                experience.uuid,
+                started_at=started_at,
+                stale_before=stale_before,
+                expected_input_version=experience.linking_input_version,
+            )],
         )
     except Exception as error:  # pylint: disable=broad-exception-caught  # one failure must not stop the others
         logger.error("Session %s: failed to claim linking lease for experience %s ('%s'): %s.",
@@ -308,6 +313,8 @@ async def _link_and_persist(session_id: int,  # pylint: disable=too-many-argumen
         top_skills=list(response.top_skills),
         remaining_skills=list(response.remaining_skills),
         normalized_title=normalized_title,
+        started_at=started_at,
+        expected_input_version=experience.linking_input_version,
     )
     try:
         flow_applied = await update_state(session_id, [flow_update])
@@ -319,8 +326,8 @@ async def _link_and_persist(session_id: int,  # pylint: disable=too-many-argumen
         return "failed"
 
     if not flow_applied or not all(flow_applied):
-        logger.info("Session %s: skipping explore-state update for experience %s ('%s') because flow state "
-                    "was already linked or removed.",
+        logger.info("Session %s: skipping explore-state update for experience %s ('%s') because it was "
+                    "already linked, removed, reclaimed by another worker, or revised by a newer turn.",
                     session_id, experience.experience_id, experience.title)
         return "skipped"
 

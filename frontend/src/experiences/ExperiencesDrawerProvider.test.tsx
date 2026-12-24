@@ -10,6 +10,7 @@ import {
   LINK_SKILLS_POLL_INTERVAL_MS,
   markSessionLinkingSkills,
   MAX_LINK_SKILLS_IN_PROGRESS_POLLS,
+  subscribeSessionSkillsLinked,
   useExperiencesDrawer,
 } from "src/experiences/ExperiencesDrawerProvider";
 import ExperiencesDrawer from "src/experiences/experiencesDrawer/ExperiencesDrawer";
@@ -380,6 +381,180 @@ describe("ExperiencesDrawerProvider", () => {
       // THEN linkingSkillsFailed is cleared back to false
       expect(view.context.current.linkingSkillsFailed).toBe(false);
       expect(view.context.current.experiences).toEqual([givenProcessedExperience]);
+    });
+
+    test("should keep linkingSkillsFailed true when a subsequent fetchExperiences still returns LINKING_RANKING experiences", async () => {
+      // GIVEN an experience that fails linking initially
+      const givenLinkingExperience: Experience = {
+        ...mockExperiences[0],
+        exploration_phase: DiveInPhase.LINKING_RANKING,
+        top_skills: [],
+      };
+      jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(failedLinkResponse);
+      jest
+        .spyOn(ExperienceService.getInstance(), "getExperiences")
+        .mockResolvedValueOnce([givenLinkingExperience])
+        .mockResolvedValueOnce([givenLinkingExperience]);
+      const view = renderProvider();
+
+      // WHEN linking runs and reports failure
+      act(() => view.context.current.linkPendingSkills(givenSessionId));
+      await waitFor(() => expect(view.context.current.linkingSkillsFailed).toBe(true));
+
+      // AND a subsequent fetchExperiences still returns a LINKING_RANKING experience
+      await act(async () => {
+        await view.context.current.fetchExperiences();
+      });
+
+      // THEN linkingSkillsFailed remains true
+      expect(view.context.current.linkingSkillsFailed).toBe(true);
+      expect(view.context.current.experiences).toEqual([givenLinkingExperience]);
+    });
+
+    test("should keep linkingSkillsFailed true when a subsequent fetchExperiences rejects", async () => {
+      // GIVEN an experience that fails linking initially
+      const givenLinkingExperience: Experience = {
+        ...mockExperiences[0],
+        exploration_phase: DiveInPhase.LINKING_RANKING,
+        top_skills: [],
+      };
+      jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(failedLinkResponse);
+      jest
+        .spyOn(ExperienceService.getInstance(), "getExperiences")
+        .mockResolvedValueOnce([givenLinkingExperience])
+        .mockRejectedValueOnce(new Error("network error"));
+      const view = renderProvider();
+
+      // WHEN linking runs and reports failure
+      act(() => view.context.current.linkPendingSkills(givenSessionId));
+      await waitFor(() => expect(view.context.current.linkingSkillsFailed).toBe(true));
+
+      // AND a subsequent fetchExperiences rejects
+      await act(async () => {
+        await view.context.current.fetchExperiences();
+      });
+
+      // THEN linkingSkillsFailed remains true
+      expect(view.context.current.linkingSkillsFailed).toBe(true);
+      expect(view.context.current.experiences).toEqual([givenLinkingExperience]);
+    });
+
+    test("should notify subscribeSessionSkillsLinked listeners with sessionId when linking completes and stop after unsubscribe", async () => {
+      // GIVEN a subscribed listener and another listener that unsubscribes before completion
+      const activeListener = jest.fn();
+      const unsubscribedListener = jest.fn();
+      const unsubscribeActive = subscribeSessionSkillsLinked(activeListener);
+      const unsubscribeOther = subscribeSessionSkillsLinked(unsubscribedListener);
+      unsubscribeOther();
+
+      jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(completedLinkResponse);
+      jest.spyOn(ExperienceService.getInstance(), "getExperiences").mockResolvedValue([givenProcessedExperience]);
+      const view = renderProvider();
+
+      try {
+        // WHEN linking completes
+        act(() => view.context.current.linkPendingSkills(givenSessionId));
+        await waitFor(() => expect(activeListener).toHaveBeenCalledTimes(1));
+
+        // THEN only the active listener is notified with the sessionId
+        expect(activeListener).toHaveBeenCalledWith(givenSessionId);
+        expect(unsubscribedListener).not.toHaveBeenCalled();
+
+        // WHEN the active listener unsubscribes and linking completes again
+        unsubscribeActive();
+        act(() => view.context.current.linkPendingSkills(givenSessionId));
+        await waitFor(() => expect(view.context.current.isLinkingSkills).toBe(false));
+
+        // THEN it is not notified again
+        expect(activeListener).toHaveBeenCalledTimes(1);
+      } finally {
+        unsubscribeActive();
+        unsubscribeOther();
+      }
+    });
+
+    test("should not notify subscribeSessionSkillsLinked listeners when linking fails", async () => {
+      // GIVEN a subscribed listener
+      const listener = jest.fn();
+      const unsubscribe = subscribeSessionSkillsLinked(listener);
+      const givenLinkingExperience: Experience = {
+        ...mockExperiences[0],
+        exploration_phase: DiveInPhase.LINKING_RANKING,
+        top_skills: [],
+      };
+      jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(failedLinkResponse);
+      jest.spyOn(ExperienceService.getInstance(), "getExperiences").mockResolvedValue([givenLinkingExperience]);
+      const view = renderProvider();
+
+      try {
+        // WHEN linking fails
+        act(() => view.context.current.linkPendingSkills(givenSessionId));
+        await waitFor(() => expect(view.context.current.linkingSkillsFailed).toBe(true));
+
+        // THEN the listener is not notified
+        expect(listener).not.toHaveBeenCalled();
+      } finally {
+        unsubscribe();
+      }
+    });
+
+    test("should not notify subscribeSessionSkillsLinked listeners when the session becomes stale before linking completes", async () => {
+      // GIVEN a subscribed listener and a deferred refresh after linkSkills succeeds
+      const listener = jest.fn();
+      const unsubscribe = subscribeSessionSkillsLinked(listener);
+      jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(completedLinkResponse);
+      let resolveRefresh!: (experiences: Experience[]) => void;
+      jest
+        .spyOn(ExperienceService.getInstance(), "getExperiences")
+        .mockImplementationOnce(() => new Promise<Experience[]>((resolve) => (resolveRefresh = resolve)));
+      const view = renderProvider();
+
+      try {
+        // WHEN linking starts and the session is reset before getExperiences resolves
+        act(() => view.context.current.linkPendingSkills(givenSessionId));
+        await waitFor(() => expect(resolveRefresh).toBeDefined());
+        act(() => view.context.current.resetLinkingSkillsState(givenSessionId + 1));
+
+        await act(async () => {
+          resolveRefresh([givenProcessedExperience]);
+        });
+        await waitFor(() => expect(view.context.current.isLinkingSkills).toBe(false));
+
+        // THEN the listener is not notified for the stale session
+        expect(listener).not.toHaveBeenCalled();
+      } finally {
+        unsubscribe();
+      }
+    });
+
+    test("should isolate a throwing subscribeSessionSkillsLinked listener without failing linking or skipping onSuccess and other listeners", async () => {
+      // GIVEN a throwing listener and a healthy listener
+      const throwingListener = jest.fn(() => {
+        throw new Error("subscriber boom");
+      });
+      const healthyListener = jest.fn();
+      const unsubscribeThrowing = subscribeSessionSkillsLinked(throwingListener);
+      const unsubscribeHealthy = subscribeSessionSkillsLinked(healthyListener);
+      const givenOnSuccess = jest.fn();
+      jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(completedLinkResponse);
+      jest.spyOn(ExperienceService.getInstance(), "getExperiences").mockResolvedValue([givenProcessedExperience]);
+      const view = renderProvider();
+
+      try {
+        // WHEN linking completes
+        act(() => view.context.current.linkPendingSkills(givenSessionId, { onSuccess: givenOnSuccess }));
+        await waitFor(() => expect(view.context.current.isLinkingSkills).toBe(false));
+
+        // THEN linking stays succeeded, onSuccess and the healthy listener still run, and the error is logged
+        expect(view.context.current.linkingSkillsFailed).toBe(false);
+        expect(throwingListener).toHaveBeenCalledWith(givenSessionId);
+        expect(healthyListener).toHaveBeenCalledWith(givenSessionId);
+        expect(givenOnSuccess).toHaveBeenCalledTimes(1);
+        expect(console.error).toHaveBeenCalledWith("Session skills-linked listener failed:", expect.any(Error));
+      } finally {
+        unsubscribeThrowing();
+        unsubscribeHealthy();
+      }
     });
 
     test("should not let a stale pre-reset fetch overwrite experiences or clear linkingSkillsFailed for the new session", async () => {

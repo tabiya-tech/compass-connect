@@ -1,15 +1,30 @@
 import "src/_test_utilities/consoleMock";
 import "src/_test_utilities/envServiceMock";
 
+import React from "react";
 import { act, renderHook, waitFor } from "src/_test_utilities/test-utils";
 import { useUserProfile } from "./useUserProfile";
 import UserMeService from "src/userMe/UserMeService";
 import ChatService from "src/chat/ChatService/ChatService";
 import ExperienceService from "src/experiences/experienceService/experienceService";
-import { isSessionLinkingSkills } from "src/experiences/ExperiencesDrawerProvider";
+import {
+  ExperiencesDrawerContextType,
+  ExperiencesDrawerProvider,
+  isSessionLinkingSkills,
+  markSessionLinkingSkills,
+  useExperiencesDrawer,
+} from "src/experiences/ExperiencesDrawerProvider";
+import { DiveInPhase } from "src/experiences/experienceService/experiences.types";
+import { mockExperiences } from "src/experiences/experienceService/_test_utilities/mockExperiencesResponses";
 import { fetchSkills } from "./utils/fetchSkills";
 import type { ModuleSummary } from "src/careerReadiness/types";
 import { ConversationPhase } from "src/chat/chatProgressbar/types";
+
+// The drawer UI itself is not under test when rendering ExperiencesDrawerProvider
+jest.mock("src/experiences/experiencesDrawer/ExperiencesDrawer", () => ({
+  __esModule: true,
+  default: jest.fn(() => null),
+}));
 
 // Mock all external dependencies
 jest.mock("src/userMe/UserMeService");
@@ -607,6 +622,99 @@ describe("useUserProfile", () => {
       expect(mockFetchSkills).toHaveBeenCalledTimes(1);
       // AND errors are logged only when the heal response reports status "failed"
       expect((console.error as jest.Mock).mock.calls).toEqual(expectedErrorCalls);
+    }
+  );
+
+  test.each([
+    { label: "session is already linking", hash: "#/profile", markActive: true },
+    { label: "user is on chat route", hash: "#/skills-interests", markActive: false },
+  ])(
+    "should refresh skills and exploredExperiences without flashing loading or calling linkSkills again when $label and ExperiencesDrawerProvider finishes linking",
+    async ({ hash, markActive }) => {
+      // GIVEN the user is on the specified route and session 123 has a pending experience
+      window.location.hash = hash;
+      const releaseExternalLinking = markActive ? markSessionLinkingSkills(123) : () => {};
+      const mockFetchSkills = fetchSkills as jest.Mock;
+      let resolveRefreshSkills!: (value: unknown) => void;
+      mockFetchSkills
+        .mockResolvedValueOnce({
+          workSkills: [],
+          educationSkills: [],
+          totalExperiences: 1,
+          exploredExperiences: 0,
+          experiences: [{ UUID: "exp-1" }],
+          sessionsPendingSkillLinking: [123],
+          pendingSkillLinkingBySession: { 123: ["exp-1"] },
+        })
+        .mockImplementationOnce(() => new Promise((resolve) => (resolveRefreshSkills = resolve)));
+
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.getInstance(), "linkSkills")
+        .mockResolvedValue(completedLinkResponse);
+      jest
+        .spyOn(ExperienceService.getInstance(), "getExperiences")
+        .mockResolvedValue([{ ...mockExperiences[0], exploration_phase: DiveInPhase.PROCESSED }]);
+
+      const drawerContextRef = {} as { current: ExperiencesDrawerContextType };
+      const DrawerConsumer: React.FC = () => {
+        drawerContextRef.current = useExperiencesDrawer();
+        return null;
+      };
+      const Wrapper: React.FC<React.PropsWithChildren> = ({ children }) =>
+        React.createElement(ExperiencesDrawerProvider, null, React.createElement(DrawerConsumer), children);
+
+      try {
+        // WHEN useUserProfile renders inside ExperiencesDrawerProvider
+        const { result } = renderHook(() => useUserProfile(), { wrapper: Wrapper });
+
+        await waitFor(() => {
+          expect(result.current.isLoadingProfile).toBe(false);
+        });
+        await waitFor(() => {
+          expect(result.current.isLoadingSkills).toBe(false);
+        });
+
+        // THEN useUserProfile skips calling linkSkills for session 123
+        expect(linkSkillsSpy).not.toHaveBeenCalled();
+        expect(result.current.profileData.skills).toEqual([]);
+        expect(result.current.profileData.exploredExperiences).toBe(0);
+
+        // WHEN ExperiencesDrawerProvider finishes linking session 123
+        act(() => {
+          drawerContextRef.current.linkPendingSkills(123);
+        });
+
+        await waitFor(() => {
+          expect(resolveRefreshSkills).toBeDefined();
+        });
+
+        // THEN loading flags do not flash while skills refresh
+        expect(result.current.isLoadingProfile).toBe(false);
+        expect(result.current.isLoadingSkills).toBe(false);
+
+        await act(async () => {
+          resolveRefreshSkills({
+            workSkills: [{ UUID: "skill-1", preferredLabel: "Baking", description: "", altLabels: [], orderIndex: 0 }],
+            educationSkills: [],
+            totalExperiences: 1,
+            exploredExperiences: 1,
+            experiences: [{ UUID: "exp-1" }],
+            sessionsPendingSkillLinking: [],
+            pendingSkillLinkingBySession: {},
+          });
+        });
+
+        // AND skills and exploredExperiences update without extra getProfile or linkSkills calls
+        await waitFor(() => {
+          expect(result.current.profileData.skills).toHaveLength(1);
+        });
+        expect(result.current.profileData.exploredExperiences).toBe(1);
+        expect(result.current.profileData.skills[0].preferredLabel).toBe("Baking");
+        expect(mockGetProfile).toHaveBeenCalledTimes(1);
+        expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        releaseExternalLinking();
+      }
     }
   );
 });

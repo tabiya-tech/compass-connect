@@ -1045,3 +1045,110 @@ class TestDatabaseApplicationStateStore:
         actual_explored = actual_state.explore_experiences_director_state.explored_experiences[0]
         assert actual_explored.uuid == given_entity.uuid
         assert [s.preferredLabel for _, s in actual_explored.top_skills] == ["wash vehicles"]
+
+    @pytest.mark.asyncio
+    async def test_update_state_fences_linked_skills_by_started_at_and_input_version_in_mongodb(
+            self,
+            in_memory_db: AsyncIOMotorDatabase,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a saved session with a PENDING experience whose stored doc omits linking_input_version (legacy shape)
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_exp = ConversationFlowExperience(
+            experience_id="exp_0",
+            title="Washing cars",
+            experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
+            skill_linking_status="PENDING",
+        )
+        given_state.conversation_flow_state.experiences.append(given_exp)
+        await database_application_state_store.save_state(given_state)
+        await in_memory_db.get_collection(Collections.CONVERSATION_FLOW_STATE).update_one(
+            {"session_id": given_session_id},
+            {"$unset": {f"experiences.{given_exp.uuid}.linking_input_version": ""}},
+        )
+
+        # WHEN a worker claims with expected_input_version=0
+        given_t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_t1 = given_t0 + timedelta(seconds=LINKING_LEASE_SECONDS + 5)
+        actual_claimed = await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t0,
+                stale_before=given_t0 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=0,
+            )],
+        )
+        assert actual_claimed == [True]
+
+        # AND a successor reclaims after expiry
+        actual_reclaimed = await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t1,
+                stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=0,
+            )],
+        )
+        assert actual_reclaimed == [True]
+
+        # THEN the superseded worker cannot commit with its stale started_at
+        actual_stale_commit = await database_application_state_store.update_state(
+            given_session_id,
+            [linked_skills_update(
+                given_exp.uuid,
+                top_skills=[],
+                remaining_skills=[],
+                normalized_title="Stale",
+                started_at=given_t0,
+                expected_input_version=0,
+            )],
+        )
+        assert actual_stale_commit == [False]
+
+        # WHEN a turn bumps linking_input_version to 1
+        turn_before = (await database_application_state_store.get_state(given_session_id)).conversation_flow_state
+        turn_after = turn_before.snapshot()
+        turn_after.experiences[0].title = "Detailer"
+        await database_application_state_store.update_state(
+            given_session_id,
+            [diff_flow_state(turn_before, turn_after)],
+        )
+
+        # THEN a commit expecting version 0 is rejected, while version 1 succeeds after claiming
+        actual_wrong_version = await database_application_state_store.update_state(
+            given_session_id,
+            [linked_skills_update(
+                given_exp.uuid,
+                top_skills=[],
+                remaining_skills=[],
+                normalized_title="Wrong Version",
+                started_at=given_t1,
+                expected_input_version=0,
+            )],
+        )
+        assert actual_wrong_version == [False]
+        actual_reclaim_v1 = await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(
+                given_exp.uuid,
+                started_at=given_t1,
+                stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_input_version=1,
+            )],
+        )
+        assert actual_reclaim_v1 == [True]
+        actual_commit_v1 = await database_application_state_store.update_state(
+            given_session_id,
+            [linked_skills_update(
+                given_exp.uuid,
+                top_skills=[],
+                remaining_skills=[],
+                normalized_title="Detailer",
+                started_at=given_t1,
+                expected_input_version=1,
+            )],
+        )
+        assert actual_commit_v1 == [True]

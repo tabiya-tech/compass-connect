@@ -40,6 +40,26 @@ export const markSessionLinkingSkills = (sessionId: number): (() => void) => {
 
 export const isSessionLinkingSkills = (sessionId: number): boolean => (activeLinkingSessions.get(sessionId) ?? 0) > 0;
 
+type SessionSkillsLinkedListener = (sessionId: number) => void;
+const sessionSkillsLinkedListeners = new Set<SessionSkillsLinkedListener>();
+
+export const subscribeSessionSkillsLinked = (listener: SessionSkillsLinkedListener): (() => void) => {
+  sessionSkillsLinkedListeners.add(listener);
+  return () => {
+    sessionSkillsLinkedListeners.delete(listener);
+  };
+};
+
+const notifySessionSkillsLinked = (sessionId: number): void => {
+  sessionSkillsLinkedListeners.forEach((listener) => {
+    try {
+      listener(sessionId);
+    } catch (error) {
+      console.error("Session skills-linked listener failed:", error);
+    }
+  });
+};
+
 export interface LinkPendingSkillsOptions {
   onSuccess?: () => void;
 }
@@ -213,6 +233,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
 
                   if (!hasPendingSkillLinking(refreshedExperiences)) {
                     setLinkingSkillsFailed(false);
+                    notifySessionSkillsLinked(sessionToLink);
                     onSuccess?.();
                     break;
                   }

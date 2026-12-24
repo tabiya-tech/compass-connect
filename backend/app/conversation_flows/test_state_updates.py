@@ -71,6 +71,7 @@ class TestDiffFlowState:
             "Cleaned seats", "Vacuumed floors"
         ]
         assert actual_update.set_fields[f"experiences.{given_exp.uuid}.skill_linking_status"] == "PENDING"
+        assert actual_update.set_fields[f"experiences.{given_exp.uuid}.linking_input_version"] == 1
         assert actual_update.set_fields["updated_at"] == given_now
         # AND expect diff_flow_state to be pure (not mutating given_after)
         assert given_after.updated_at == given_original_updated_at
@@ -80,6 +81,57 @@ class TestDiffFlowState:
         assert f"experiences.{given_exp.uuid}.top_skills" not in actual_update.set_fields
         assert f"experiences.{given_exp.uuid}.remaining_skills" not in actual_update.set_fields
         assert f"experiences.{given_exp.uuid}.normalized_title" not in actual_update.set_fields
+        assert f"experiences.{given_exp.uuid}.linking_started_at" not in actual_update.set_fields
+
+    def test_bumps_linking_input_version_and_clears_lease_when_pending_inputs_change(self):
+        # GIVEN a PENDING experience with an active lease at input version 2
+        given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
+        given_started_at = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_exp = ConversationFlowExperience(
+            experience_id=next_experience_id(given_before),
+            title="Washing cars",
+            experience_type="WAGED",
+            skill_linking_status="PENDING",
+            linking_started_at=given_started_at,
+            linking_input_version=2,
+        )
+        given_before.experiences.append(given_exp)
+        given_after = given_before.snapshot()
+
+        # WHEN a turn edits the title (a skill-linking input field)
+        given_after.experiences[0].title = "Washing trucks"
+        actual_update = diff_flow_state(given_before, given_after)
+
+        # THEN expect linking_input_version to increment and the active lease to be cleared
+        assert actual_update is not None
+        assert actual_update.set_fields[f"experiences.{given_exp.uuid}.linking_input_version"] == 3
+        assert actual_update.set_fields[f"experiences.{given_exp.uuid}.linking_started_at"] is None
+        # AND expect skill_linking_status not to be overwritten
+        assert f"experiences.{given_exp.uuid}.skill_linking_status" not in actual_update.set_fields
+
+    def test_does_not_bump_linking_input_version_when_only_non_input_fields_change(self):
+        # GIVEN a PENDING experience with an active lease
+        given_before = ConversationFlowState.new(session_id=1, bundle=make_bundle())
+        given_started_at = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_exp = ConversationFlowExperience(
+            experience_id=next_experience_id(given_before),
+            title="Washing cars",
+            experience_type="WAGED",
+            skill_linking_status="PENDING",
+            linking_started_at=given_started_at,
+            linking_input_version=1,
+        )
+        given_before.experiences.append(given_exp)
+        given_after = given_before.snapshot()
+
+        # WHEN a turn updates only non-input metadata fields
+        given_after.experiences[0].depth_questions_asked += 1
+        given_after.experiences[0].status = "COMPLETE"
+        actual_update = diff_flow_state(given_before, given_after)
+
+        # THEN expect neither linking_input_version nor linking_started_at to be emitted
+        assert actual_update is not None
+        assert f"experiences.{given_exp.uuid}.linking_input_version" not in actual_update.set_fields
         assert f"experiences.{given_exp.uuid}.linking_started_at" not in actual_update.set_fields
 
     def test_requires_the_revision_it_started_from_and_increments_it(self):
@@ -188,6 +240,34 @@ class TestLinkedSkillsUpdate:
         assert "experiences.exp-uuid-2.normalized_title" not in actual_update.set_fields
         assert actual_update.set_fields["experiences.exp-uuid-2.linking_started_at"] is None
 
+    def test_fences_commit_by_started_at_and_input_version_when_provided(self):
+        # GIVEN a worker lease timestamp and input version
+        given_started_at = datetime(2026, 12, 24, 12, 5, tzinfo=timezone.utc)
+
+        # WHEN building linked_skills_update with version 0 and with version 2
+        actual_v0 = linked_skills_update(
+            "exp-uuid-1",
+            top_skills=[],
+            remaining_skills=[],
+            normalized_title=None,
+            started_at=given_started_at,
+            expected_input_version=0,
+        )
+        actual_v2 = linked_skills_update(
+            "exp-uuid-1",
+            top_skills=[],
+            remaining_skills=[],
+            normalized_title=None,
+            started_at=given_started_at,
+            expected_input_version=2,
+        )
+
+        # THEN expect both started_at and input version guards in filter_conditions
+        assert actual_v0.filter_conditions["experiences.exp-uuid-1.linking_started_at"] == {"$eq": given_started_at}
+        assert actual_v0.filter_conditions["experiences.exp-uuid-1.linking_input_version"] == {"$in": [0, None]}
+        assert actual_v2.filter_conditions["experiences.exp-uuid-1.linking_started_at"] == {"$eq": given_started_at}
+        assert actual_v2.filter_conditions["experiences.exp-uuid-1.linking_input_version"] == {"$in": [2]}
+
 
 class TestSkillLinkingLeaseUpdates:
     """Tests for claiming and releasing the in-flight background skill-linking lease."""
@@ -219,6 +299,29 @@ class TestSkillLinkingLeaseUpdates:
                 {"experiences.exp-uuid-1.linking_started_at": {"$lt": given_stale_before}},
             ],
         }
+
+    def test_claim_includes_input_version_filter_when_provided(self):
+        # GIVEN a claim timestamp and staleness cutoff
+        given_started_at = datetime(2026, 12, 24, 12, 5, tzinfo=timezone.utc)
+        given_stale_before = datetime(2026, 12, 24, 12, 3, tzinfo=timezone.utc)
+
+        # WHEN building claims with expected_input_version 0 and 2
+        actual_v0 = claim_skill_linking_update(
+            "exp-uuid-1",
+            started_at=given_started_at,
+            stale_before=given_stale_before,
+            expected_input_version=0,
+        )
+        actual_v2 = claim_skill_linking_update(
+            "exp-uuid-1",
+            started_at=given_started_at,
+            stale_before=given_stale_before,
+            expected_input_version=2,
+        )
+
+        # THEN expect 0 to also match legacy missing/None documents and 2 to match only 2
+        assert actual_v0.filter_conditions["experiences.exp-uuid-1.linking_input_version"] == {"$in": [0, None]}
+        assert actual_v2.filter_conditions["experiences.exp-uuid-1.linking_input_version"] == {"$in": [2]}
 
     def test_release_clears_lease_only_when_started_at_matches(self):
         # GIVEN the timestamp of a claimed lease
