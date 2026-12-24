@@ -72,6 +72,59 @@ def diff_flow_state(before: ConversationFlowState,
     )
 
 
+def claim_skill_linking_update(experience_uuid: str,
+                               *,
+                               started_at: datetime,
+                               stale_before: datetime) -> StateUpdate:
+    """
+    Build an atomic :class:`StateUpdate` claiming the background skill-linking lease for one experience.
+
+    Only matches when the experience exists, is not yet ``LINKED``, and has no active lease (missing,
+    ``None``, or older than ``stale_before``).
+    """
+    lease_field = f"experiences.{experience_uuid}.linking_started_at"
+    return StateUpdate(
+        collection=Collections.CONVERSATION_FLOW_STATE,
+        set_fields={
+            lease_field: started_at,
+            "updated_at": started_at,
+        },
+        filter_conditions={
+            f"experiences.{experience_uuid}": {"$exists": True},
+            f"experiences.{experience_uuid}.skill_linking_status": {"$ne": "LINKED"},
+            "$or": [
+                {lease_field: {"$exists": False}},
+                {lease_field: {"$eq": None}},
+                {lease_field: {"$lt": stale_before}},
+            ],
+        },
+    )
+
+
+def release_skill_linking_update(experience_uuid: str,
+                                 *,
+                                 started_at: datetime,
+                                 updated_at: datetime | None = None) -> StateUpdate:
+    """
+    Build an atomic :class:`StateUpdate` releasing a background skill-linking lease after a failure.
+
+    Only clears ``linking_started_at`` if it still matches ``started_at``, so a failed worker never
+    clobbers a newer lease claimed by another worker.
+    """
+    lease_field = f"experiences.{experience_uuid}.linking_started_at"
+    return StateUpdate(
+        collection=Collections.CONVERSATION_FLOW_STATE,
+        set_fields={
+            lease_field: None,
+            "updated_at": updated_at or truncate_microseconds(get_now()),
+        },
+        filter_conditions={
+            f"experiences.{experience_uuid}": {"$exists": True},
+            lease_field: {"$eq": started_at},
+        },
+    )
+
+
 def linked_skills_update(experience_uuid: str,
                          *,
                          top_skills: list[SkillEntity],
@@ -89,6 +142,7 @@ def linked_skills_update(experience_uuid: str,
         f"experiences.{experience_uuid}.top_skills": [skill.model_dump() for skill in top_skills],
         f"experiences.{experience_uuid}.remaining_skills": [skill.model_dump() for skill in remaining_skills],
         f"experiences.{experience_uuid}.skill_linking_status": "LINKED",
+        f"experiences.{experience_uuid}.linking_started_at": None,
         "updated_at": updated_at or truncate_microseconds(get_now()),
     }
     if normalized_title:

@@ -5,6 +5,8 @@ import { renderHook, waitFor } from "src/_test_utilities/test-utils";
 import { useUserProfile } from "./useUserProfile";
 import UserMeService from "src/userMe/UserMeService";
 import ChatService from "src/chat/ChatService/ChatService";
+import ExperienceService from "src/experiences/experienceService/experienceService";
+import { fetchSkills } from "./utils/fetchSkills";
 import type { ModuleSummary } from "src/careerReadiness/types";
 import { ConversationPhase } from "src/chat/chatProgressbar/types";
 
@@ -211,5 +213,45 @@ describe("useUserProfile", () => {
     expect(result.current.profileData.location).toBe("Lusaka");
     expect(result.current.profileData.school).toBe("UNZA");
     expect(result.current.profileData.programmeSkills).toEqual(["JavaScript", "Python"]);
+  });
+
+  test("should heal pending LINKING_RANKING sessions in the background and refresh skills once without looping", async () => {
+    // GIVEN fetchSkills initially reports session 123 has experiences pending skill linking
+    const mockFetchSkills = fetchSkills as jest.Mock;
+    mockFetchSkills
+      .mockResolvedValueOnce({
+        workSkills: [],
+        educationSkills: [],
+        totalExperiences: 1,
+        exploredExperiences: 0,
+        experiences: [{ UUID: "exp-1" }],
+        sessionsPendingSkillLinking: [123],
+      })
+      .mockResolvedValue({
+        workSkills: [{ UUID: "skill-1", preferredLabel: "Baking", description: "", altLabels: [], orderIndex: 0 }],
+        educationSkills: [],
+        totalExperiences: 1,
+        exploredExperiences: 1,
+        experiences: [{ UUID: "exp-1" }],
+        sessionsPendingSkillLinking: [123],
+      });
+    const linkSkillsSpy = jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(undefined);
+
+    // WHEN the hook is rendered
+    const { result } = renderHook(() => useUserProfile());
+
+    // THEN linkSkills is called once for session 123 and profile skills are refreshed
+    await waitFor(() => {
+      expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(linkSkillsSpy).toHaveBeenCalledWith(123);
+
+    await waitFor(() => {
+      expect(result.current.profileData.skills).toHaveLength(1);
+    });
+    expect(result.current.profileData.skills[0].preferredLabel).toBe("Baking");
+
+    // AND even though the refreshed fetchSkills still reported session 123, linkSkills is not called again
+    expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -123,8 +123,8 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
 
         # The link_skills milestone (spec section 4.2). The planner names the experiences; the call is here,
         # because the planner is pure and this is I/O. In the background, the frontend links them with a
-        # request of its own, so the reply does not wait; the closing turn still links them here.
-        if self._links_in_background and plan.finish_reason is None:
+        # request of its own, so neither mid-conversation turns nor the closing turn block on linking.
+        if self._links_in_background:
             for experience_id in plan.experiences_to_link:
                 experience = state.find_experience(experience_id)
                 if experience is not None and experience.skill_linking_status == "NOT_READY":
@@ -147,10 +147,13 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
         trace.guardrail = guardrail_result
 
         if guardrail_result.action == "CLOSE":
-            # Last chance for every experience that is still unlinked: one the planner did not name
-            # because Stage 6 or the circuit breaker is what closed the turn, and one whose linking
-            # failed earlier in this very turn.
-            llm_calls += await self._link_whatever_is_left(state)
+            if self._links_in_background:
+                self._mark_whatever_is_left_pending(state)
+            else:
+                # Last chance for every experience that is still unlinked: one the planner did not name
+                # because Stage 6 or the circuit breaker is what closed the turn, and one whose linking
+                # failed earlier in this very turn.
+                llm_calls += await self._link_whatever_is_left(state)
 
         # Stage 7
         commit(state, directive=plan.directive, guardrail_result=guardrail_result, finish_reason=finish_reason)
@@ -187,6 +190,14 @@ class ConversationFlowOrchestrator:  # pylint: disable=too-many-instance-attribu
                                        extraction=extraction,
                                        user_message=turn.user_message)
         return plan, stats
+
+    def _mark_whatever_is_left_pending(self, state: ConversationFlowState) -> None:
+        """Mark every unlinked experience as ``PENDING`` on a non-blocking closing turn."""
+        if self._flow.milestones.link_skills.trigger == "never":
+            return
+        for experience in state.experiences:
+            if not experience.skills_linked:
+                experience.skill_linking_status = "PENDING"
 
     async def _link_whatever_is_left(self, state: ConversationFlowState) -> list[LLMStats]:
         """Link every experience that has no skills yet, on the turn that ends the interview."""

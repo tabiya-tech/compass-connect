@@ -1,10 +1,13 @@
 # pylint: disable=missing-function-docstring  # test names describe each test
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
 from app.agent.agent_types import LLMStats
 from app.conversation_flows.config.loader import FlowBundle, clear_spec_cache, load_flow_bundle
 from app.conversation_flows.state import (
+    LINKING_LEASE_SECONDS,
     AddExperienceCall,
     AddResponsibilitiesCall,
     CurrentTarget,
@@ -476,3 +479,36 @@ class TestConversationFlowStateTimestampsAndDocument:
 
         # THEN expect the unknown fields to be ignored and the known state to load cleanly
         assert actual_state == given_state
+
+    def test_from_document_normalizes_naive_linking_started_at_to_utc(self, given_bundle: FlowBundle):
+        # GIVEN a document whose experience has a naive MongoDB datetime for linking_started_at
+        given_state = _given_full_state(given_bundle)
+        given_doc = given_state.to_document()
+        exp_uuid = given_state.experiences[0].uuid
+        given_doc["experiences"][exp_uuid]["linking_started_at"] = datetime(2026, 12, 24, 10, 0, 0)
+
+        # WHEN deserialized with from_document
+        actual_state = ConversationFlowState.from_document(given_doc)
+
+        # THEN expect linking_started_at to be timezone-aware UTC
+        assert actual_state.experiences[0].linking_started_at == datetime(2026, 12, 24, 10, 0, 0, tzinfo=timezone.utc)
+
+    def test_has_active_linking_lease_checks_lease_window(self):
+        # GIVEN a reference time
+        given_now = datetime(2026, 12, 24, 12, 0, 0, tzinfo=timezone.utc)
+        # AND experiences with no lease, an active lease, and an expired lease
+        exp_none = ConversationFlowExperience(experience_id="exp_0", title="A", experience_type="WAGED")
+        exp_active = ConversationFlowExperience(
+            experience_id="exp_1", title="B", experience_type="WAGED",
+            linking_started_at=given_now - timedelta(seconds=LINKING_LEASE_SECONDS - 1),
+        )
+        exp_stale = ConversationFlowExperience(
+            experience_id="exp_2", title="C", experience_type="WAGED",
+            linking_started_at=given_now - timedelta(seconds=LINKING_LEASE_SECONDS + 1),
+        )
+
+        # WHEN checking whether each lease is active
+        # THEN expect only the unexpired lease to be active
+        assert exp_none.has_active_linking_lease(given_now) is False
+        assert exp_active.has_active_linking_lease(given_now) is True
+        assert exp_stale.has_active_linking_lease(given_now) is False

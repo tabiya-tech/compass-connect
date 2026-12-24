@@ -36,7 +36,10 @@ class IExperienceService(ABC):
         raise NotImplementedError()
 
     @abstractmethod
-    async def link_pending_skills(self, session_id: int, skill_linker: ISkillLinker) -> None:
+    async def link_pending_skills(self,
+                                  session_id: int,
+                                  skill_linker: ISkillLinker,
+                                  experience_id: str | None = None) -> None:
         """
         Link the experiences the last turn of a conversation flow left to the frontend (``execution: background``).
 
@@ -45,6 +48,7 @@ class IExperienceService(ABC):
 
         :param session_id: int - id for the conversation session
         :param skill_linker: ISkillLinker - the linker this deployment is configured with
+        :param experience_id: Optional experience ID or UUID to link; when omitted, links all pending experiences
         :raises Exception: if any error occurs
         """
         raise NotImplementedError()
@@ -249,7 +253,10 @@ class ExperienceService(IExperienceService):
 
         return experiences
 
-    async def link_pending_skills(self, session_id: int, skill_linker: ISkillLinker) -> None:
+    async def link_pending_skills(self,
+                                  session_id: int,
+                                  skill_linker: ISkillLinker,
+                                  experience_id: str | None = None) -> None:
         state = await self._application_state_metrics_recorder.get_state(session_id)
         if state.conversation_flow_state is None:
             return
@@ -258,6 +265,7 @@ class ExperienceService(IExperienceService):
             update_state=self._application_state_metrics_recorder.update_state,
             skill_linker=skill_linker,
             country_of_user=state.explore_experiences_director_state.country_of_user,
+            experience_id=experience_id,
         )
 
     async def get_deleted_experiences_by_session_id(self,

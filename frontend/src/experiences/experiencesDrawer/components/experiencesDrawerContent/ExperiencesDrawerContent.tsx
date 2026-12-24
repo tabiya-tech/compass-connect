@@ -1,5 +1,5 @@
 import React, { useContext, useMemo } from "react";
-import { Box, Chip, Skeleton, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { Box, Chip, CircularProgress, Skeleton, Typography, useMediaQuery, useTheme } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import { DiveInPhase, Experience, Skill } from "src/experiences/experienceService/experiences.types";
 import { Theme } from "@mui/material/styles";
@@ -32,6 +32,7 @@ export const DATA_TEST_ID = {
   EXPERIENCES_DRAWER_MORE_BUTTON: `experiences-drawer-more-button-${uniqueId}`,
   EXPERIENCES_DRAWER_RESTORE_TO_ORIGINAL_BUTTON: `experiences-drawer-restore-to-original-button-${uniqueId}`,
   RESTORE_EXPERIENCE_BUTTON: `restore-experience-button-${uniqueId}`,
+  EXPERIENCES_DRAWER_SKILLS_LINKING: `experiences-drawer-skills-linking-${uniqueId}`,
 };
 
 export const MENU_ITEM_ID = {
@@ -207,7 +208,34 @@ const ExperiencesDrawerContent: React.FC<ExperienceProps> = ({ experience, onEdi
         gap={2}
         data-testid={DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_CONTAINER}
       >
-        {formattedSkills.length === 0 ? (
+        {experience.exploration_phase === DiveInPhase.LINKING_RANKING ? (
+          <Box
+            display="flex"
+            flexDirection="column"
+            gap={1}
+            width="100%"
+            data-testid={DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING}
+          >
+            <Box display="flex" alignItems="center" gap={1}>
+              <CircularProgress size={14} />
+              <Typography variant="body2" color="text.secondary">
+                {t("experiences.experiencesDrawer.components.experiencesDrawerContent.extractingSkills")}
+              </Typography>
+            </Box>
+            <Box display="flex" flexWrap="wrap" gap={2}>
+              {[120, 150, 100].map((width) => (
+                <Skeleton
+                  key={width}
+                  variant="rounded"
+                  width={width}
+                  height={32}
+                  sx={{ borderRadius: 16 }}
+                  data-testid="linking-skeleton-chip"
+                />
+              ))}
+            </Box>
+          </Box>
+        ) : formattedSkills.length === 0 ? (
           <Typography>{t("experiences.experiencesDrawer.components.experiencesDrawerContent.noSkillsYet")}</Typography>
         ) : (
           formattedSkills.map((skill) => (

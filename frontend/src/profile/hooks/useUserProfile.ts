@@ -1,7 +1,8 @@
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ReconnectVersionContext } from "src/app/isOnlineProvider/IsOnlineProvider";
 import { fetchSkills } from "./utils/fetchSkills";
 import { Experience, Skill } from "src/experiences/experienceService/experiences.types";
+import ExperienceService from "src/experiences/experienceService/experienceService";
 import UserPreferencesStateService from "src/userPreferences/UserPreferencesStateService";
 import authenticationStateService from "src/auth/services/AuthenticationState.service";
 import UserMeService from "src/userMe/UserMeService";
@@ -65,6 +66,7 @@ export interface UseUserProfileResult {
 export const useUserProfile = (): UseUserProfileResult => {
   const reconnectVersion = useContext(ReconnectVersionContext);
   const [profileRefreshVersion, setProfileRefreshVersion] = useState(0);
+  const healedSessionIdsRef = useRef<Set<number>>(new Set());
   // Individual loading states
   const [isLoadingSecurity, setIsLoadingSecurity] = useState(true);
   const [isLoadingPreferences, setIsLoadingPreferences] = useState(true);
@@ -252,12 +254,36 @@ export const useUserProfile = (): UseUserProfileResult => {
         setErrors((prev) => ({ ...prev, skills: skillsResult.reason as Error }));
       }
 
+      // Heal-on-read: if any session has experiences still in LINKING_RANKING, link them in the
+      // background (at most once per session per mount) and refresh profile skills once done.
+      if (skillsResult.status === "fulfilled") {
+        const pendingSessions = (skillsResult.value.sessionsPendingSkillLinking ?? []).filter(
+          (sessionId) => !healedSessionIdsRef.current.has(sessionId)
+        );
+        if (pendingSessions.length > 0) {
+          pendingSessions.forEach((sessionId) => healedSessionIdsRef.current.add(sessionId));
+          void (async () => {
+            const results = await Promise.allSettled(
+              pendingSessions.map((sessionId) => ExperienceService.getInstance().linkSkills(sessionId))
+            );
+            results.forEach((result, index) => {
+              if (result.status === "rejected") {
+                console.error(`Failed to link pending skills for session ${pendingSessions[index]}:`, result.reason);
+              }
+            });
+            if (results.some((result) => result.status === "fulfilled")) {
+              refreshProfileData();
+            }
+          })();
+        }
+      }
+
       setIsLoadingProfile(false);
       setIsLoadingSkills(false);
     };
 
     fetchProfileAndSkills();
-  }, [profileRefreshVersion, reconnectVersion]);
+  }, [profileRefreshVersion, reconnectVersion, refreshProfileData]);
 
   const fetchProgress = useCallback(async (opts: { setLoading: boolean } = { setLoading: true }) => {
     if (!authenticationStateService.getInstance().getUser()) {

@@ -24,6 +24,8 @@ import { useSnackbar } from "src/theme/SnackbarProvider/SnackbarProvider";
 import { ExperienceError } from "src/error/commonErrors";
 import { resetAllMethodMocks } from "src/_test_utilities/resetAllMethodMocks";
 import { waitFor } from "@testing-library/react";
+import DownloadReportDropdown from "src/experiences/experiencesDrawer/components/downloadReportDropdown/DownloadReportDropdown";
+import ShareReportButton from "src/experiences/experiencesDrawer/components/shareReportButton/ShareReportButton";
 
 // mock custom text field
 jest.mock("src/theme/CustomTextField/CustomTextField", () => {
@@ -848,6 +850,65 @@ describe("ExperiencesDrawer", () => {
       await userEvent.click(restoreLink);
       // THEN the restore drawer is shown
       expect(screen.getByTestId(RESTORE_EXPERIENCES_DRAWER_DATA_TEST_ID.RESTORE_EXPERIENCES)).toBeInTheDocument();
+    });
+  });
+
+  describe("skill linking in progress", () => {
+    test("should disable download and share buttons and show status indicator when isLinkingSkills is true", async () => {
+      // GIVEN processed experiences while background skill linking is active
+      render(
+        <ExperiencesDrawer
+          isOpen={true}
+          isLoading={false}
+          isLinkingSkills={true}
+          experiences={mockExperiences}
+          notifyOnClose={jest.fn()}
+          conversationConductedAt="2021-06-01T00:00:00Z"
+          onExperiencesUpdated={jest.fn()}
+        />
+      );
+
+      // THEN expect the linking status indicator to be displayed
+      expect(screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_STATUS)).toBeInTheDocument();
+      // AND expect DownloadReportDropdown and ShareReportButton to be disabled
+      await waitFor(() => {
+        expect(DownloadReportDropdown).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            disabled: true,
+            disabledTooltip: i18n.t("experiences.experiencesDrawer.linkingSkillsDownloadDisabled"),
+          }),
+          {}
+        );
+      });
+      expect(ShareReportButton).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }), {});
+    });
+
+    test("should disable download and share buttons when any experience is in LINKING_RANKING phase", async () => {
+      // GIVEN one processed experience and one experience still in LINKING_RANKING
+      const experiencesWithLinking = [
+        { ...mockExperiences[0], exploration_phase: DiveInPhase.PROCESSED },
+        { ...mockExperiences[1], exploration_phase: DiveInPhase.LINKING_RANKING, top_skills: [] },
+      ];
+
+      // WHEN the drawer is rendered
+      render(
+        <ExperiencesDrawer
+          isOpen={true}
+          isLoading={false}
+          experiences={experiencesWithLinking}
+          notifyOnClose={jest.fn()}
+          conversationConductedAt="2021-06-01T00:00:00Z"
+          onExperiencesUpdated={jest.fn()}
+        />
+      );
+
+      // THEN expect the linking status indicator to be displayed
+      expect(screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_STATUS)).toBeInTheDocument();
+      // AND expect DownloadReportDropdown and ShareReportButton to be disabled
+      await waitFor(() => {
+        expect(DownloadReportDropdown).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }), {});
+      });
+      expect(ShareReportButton).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }), {});
     });
   });
 });

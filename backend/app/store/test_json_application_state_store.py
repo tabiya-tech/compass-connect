@@ -262,3 +262,64 @@ async def test_json_store_overwrite_insert_only_replaces_flow_state(temp_json_di
     actual_state = await store.get_state(given_session_id)
     assert actual_state is not None
     assert actual_state.conversation_flow_state.turn_tracking.questions_used == 15
+
+
+@pytest.mark.asyncio
+async def test_json_and_in_memory_stores_support_skill_linking_lease_filters(temp_json_dir):
+    """Both JSONApplicationStateStore and InMemoryApplicationStateStore enforce $or and $lt lease filters."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.conversation_flows.state import ConversationFlowExperience
+    from app.conversation_flows.state_updates import (
+        claim_skill_linking_update,
+        release_skill_linking_update,
+    )
+    from app.store.in_memory_application_state_store import InMemoryApplicationStateStore
+
+    for store in (JSONApplicationStateStore(temp_json_dir), InMemoryApplicationStateStore()):
+        given_session_id = get_random_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id, conversation_flow_id="compass_lite")
+        given_exp = ConversationFlowExperience(
+            experience_id="exp_0",
+            title="Washing cars",
+            experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
+            skill_linking_status="PENDING",
+        )
+        given_state.conversation_flow_state.experiences.append(given_exp)
+        await store.save_state(given_state)
+
+        t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        # Claim when lease is None -> succeeds
+        await store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(given_exp.uuid, started_at=t0, stale_before=t0 - timedelta(seconds=120))],
+        )
+        assert (await store.get_state(given_session_id)).conversation_flow_state.experiences[0].linking_started_at == t0
+
+        # Second claim while lease is active -> no-op
+        t1 = t0 + timedelta(seconds=30)
+        await store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(given_exp.uuid, started_at=t1, stale_before=t1 - timedelta(seconds=120))],
+        )
+        assert (await store.get_state(given_session_id)).conversation_flow_state.experiences[0].linking_started_at == t0
+
+        # Third claim after lease is stale -> succeeds
+        t2 = t0 + timedelta(seconds=125)
+        await store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(given_exp.uuid, started_at=t2, stale_before=t2 - timedelta(seconds=120))],
+        )
+        assert (await store.get_state(given_session_id)).conversation_flow_state.experiences[0].linking_started_at == t2
+
+        # Release with wrong started_at -> no-op; release with matching started_at -> clears lease
+        await store.update_state(
+            given_session_id,
+            [release_skill_linking_update(given_exp.uuid, started_at=t0)],
+        )
+        assert (await store.get_state(given_session_id)).conversation_flow_state.experiences[0].linking_started_at == t2
+        await store.update_state(
+            given_session_id,
+            [release_skill_linking_update(given_exp.uuid, started_at=t2)],
+        )
+        assert (await store.get_state(given_session_id)).conversation_flow_state.experiences[0].linking_started_at is None

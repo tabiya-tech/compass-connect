@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Box, Typography, useTheme } from "@mui/material";
+import { Box, CircularProgress, Typography, useTheme } from "@mui/material";
 import CustomLink from "src/theme/CustomLink/CustomLink";
 import { FIXED_MESSAGES_TEXT } from "src/chat/util";
 import FeedbackForm, {
@@ -48,12 +48,24 @@ export const DATA_TEST_ID = {
   CREATE_ACCOUNT_LINK: `create-account-link-${uniqueId}`,
   CREATE_ACCOUNT_MESSAGE: `create-account-message-${uniqueId}`,
   VERIFICATION_REMINDER_MESSAGE: `verification-reminder-message-${uniqueId}`,
+  LINKING_SKILLS_LOADING: `linking-skills-loading-${uniqueId}`,
+  LINKING_SKILLS_FAILED: `linking-skills-failed-${uniqueId}`,
+  RETRY_LINKING_SKILLS_BUTTON: `retry-linking-skills-button-${uniqueId}`,
 };
 
 const ConversationConclusionFooter: React.FC = () => {
   const theme = useTheme();
   const { t } = useTranslation();
-  const { feedbackStatus, setFeedbackStatus, handleOpenExperiencesDrawer } = useChatContext();
+  const {
+    feedbackStatus,
+    setFeedbackStatus,
+    handleOpenExperiencesDrawer,
+    isAccountConverted,
+    setIsAccountConverted,
+    isLinkingSkills,
+    linkingSkillsFailed,
+    retryLinkPendingSkills,
+  } = useChatContext();
 
   const [feedbackData, setFeedbackData] = useState<FeedbackItem[]>(PersistentStorageService.getOverallFeedback());
   const [sessionHasFeedback, setSessionHasFeedback] = useState<boolean>(
@@ -67,7 +79,6 @@ const ConversationConclusionFooter: React.FC = () => {
 
   const user = authenticationStateService.getInstance().getUser();
   const isAnonymous = !user?.name || !user?.email;
-  const { isAccountConverted, setIsAccountConverted } = useChatContext();
 
   // Check local storage when the form is closed to see if there is saved feedback
   useEffect(() => {
@@ -119,16 +130,42 @@ const ConversationConclusionFooter: React.FC = () => {
         data-testid={DATA_TEST_ID.CONVERSATION_CONCLUSION_FOOTER_CONTAINER}
       >
         <Typography variant="body1">
-          {t("chat.chatMessage.conversationConclusionFooter.youCanNow")}{" "}
-          <StyledCustomLink
-            onClick={handleOpenExperiencesDrawer}
-            disableWhenOffline
-            data-testid={DATA_TEST_ID.EXPERIENCES_DRAWER_BUTTON}
-          >
-            <BadgeOutlinedIcon />
-            {t("chat.chatMessage.conversationConclusionFooter.viewAndDownloadCv")}
-          </StyledCustomLink>{" "}
-          {t("chat.chatMessage.conversationConclusionFooter.here")}
+          {isLinkingSkills ? (
+            <Box
+              component="span"
+              display="inline-flex"
+              alignItems="center"
+              gap={theme.spacing(theme.tabiyaSpacing.xs)}
+              data-testid={DATA_TEST_ID.LINKING_SKILLS_LOADING}
+            >
+              <CircularProgress size={16} />
+              {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsInProgress")}
+            </Box>
+          ) : linkingSkillsFailed ? (
+            <span data-testid={DATA_TEST_ID.LINKING_SKILLS_FAILED}>
+              {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsFailed")}{" "}
+              <StyledCustomLink
+                onClick={retryLinkPendingSkills}
+                disableWhenOffline
+                data-testid={DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON}
+              >
+                {t("chat.chatMessage.conversationConclusionFooter.tryAgain")}
+              </StyledCustomLink>
+            </span>
+          ) : (
+            <>
+              {t("chat.chatMessage.conversationConclusionFooter.youCanNow")}{" "}
+              <StyledCustomLink
+                onClick={handleOpenExperiencesDrawer}
+                disableWhenOffline
+                data-testid={DATA_TEST_ID.EXPERIENCES_DRAWER_BUTTON}
+              >
+                <BadgeOutlinedIcon />
+                {t("chat.chatMessage.conversationConclusionFooter.viewAndDownloadCv")}
+              </StyledCustomLink>{" "}
+              {t("chat.chatMessage.conversationConclusionFooter.here")}
+            </>
+          )}
           {/* Show anonymous user registration link if the user is anonymous and hasn't already converted */}
           {isAnonymous && !isAccountConverted && (
             <span data-testid={DATA_TEST_ID.CREATE_ACCOUNT_MESSAGE}>

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Callable
 
 from app.agent.experience import ExperienceEntity
@@ -7,6 +8,7 @@ from app.application_state import ApplicationState, StateUpdate
 from app.conversation_flows.state import ConversationFlowState
 from app.server_dependencies.database_collections import Collections
 from app.vector_search.esco_entities import SkillEntity
+from common_libs.time_utilities import mongo_date_to_datetime
 
 INSERT_ONLY_STATE_PARTS: frozenset[str] = frozenset({Collections.CONVERSATION_FLOW_STATE})
 
@@ -55,31 +57,55 @@ def _resolve_dot_path(doc: dict[str, Any], path: str) -> tuple[bool, Any]:
     return True, current
 
 
+def _coerce_comparable(value: Any, expected: Any) -> Any:
+    """Coerce JSON-serialized ISO timestamps or naive MongoDB datetimes to match ``expected``."""
+    if isinstance(expected, datetime):
+        if isinstance(value, str):
+            try:
+                value = datetime.fromisoformat(value)
+            except ValueError:
+                return None
+        if isinstance(value, datetime) and value.tzinfo is None and expected.tzinfo is not None:
+            return mongo_date_to_datetime(value)
+    return value
+
+
+def _matches_operator(exists: bool, value: Any, operator: str, expected: Any) -> bool:
+    """Evaluate a single MongoDB field operator against a resolved dot-path value."""
+    if operator == "$exists":
+        return exists == bool(expected)
+    if operator == "$eq":
+        return exists and _coerce_comparable(value, expected) == expected
+    if operator == "$ne":
+        return not exists or _coerce_comparable(value, expected) != expected
+    if operator == "$lt":
+        if not exists or value is None:
+            return False
+        lhs = _coerce_comparable(value, expected)
+        return lhs is not None and lhs < expected
+    raise NotImplementedError(f"Unsupported filter operator in StateUpdate: {operator!r}")
+
+
 def matches_filter_conditions(doc: dict[str, Any], filter_conditions: dict[str, Any]) -> bool:
     """
     Evaluate MongoDB-style ``filter_conditions`` against a dict document.
 
-    Supports ``$exists``, ``$eq``, ``$ne``, and direct value equality. Raises ``NotImplementedError``
-    for unsupported MongoDB operators so unknown filters never silently pass.
+    Supports ``$or``, ``$exists``, ``$eq``, ``$ne``, ``$lt``, and direct value equality. Raises
+    ``NotImplementedError`` for unsupported MongoDB operators so unknown filters never silently pass.
     """
     for path, condition in filter_conditions.items():
+        if path == "$or":
+            if not isinstance(condition, list) or not any(
+                matches_filter_conditions(doc, sub_filter) for sub_filter in condition
+            ):
+                return False
+            continue
         exists, value = _resolve_dot_path(doc, path)
         if isinstance(condition, dict):
-            for operator, expected in condition.items():
-                if operator == "$exists":
-                    if exists != bool(expected):
-                        return False
-                elif operator == "$eq":
-                    if not exists or value != expected:
-                        return False
-                elif operator == "$ne":
-                    if exists and value == expected:
-                        return False
-                else:
-                    raise NotImplementedError(f"Unsupported filter operator in StateUpdate: {operator!r}")
-        else:
-            if not exists or value != condition:
+            if not all(_matches_operator(exists, value, op, exp) for op, exp in condition.items()):
                 return False
+        elif not exists or _coerce_comparable(value, condition) != condition:
+            return False
     return True
 
 

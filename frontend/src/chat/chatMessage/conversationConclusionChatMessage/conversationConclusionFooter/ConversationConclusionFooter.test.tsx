@@ -43,12 +43,17 @@ describe("ConversationConclusionFooter", () => {
   const givenMockAddMessage = jest.fn();
   const givenMockSetFeedbackStatus = jest.fn();
 
-  const renderWithChatProvider = () => {
+  const givenMockRetryLinkPendingSkills = jest.fn();
+
+  const renderWithChatProvider = (props?: { isLinkingSkills?: boolean; linkingSkillsFailed?: boolean }) => {
     return render(
       <ChatProvider
         handleOpenExperiencesDrawer={givenMockHandleOpenExperiencesDrawer}
         removeMessageFromChat={givenMockRemoveMessage}
         addMessageToChat={givenMockAddMessage}
+        isLinkingSkills={props?.isLinkingSkills}
+        linkingSkillsFailed={props?.linkingSkillsFailed}
+        retryLinkPendingSkills={givenMockRetryLinkPendingSkills}
       >
         <ConversationConclusionFooter />
       </ChatProvider>
@@ -497,6 +502,49 @@ describe("ConversationConclusionFooter", () => {
 
       // AND expect the feedback message not to be displayed
       expect(screen.queryByTestId(DATA_TEST_ID.FEEDBACK_MESSAGE_TEXT)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("skill linking status", () => {
+    test("should show loading indicator instead of CV link while skills are linking and keep rating and create account visible", () => {
+      // GIVEN an anonymous user who has not rated yet
+      (authenticationStateService.getInstance as jest.Mock).mockReturnValue({
+        getUser: () => ({ name: null, email: null }),
+      });
+      jest
+        .spyOn(UserPreferencesStateService.getInstance(), "activeSessionHasCustomerSatisfactionRating")
+        .mockReturnValueOnce(false);
+
+      // WHEN the component is rendered while skills are being linked
+      renderWithChatProvider({ isLinkingSkills: true });
+
+      // THEN expect the linking loading indicator to be displayed
+      expect(screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_LOADING)).toBeInTheDocument();
+      // AND expect the view CV link not to be displayed
+      expect(screen.queryByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_BUTTON)).not.toBeInTheDocument();
+      // AND expect the customer satisfaction rating and create account link to remain visible
+      expect(
+        screen.getByTestId(CUSTOMER_SATISFACTION_RATING_DATA_TEST_ID.CUSTOMER_SATISFACTION_RATING_CONTAINER)
+      ).toBeInTheDocument();
+      expect(screen.getByTestId(DATA_TEST_ID.CREATE_ACCOUNT_LINK)).toBeInTheDocument();
+      // AND expect no errors or warnings
+      expect(console.error).not.toHaveBeenCalled();
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    test("should show retry message and invoke retryLinkPendingSkills when skill linking failed", async () => {
+      // GIVEN skill linking has failed and is no longer in progress
+      renderWithChatProvider({ isLinkingSkills: false, linkingSkillsFailed: true });
+
+      // THEN expect the retry message to be displayed instead of the CV link
+      expect(screen.getByTestId(DATA_TEST_ID.LINKING_SKILLS_FAILED)).toBeInTheDocument();
+      expect(screen.queryByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_BUTTON)).not.toBeInTheDocument();
+
+      // WHEN the user clicks Try again
+      await userEvent.click(screen.getByTestId(DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON));
+
+      // THEN expect retryLinkPendingSkills to be called
+      expect(givenMockRetryLinkPendingSkills).toHaveBeenCalledTimes(1);
     });
   });
 });

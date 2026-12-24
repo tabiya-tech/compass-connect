@@ -721,6 +721,25 @@ def _make_flow_app_state(session_id: int) -> ApplicationState:
 
 class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
     @pytest.mark.asyncio
+    async def test_pending_experience_is_returned_with_linking_ranking_phase(self, mock_metrics_recorder,
+                                                                             mock_metrics_service):
+        # GIVEN a session with an experience still waiting on background skill linking
+        session_id = get_random_session_id()
+        given_state = _make_flow_app_state(session_id)
+        mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
+        service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
+                                    metrics_service=mock_metrics_service)
+
+        # WHEN its experiences are fetched
+        actual = await service.get_experiences_by_session_id(session_id)
+
+        # THEN expect the experience to be returned once with LINKING_RANKING phase
+        assert len(actual) == 1
+        actual_experience, actual_phase = actual[0]
+        assert actual_experience.experience_title == WASHING_CARS
+        assert actual_phase == DiveInPhase.LINKING_RANKING
+
+    @pytest.mark.asyncio
     async def test_the_experiences_show_the_skills_linked_in_the_background(self, mock_metrics_recorder,
                                                                             mock_metrics_service):
         # GIVEN a session whose experience was linked in conversation_flow_state before the next turn
@@ -737,8 +756,11 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         # WHEN its experiences are fetched
         actual = await service.get_experiences_by_session_id(session_id)
 
-        # THEN expect the experience to come with the background-linked skills
-        actual_experience = next(experience for experience, _ in actual if experience.experience_title == WASHING_CARS)
+        # THEN expect the experience to come back PROCESSED with the background-linked skills
+        assert len(actual) == 1
+        actual_experience, actual_phase = actual[0]
+        assert actual_experience.experience_title == WASHING_CARS
+        assert actual_phase == DiveInPhase.PROCESSED
         assert [skill.preferredLabel for _, skill in actual_experience.top_skills] == [given_skill.preferredLabel]
         # AND expect save_state not to have been called
         mock_metrics_recorder.save_state.assert_not_called()
@@ -762,9 +784,28 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         # THEN expect it to have been linked for the user's country
         assert [call.experience_title for call in given_linker.calls] == [WASHING_CARS]
         assert given_linker.calls[0].country_of_interest == Country.KENYA
-        # AND expect targeted update_state to have been called, never save_state
-        mock_metrics_recorder.update_state.assert_called_once()
+        # AND expect targeted update_state to have been called (claim + linked skills), never save_state
+        assert mock_metrics_recorder.update_state.await_count == 2
         mock_metrics_recorder.save_state.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_linking_can_target_a_single_experience_id(self, mock_metrics_recorder,
+                                                             mock_metrics_service):
+        # GIVEN a session with one pending experience
+        session_id = get_random_session_id()
+        given_state = _make_flow_app_state(session_id)
+        mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
+        mock_metrics_recorder.update_state = AsyncMock()
+        given_linker = FakeSkillLinker()
+        service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
+                                    metrics_service=mock_metrics_service)
+
+        # WHEN background skill linking targets a different experience_id
+        await service.link_pending_skills(session_id, given_linker, experience_id="exp_99")
+
+        # THEN expect nothing to have been linked
+        assert not given_linker.calls
+        mock_metrics_recorder.update_state.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_linking_a_session_that_runs_no_conversation_flow_does_nothing(self, mock_metrics_recorder,

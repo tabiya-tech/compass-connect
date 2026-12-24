@@ -188,16 +188,50 @@ class TestProjectToExploreState:
         assert [experience.experience_title for experience in given_explore_state.explored_experiences] == [
             WASHING_CARS]
 
+    def test_a_pending_experience_is_projected_as_linking_ranking_and_not_in_explored_experiences(self):
+        # GIVEN a harness session with an experience waiting on background skill linking
+        given_experience = make_experience(WASHING_CARS, WAGED, status="COMPLETE")
+        given_experience.skill_linking_status = "PENDING"
+        given_flow_state = _given_flow_state(given_experience)
+        given_explore_state = _given_explore_state()
+
+        # WHEN it is projected
+        project_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect experiences_state to mark it LINKING_RANKING and explored_experiences to omit it
+        assert given_explore_state.experiences_state[given_experience.uuid].dive_in_phase == DiveInPhase.LINKING_RANKING
+        assert given_explore_state.explored_experiences == []
+
+    def test_an_experience_that_transitions_to_pending_is_removed_from_explored_experiences(self):
+        # GIVEN an experience projected while NOT_READY (so it was in explored_experiences)
+        given_experience = make_experience(WASHING_CARS, WAGED)
+        given_flow_state = _given_flow_state(given_experience)
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+        assert len(given_explore_state.explored_experiences) == 1
+
+        # WHEN the experience becomes PENDING for background skill linking and is projected again
+        given_experience.skill_linking_status = "PENDING"
+        project_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect it to move to LINKING_RANKING and leave explored_experiences until linked
+        assert given_explore_state.experiences_state[given_experience.uuid].dive_in_phase == DiveInPhase.LINKING_RANKING
+        assert given_explore_state.explored_experiences == []
+
 
 class TestSyncLinkedSkillsToExploreState:
     """Tests for syncing background-linked skills from flow state into the legacy explore state."""
 
     def test_newly_linked_skills_are_synced_to_explore_state(self):
-        # GIVEN an experience projected before background linking completed
-        given_flow_state = _given_flow_state(make_experience(WASHING_CARS, WAGED))
-        given_experience = given_flow_state.experiences[0]
+        # GIVEN an experience projected as LINKING_RANKING before background linking completed
+        given_experience = make_experience(WASHING_CARS, WAGED, status="COMPLETE")
+        given_experience.skill_linking_status = "PENDING"
+        given_flow_state = _given_flow_state(given_experience)
         given_explore_state = _given_explore_state()
         project_to_explore_state(given_flow_state, given_explore_state)
+        assert given_explore_state.experiences_state[given_experience.uuid].dive_in_phase == DiveInPhase.LINKING_RANKING
+        assert given_explore_state.explored_experiences == []
+
         # AND background linking then populated skills on conversation_flow_state
         given_skill = a_skill("clean vehicles")
         given_experience.skill_linking_status = "LINKED"
@@ -207,11 +241,31 @@ class TestSyncLinkedSkillsToExploreState:
         # WHEN syncing linked skills into explore state
         sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
 
-        # THEN expect both experiences_state and explored_experiences to have the linked skills
-        actual_entity = given_explore_state.experiences_state[given_experience.uuid].experience
-        assert actual_entity.top_skills == [given_skill]
-        assert actual_entity.normalized_experience_title == "Car Washer"
+        # THEN expect dive_in_phase to transition to PROCESSED and both states to have the linked skills
+        actual_exp_state = given_explore_state.experiences_state[given_experience.uuid]
+        assert actual_exp_state.dive_in_phase == DiveInPhase.PROCESSED
+        assert actual_exp_state.experience.top_skills == [given_skill]
+        assert actual_exp_state.experience.normalized_experience_title == "Car Washer"
+        assert len(given_explore_state.explored_experiences) == 1
         assert [skill for _, skill in given_explore_state.explored_experiences[0].top_skills] == [given_skill]
+
+    def test_newly_linked_experience_with_zero_skills_still_transitions_to_processed(self):
+        # GIVEN an experience projected as LINKING_RANKING
+        given_experience = make_experience(WASHING_CARS, WAGED, status="COMPLETE")
+        given_experience.skill_linking_status = "PENDING"
+        given_flow_state = _given_flow_state(given_experience)
+        given_explore_state = _given_explore_state()
+        project_to_explore_state(given_flow_state, given_explore_state)
+
+        # AND background linking finished with zero skills
+        given_experience.skill_linking_status = "LINKED"
+
+        # WHEN syncing linked skills into explore state
+        sync_linked_skills_to_explore_state(given_flow_state, given_explore_state)
+
+        # THEN expect it to transition to PROCESSED and appear in explored_experiences
+        assert given_explore_state.experiences_state[given_experience.uuid].dive_in_phase == DiveInPhase.PROCESSED
+        assert len(given_explore_state.explored_experiences) == 1
 
     def test_does_not_overwrite_saved_edits_when_experience_already_has_skills(self):
         # GIVEN a projected experience that already has skills

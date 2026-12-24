@@ -197,7 +197,10 @@
         "feedbackFromYouSuffix": "from you. It only takes 5 minutes and helps us improve!",
         "feedbackInProgressPrefix": "Please",
         "feedbackInProgressLinkText": "Complete your Feedback",
-        "feedbackInProgressSuffix": "to help us improve your experience!"
+        "feedbackInProgressSuffix": "to help us improve your experience!",
+        "linkingSkillsInProgress": "Putting together your final skills…",
+        "linkingSkillsFailed": "We couldn't finish extracting all your skills.",
+        "tryAgain": "Try again"
       },
       "sent": "sent ",
       "suggestedActions": {
@@ -570,7 +573,8 @@
           "topSkillsLabel": "Top Skills",
           "topSkillsHelp": "Tap a skill to view more details.",
           "noSkillsYet": "No skills discovered yet",
-          "untitled": "Untitled!"
+          "untitled": "Untitled!",
+          "extractingSkills": "Extracting skills…"
         },
         "skillPopover": {
           "alsoKnownAs": "Also known as:"
@@ -649,7 +653,9 @@
       },
       "reportTitle": "Your {{appName}} Skills Report",
       "educationLabel": "EDUCATION",
-      "experiencesAndSkillsLabel": "EXPERIENCES AND SKILLS"
+      "experiencesAndSkillsLabel": "EXPERIENCES AND SKILLS",
+      "linkingSkillsInProgress": "Finalizing your skills — download will be available shortly…",
+      "linkingSkillsDownloadDisabled": "Your skills are still being finalized. You can download your report as soon as they're ready."
     },
     "report": {
       "skillsReportTitle": "Skills Report",

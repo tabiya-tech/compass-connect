@@ -155,7 +155,10 @@
         "feedbackFromYouSuffix": "de si. Demora apenas 5 minutos e ajuda-nos a melhorar!",
         "feedbackInProgressPrefix": "Por favor",
         "feedbackInProgressLinkText": "Conclua os seus comentários",
-        "feedbackInProgressSuffix": "para nos ajudar a melhorar a sua experiência!"
+        "feedbackInProgressSuffix": "para nos ajudar a melhorar a sua experiência!",
+        "linkingSkillsInProgress": "A reunir as suas competências finais…",
+        "linkingSkillsFailed": "Não foi possível concluir a extração de todas as suas competências.",
+        "tryAgain": "Tentar novamente"
       },
       "sent": "enviado ",
       "suggestedActions": {
@@ -570,7 +573,8 @@
           "topSkillsLabel": "Principais Competências",
           "topSkillsHelp": "Toque numa competência para ver mais detalhes.",
           "noSkillsYet": "Nenhuma competência descoberta ainda",
-          "untitled": "Sem título!"
+          "untitled": "Sem título!",
+          "extractingSkills": "A extrair competências…"
         },
         "skillPopover": {
           "alsoKnownAs": "Também conhecido como:"
@@ -649,7 +653,9 @@
       },
       "reportTitle": "Seu Relatório de Competências {{appName}}",
       "educationLabel": "EDUCAÇÃO",
-      "experiencesAndSkillsLabel": "EXPERIÊNCIAS E COMPETÊNCIAS"
+      "experiencesAndSkillsLabel": "EXPERIÊNCIAS E COMPETÊNCIAS",
+      "linkingSkillsInProgress": "A finalizar as suas competências — a transferência estará disponível em breve…",
+      "linkingSkillsDownloadDisabled": "As suas competências ainda estão a ser finalizadas. Poderá transferir o seu relatório assim que estiverem prontas."
     },
     "report": {
       "skillsReportTitle": "Relatório de Competências",

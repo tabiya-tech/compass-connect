@@ -224,6 +224,25 @@ describe("ReportDrawerContent", () => {
     expect(screen.getByText("No skills discovered yet")).toBeInTheDocument();
   });
 
+  test("should show extracting skills loading indicator and skeleton chips when exploration_phase is LINKING_RANKING", () => {
+    // GIVEN an experience whose skills are currently being linked
+    const givenLinkingExperience = {
+      ...mockExperiences[0],
+      top_skills: [],
+      exploration_phase: DiveInPhase.LINKING_RANKING,
+    };
+
+    // WHEN the component is rendered
+    render(<ExperiencesDrawerContent experience={givenLinkingExperience} onEdit={jest.fn()} onDelete={jest.fn()} />);
+
+    // THEN expect the extracting skills indicator and skeleton chips to be displayed
+    expect(screen.getByTestId(DATA_TEST_ID.EXPERIENCES_DRAWER_SKILLS_LINKING)).toBeInTheDocument();
+    expect(screen.getByText("Extracting skills…")).toBeInTheDocument();
+    expect(screen.getAllByTestId("linking-skeleton-chip")).toHaveLength(3);
+    // AND expect No skills yet not to be displayed
+    expect(screen.queryByText("No skills discovered yet")).not.toBeInTheDocument();
+  });
+
   test("should show skill description when chip is clicked", () => {
     // GIVEN the ExperiencesDrawerContent component
     const givenReportDrawerContent = (

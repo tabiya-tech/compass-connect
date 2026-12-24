@@ -17,11 +17,17 @@ export const DATA_TEST_ID = {
 
 export interface DownloadReportButtonProps {
   disabled?: boolean;
+  disabledTooltip?: string;
   isLoading?: boolean;
   notifyOnDownloadPdf: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
-const DownloadReportButton: React.FC<DownloadReportButtonProps> = ({ disabled, isLoading, notifyOnDownloadPdf }) => {
+const DownloadReportButton: React.FC<DownloadReportButtonProps> = ({
+  disabled,
+  disabledTooltip,
+  isLoading,
+  notifyOnDownloadPdf,
+}) => {
   const theme = useTheme();
   const { t } = useTranslation();
 
@@ -55,7 +61,7 @@ const DownloadReportButton: React.FC<DownloadReportButtonProps> = ({ disabled, i
       </Box>
       {disabled && (
         <HelpTip icon={<InfoIcon />} data-testid={DATA_TEST_ID.DOWNLOAD_REPORT_HELP_TIP}>
-          {t("experiences.experiencesDrawer.components.downloadReportButton.helpTipBlockedMessage")}
+          {disabledTooltip ?? t("experiences.experiencesDrawer.components.downloadReportButton.helpTipBlockedMessage")}
         </HelpTip>
       )}
     </Box>

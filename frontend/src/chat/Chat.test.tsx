@@ -2041,6 +2041,146 @@ describe("Chat", () => {
       // AND expect the user not to be told about it
       expect(useSnackbar().enqueueSnackbar).not.toHaveBeenCalled();
     });
+
+    test("should expose isLinkingSkills and linkingSkillsFailed via ChatProvider and allow retrying on failure", async () => {
+      // GIVEN a turn that leaves an experience to link
+      const givenActiveSessionId = 123;
+      givenAConversationThatStartsWith(
+        {
+          ...getMockConversationResponse([], ConversationPhase.ENDED, 100),
+          conversation_completed: true,
+          experiences_pending_skills: ["exp_0"],
+        },
+        givenActiveSessionId
+      );
+      // AND the first linkSkills call fails while the retry succeeds
+      let rejectFirst!: (reason?: unknown) => void;
+      let resolveRetry!: () => void;
+      const linkSkillsSpy = jest
+        .spyOn(ExperienceService.prototype, "linkSkills")
+        .mockImplementationOnce(() => new Promise<void>((_, reject) => (rejectFirst = reject)))
+        .mockImplementationOnce(() => new Promise<void>((resolve) => (resolveRetry = resolve)));
+      mockGetExperiences.mockResolvedValue([]);
+
+      // WHEN the chat is rendered
+      render(<Chat />);
+      await assertChatInitialized();
+
+      // THEN expect ChatProvider to receive isLinkingSkills=true while linking is in flight
+      await waitFor(() => {
+        expect((ChatProvider as jest.Mock).mock.calls.at(-1)[0]).toEqual(
+          expect.objectContaining({
+            isLinkingSkills: true,
+            linkingSkillsFailed: false,
+          })
+        );
+      });
+
+      // WHEN the first linkSkills call fails
+      await act(async () => {
+        rejectFirst(new Error("linking failed"));
+      });
+
+      // THEN expect ChatProvider to receive isLinkingSkills=false and linkingSkillsFailed=true
+      await waitFor(() => {
+        expect((ChatProvider as jest.Mock).mock.calls.at(-1)[0]).toEqual(
+          expect.objectContaining({
+            isLinkingSkills: false,
+            linkingSkillsFailed: true,
+          })
+        );
+      });
+
+      // WHEN retryLinkPendingSkills is invoked
+      act(() => {
+        (ChatProvider as jest.Mock).mock.calls.at(-1)[0].retryLinkPendingSkills();
+      });
+
+      // THEN expect a second linkSkills call and isLinkingSkills=true, linkingSkillsFailed=false
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
+      });
+      expect((ChatProvider as jest.Mock).mock.calls.at(-1)[0]).toEqual(
+        expect.objectContaining({
+          isLinkingSkills: true,
+          linkingSkillsFailed: false,
+        })
+      );
+
+      // WHEN the retry resolves
+      await act(async () => {
+        resolveRetry();
+      });
+
+      // THEN expect isLinkingSkills=false and linkingSkillsFailed=false
+      await waitFor(() => {
+        expect((ChatProvider as jest.Mock).mock.calls.at(-1)[0]).toEqual(
+          expect.objectContaining({
+            isLinkingSkills: false,
+            linkingSkillsFailed: false,
+          })
+        );
+      });
+    });
+
+    test("should trigger linkPendingSkills when opening the drawer with a LINKING_RANKING experience", async () => {
+      // GIVEN a logged-in user with an active session and an experience in LINKING_RANKING
+      const givenActiveSessionId = 123;
+      const givenUser: TabiyaUser = getMockUser();
+      AuthenticationStateService.getInstance().setUser(givenUser);
+      UserPreferencesStateService.getInstance().setUserPreferences(
+        getMockUserPreferences(givenUser, givenActiveSessionId)
+      );
+      jest.spyOn(ChatService.getInstance(), "getChatHistory").mockResolvedValue(
+        getMockConversationResponse(
+          [
+            {
+              message_id: nanoid(),
+              message: "Hello",
+              sent_at: new Date().toISOString(),
+              sender: ConversationMessageSender.COMPASS,
+              reaction: null,
+            },
+          ],
+          ConversationPhase.ENDED,
+          100
+        )
+      );
+      mockGetExperiences
+        .mockResolvedValueOnce([
+          {
+            UUID: "exp-linking",
+            exploration_phase: DiveInPhase.LINKING_RANKING,
+            timeline: { start: "2020", end: "2021" },
+            experience_title: "Baker",
+            company: "Bakery",
+            location: "Lusaka",
+            work_type: WorkType.FORMAL_SECTOR_WAGED_EMPLOYMENT,
+            top_skills: [],
+            remaining_skills: [],
+            summary: null,
+          },
+        ])
+        .mockResolvedValue([]);
+      const linkSkillsSpy = jest.spyOn(ExperienceService.prototype, "linkSkills").mockResolvedValue(undefined);
+
+      // WHEN the chat is rendered and the experiences drawer is opened
+      render(
+        <ExperiencesDrawerProvider>
+          <Chat />
+        </ExperiencesDrawerProvider>
+      );
+      await assertChatInitialized();
+
+      act(() => {
+        (ChatProvider as jest.Mock).mock.calls.at(-1)[0].handleOpenExperiencesDrawer();
+      });
+
+      // THEN expect linkSkills to be triggered for the active session
+      await waitFor(() => {
+        expect(linkSkillsSpy).toHaveBeenCalledWith(givenActiveSessionId);
+      });
+    });
   });
 
   describe("opening experience drawer and fetching experiences", () => {
@@ -2118,6 +2258,7 @@ describe("Chat", () => {
             experiences: givenExperiences,
             isLoading: false,
             isOpen: true,
+            isLinkingSkills: false,
             conversationConductedAt: null,
             notifyOnClose: expect.any(Function),
             onExperiencesUpdated: expect.any(Function),

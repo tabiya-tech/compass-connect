@@ -188,10 +188,10 @@ class TestAFullInterview:
         assert given_interview.state.finish_reason == "all_goals_met"
         assert given_interview.turns[-1].output.message_for_user == given_bundle.flow.config.closing.text
 
-        # AND expect both experiences to have been linked, each exactly once
-        assert sorted(call.experience_title for call in given_interview.linker.calls) == sorted(
-            [WASHING_CARS, SELLING_TOMATOES])
-        assert all(experience.skills_linked for experience in given_interview.state.experiences)
+        # AND expect both experiences to be marked PENDING for background linking without blocking the turn
+        assert not given_interview.linker.calls
+        assert sorted(given_interview.state.pending_skill_experience_ids) == ["exp_0", "exp_1"]
+        assert all(experience.skill_linking_status == "PENDING" for experience in given_interview.state.experiences)
 
         # AND expect every question asked to have been remembered, so Stage 6 can catch a repeat
         assert len(given_interview.state.turn_tracking.previous_questions) == (
@@ -215,8 +215,8 @@ class TestAFullInterview:
         assert given_interview.extractor.transcripts[-1][0][0] == given_interview.turns[0].output.message_for_user
 
 
-def _given_bundle_that_links(execution: str) -> FlowBundle:
-    return make_bundle(milestones={"link_skills": {"trigger": "on_experience_complete",
+def _given_bundle_that_links(execution: str, *, trigger: str = "on_experience_complete") -> FlowBundle:
+    return make_bundle(milestones={"link_skills": {"trigger": trigger,
                                                    "surface_to_user": True,
                                                    "execution": execution}})
 
@@ -289,8 +289,8 @@ class TestLinkingInTheBackground:
         assert not given_interview.state.pending_skill_experience_ids
 
     @pytest.mark.asyncio
-    async def test_the_closing_turn_links_whatever_the_frontend_has_not(self):
-        # GIVEN an interview on a flow that links in the background, whose frontend never links anything
+    async def test_the_closing_turn_leaves_unlinked_experiences_pending_without_blocking(self):
+        # GIVEN an interview on a flow that links in the background, whose frontend has not linked anything yet
         given_interview = _Interview(_given_bundle_that_links("background"))
         await given_interview.open()
         await given_interview.say("I washed cars at a garage",
@@ -299,11 +299,66 @@ class TestLinkingInTheBackground:
         # WHEN it runs to its end
         await given_interview.run_to_the_end()
 
-        # THEN expect the closing turn to have linked the experience, once
+        # THEN expect the closing turn NOT to have called the linker inline
+        assert not given_interview.linker.calls
+        assert given_interview.state.finished is True
+        assert given_interview.state.experiences[0].skills_linked is False
+        assert given_interview.state.experiences[0].skill_linking_status == "PENDING"
+        # AND expect the experience to be pending background linking so the frontend triggers linking
+        assert given_interview.state.pending_skill_experience_ids == ["exp_0"]
+
+    @pytest.mark.asyncio
+    async def test_circuit_breaker_close_marks_unlinked_experiences_pending_in_background_flow(self):
+        # GIVEN a background-linking interview with one unlinked experience that is not yet complete
+        given_interview = _Interview(_given_bundle_that_links("background"))
+        await given_interview.open()
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+        assert given_interview.state.experiences[0].skill_linking_status == "NOT_READY"
+
+        # WHEN consecutive LLM failures trigger the circuit breaker and close the interview
+        for _ in range(MAX_CONSECUTIVE_LLM_FAILURES):
+            await given_interview.say("I also cleaned windows", fake_extraction(is_error_turn=True))
+
+        # THEN expect the interview to close without blocking on the linker
+        assert given_interview.state.finished is True
+        assert given_interview.state.finish_reason == "error"
+        assert not given_interview.linker.calls
+        # AND expect the unlinked experience to be marked PENDING for background linking
+        assert given_interview.state.pending_skill_experience_ids == ["exp_0"]
+
+    @pytest.mark.asyncio
+    async def test_closing_turn_does_not_mark_experiences_pending_when_trigger_is_never(self):
+        # GIVEN a background-linking flow whose link_skills trigger is "never"
+        given_interview = _Interview(_given_bundle_that_links("background", trigger="never"))
+        await given_interview.open()
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+
+        # WHEN it runs to its end
+        await given_interview.run_to_the_end()
+
+        # THEN expect no linker calls and nothing marked pending
+        assert given_interview.state.finished is True
+        assert not given_interview.linker.calls
+        assert not given_interview.state.pending_skill_experience_ids
+
+    @pytest.mark.asyncio
+    async def test_circuit_breaker_close_links_unlinked_experiences_inline_when_flow_blocks(self):
+        # GIVEN a blocking interview with one unlinked experience
+        given_interview = _Interview(_given_bundle_that_links("blocking"))
+        await given_interview.open()
+        await given_interview.say("I washed cars at a garage",
+                                  fake_extraction(added(WASHING_CARS, WAGED, "I cleaned the seats")))
+
+        # WHEN consecutive LLM failures trigger the circuit breaker
+        for _ in range(MAX_CONSECUTIVE_LLM_FAILURES):
+            await given_interview.say("I also cleaned windows", fake_extraction(is_error_turn=True))
+
+        # THEN expect the blocking flow to have linked the experience inline on close
+        assert given_interview.state.finished is True
         assert [call.experience_title for call in given_interview.linker.calls] == [WASHING_CARS]
         assert given_interview.state.experiences[0].skills_linked is True
-        # AND expect nothing to be pending background linking once the interview is over
-        assert not given_interview.state.pending_skill_experience_ids
 
 
 class TestTurnZero:
@@ -585,5 +640,6 @@ class TestTheQuestionBudget:
         assert given_interview.state.finish_reason == "budget_reached"
         assert given_interview.state.turn_tracking.questions_used <= 3
 
-        # AND expect the experience to have been linked anyway, so no answer is wasted
-        assert given_interview.state.experiences[0].skills_linked is True
+        # AND expect the experience to be marked PENDING for background linking, so no answer is wasted
+        assert given_interview.state.experiences[0].skill_linking_status == "PENDING"
+        assert given_interview.state.pending_skill_experience_ids == ["exp_0"]

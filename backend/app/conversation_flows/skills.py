@@ -13,6 +13,7 @@ With ``execution: background`` the turn does not link. A separate request calls
 ``conversation_flow_state`` via targeted ``update_state`` calls.
 """
 import asyncio
+from datetime import datetime, timedelta
 import logging
 from typing import Awaitable, Callable
 
@@ -21,10 +22,19 @@ from app.agent.experience.timeline import Timeline
 from app.agent.experience.work_type import WorkType
 from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse
 from app.application_state import StateUpdate
-from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
-from app.conversation_flows.state_updates import linked_skills_update
+from app.conversation_flows.state import (
+    LINKING_LEASE_SECONDS,
+    ConversationFlowExperience,
+    ConversationFlowState,
+)
+from app.conversation_flows.state_updates import (
+    claim_skill_linking_update,
+    linked_skills_update,
+    release_skill_linking_update,
+)
 from app.countries import Country
 from app.vector_search.esco_entities import SkillEntity
+from common_libs.time_utilities import get_now, truncate_microseconds
 
 UpdateStateFn = Callable[[int, list[StateUpdate]], Awaitable[None]]
 
@@ -153,41 +163,85 @@ def _apply_skills(experience: ConversationFlowExperience,
 # execution: background
 # ==============================================================================
 
-async def link_pending_experiences(state: ConversationFlowState,
+async def link_pending_experiences(state: ConversationFlowState,  # pylint: disable=too-many-arguments
                                    *,
                                    update_state: UpdateStateFn,
                                    skill_linker: ISkillLinker,
-                                   country_of_user: Country) -> None:
+                                   country_of_user: Country,
+                                   experience_id: str | None = None,
+                                   now: datetime | None = None,
+                                   lease_seconds: int = LINKING_LEASE_SECONDS) -> None:
     """
-    Link every ``PENDING`` experience and persist each experience's skills directly into
-    ``conversation_flow_state`` via ``update_state``.
+    Link every ``PENDING`` experience (or the one matching ``experience_id``) that does not already have
+    an active lease, and persist each experience's skills directly into ``conversation_flow_state`` via
+    ``update_state``.
 
     ``state`` is read, never mutated in place or saved in full: a turn may be running at the same time and
     both touch disjoint fields in ``conversation_flow_state``. One failure does not stop the others, and a
-    failed experience stays unlinked for the next request or the closing turn.
+    failed experience releases its lease and stays unlinked for the next request.
 
     :param state: The session state as it was loaded.
     :param update_state: Targeted partial-update callback (e.g. ``ApplicationStateStore.update_state``).
     :param skill_linker: The linker this deployment is configured with.
     :param country_of_user: The country the skills are linked for.
+    :param experience_id: Optional experience ID (``exp_0``) or UUID to link; when ``None``, links all
+        pending experiences without an active lease.
+    :param now: Optional reference UTC timestamp (defaults to current UTC time).
+    :param lease_seconds: Duration in seconds before an in-flight lease is treated as stale.
     """
-    await asyncio.gather(*(_link_and_persist(state.session_id, experience, update_state=update_state,
-                                             skill_linker=skill_linker, country_of_user=country_of_user)
-                           for experience in state.pending_skill_experiences))
+    current_time = truncate_microseconds(now or get_now())
+    stale_before = current_time - timedelta(seconds=lease_seconds)
+
+    candidates = state.pending_skill_experiences
+    if experience_id is not None:
+        candidates = [
+            exp for exp in candidates
+            if experience_id in (exp.experience_id, exp.uuid)
+        ]
+
+    to_link: list[ConversationFlowExperience] = []
+    for experience in candidates:
+        if experience.has_active_linking_lease(current_time, lease_seconds=lease_seconds):
+            logger.info("Session %s: skipping experience %s ('%s') because an active linking lease is held.",
+                        state.session_id, experience.experience_id, experience.title)
+            continue
+        to_link.append(experience)
+
+    await asyncio.gather(*(_link_and_persist(state.session_id, experience,
+                                             update_state=update_state,
+                                             skill_linker=skill_linker,
+                                             country_of_user=country_of_user,
+                                             started_at=current_time,
+                                             stale_before=stale_before)
+                           for experience in to_link))
 
 
-async def _link_and_persist(session_id: int,
+async def _link_and_persist(session_id: int,  # pylint: disable=too-many-arguments
                             experience: ConversationFlowExperience,
                             *,
                             update_state: UpdateStateFn,
                             skill_linker: ISkillLinker,
-                            country_of_user: Country) -> None:
+                            country_of_user: Country,
+                            started_at: datetime,
+                            stale_before: datetime) -> None:
+    await update_state(
+        session_id,
+        [claim_skill_linking_update(experience.uuid, started_at=started_at, stale_before=stale_before)],
+    )
     try:
         response = await _call_linker(experience, skill_linker=skill_linker, country_of_user=country_of_user)
     except Exception as error:  # pylint: disable=broad-exception-caught  # one failure must not stop the others
         logger.error("Session %s: could not link skills for experience %s ('%s'): %s. "
-                     "It is linked again by the next request or the closing turn.",
+                     "Releasing lease so the next request can retry.",
                      session_id, experience.experience_id, experience.title, error, exc_info=error)
+        try:
+            await update_state(
+                session_id,
+                [release_skill_linking_update(experience.uuid, started_at=started_at)],
+            )
+        except Exception as release_error:  # pylint: disable=broad-exception-caught
+            logger.warning("Session %s: failed to release linking lease for experience %s: %s",
+                           session_id, experience.experience_id, release_error, exc_info=release_error)
         return
 
     update = linked_skills_update(

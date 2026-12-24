@@ -1,5 +1,5 @@
 import React, { Suspense, useMemo, useState } from "react";
-import { Box, Drawer, Skeleton, Slide, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { Box, CircularProgress, Drawer, Skeleton, Slide, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { Theme } from "@mui/material/styles";
 import ExperiencesDrawerHeader from "src/experiences/experiencesDrawer/components/experiencesDrawerHeader/ExperiencesDrawerHeader";
 import { LoadingExperienceDrawerContent } from "src/experiences/experiencesDrawer/components/experiencesDrawerContent/ExperiencesDrawerContent";
@@ -42,6 +42,7 @@ export interface ExperiencesDrawerProps {
   isLoading: boolean;
   conversationConductedAt: string | null;
   onExperiencesUpdated: () => Promise<void>;
+  isLinkingSkills?: boolean;
 }
 
 export enum CloseEventName {
@@ -60,6 +61,7 @@ export const DATA_TEST_ID = {
   RESTORE_TO_ORIGINAL_CONFIRM_DIALOG: `restore-to-original-confirm-dialog-${uniqueId}`,
   RESTORE_DELETED_EXPERIENCES_LINK: `restore-deleted-experiences-link-${uniqueId}`,
   PERSONAL_INFORMATION_TITLE: `personal-information-title-${uniqueId}`,
+  LINKING_SKILLS_STATUS: `linking-skills-status-${uniqueId}`,
 };
 
 const emptyIfNotAvailable = (value: string | null | undefined): string =>
@@ -72,6 +74,7 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
   notifyOnClose,
   conversationConductedAt,
   onExperiencesUpdated,
+  isLinkingSkills = false,
 }) => {
   const theme = useTheme();
   const { enqueueSnackbar } = useSnackbar();
@@ -291,8 +294,18 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
     return sortedExperiences.filter((experience) => experience.exploration_phase === DiveInPhase.PROCESSED);
   }, [sortedExperiences]);
 
-  // Disable download button if no explored experiences are available
-  const disableDownloadButton = useMemo(() => exploredExperiences.length < 1, [exploredExperiences.length]);
+  const hasLinkingExperiences = useMemo(
+    () =>
+      isLinkingSkills ||
+      sortedExperiences.some((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING),
+    [isLinkingSkills, sortedExperiences]
+  );
+
+  // Disable download button if no explored experiences are available or skills are still being finalized
+  const disableDownloadButton = useMemo(
+    () => exploredExperiences.length < 1 || hasLinkingExperiences,
+    [exploredExperiences.length, hasLinkingExperiences]
+  );
 
   const renderDrawerContent = () => {
     if (showRestoreDrawer) {
@@ -357,6 +370,11 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                     experiences={exploredExperiences}
                     conversationConductedAt={conversationConductedAt}
                     disabled={disableDownloadButton}
+                    disabledTooltip={
+                      hasLinkingExperiences
+                        ? t("experiences.experiencesDrawer.linkingSkillsDownloadDisabled")
+                        : undefined
+                    }
                     outputConfig={outputConfig}
                   />
                 </Box>
@@ -375,6 +393,19 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                 />
               </Box>
             </Box>
+            {hasLinkingExperiences && (
+              <Box
+                display="flex"
+                alignItems="center"
+                gap={theme.fixedSpacing(theme.tabiyaSpacing.xs)}
+                data-testid={DATA_TEST_ID.LINKING_SKILLS_STATUS}
+              >
+                <CircularProgress size={16} />
+                <Typography variant="body2" color="text.secondary">
+                  {t("experiences.experiencesDrawer.linkingSkillsInProgress")}
+                </Typography>
+              </Box>
+            )}
           </Box>
           <Box display="flex" flexDirection="column" gap={0.5} data-testid={DATA_TEST_ID.PERSONAL_INFORMATION_TITLE}>
             <Typography variant="h4" fontWeight="bold">

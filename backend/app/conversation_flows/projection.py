@@ -31,9 +31,10 @@ def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
     Sync newly background-linked skills from ``flow_state`` into ``target`` in memory for read endpoints
     (such as ``GET /experiences``) called before the next turn projects ``flow_state``.
 
-    Only updates experiences that already exist in ``target`` and do not yet have ``top_skills``, so
-    post-interview user edits in ``target.explored_experiences`` and ``target.deleted_experiences``
-    are never overwritten.
+    Transitions experiences that finished background linking from ``LINKING_RANKING`` to ``PROCESSED``,
+    populates their skills, and adds non-deleted experiences to ``target.explored_experiences`` while
+    syncing linked skills onto deleted experiences that have no ``top_skills`` yet and never overwriting
+    post-interview user edits in ``target.explored_experiences`` or ``target.deleted_experiences``.
     """
     if target.explored_experiences is None:
         return
@@ -43,27 +44,38 @@ def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
         if not flow_experience.skills_linked:
             continue
         exp_state = target.experiences_state.get(flow_experience.uuid)
-        if exp_state is None or exp_state.experience.top_skills:
+        if exp_state is None:
+            continue
+        was_linking = exp_state.dive_in_phase != DiveInPhase.PROCESSED
+        if not was_linking and exp_state.experience.top_skills:
             continue
         entity = to_experience_entity(flow_experience)
-        exp_state.experience.top_skills = list(entity.top_skills)
-        exp_state.experience.remaining_skills = list(entity.remaining_skills)
-        if entity.normalized_experience_title:
-            exp_state.experience.normalized_experience_title = entity.normalized_experience_title
-        for editable_target in (explored_by_uuid.get(flow_experience.uuid),
-                                deleted_by_uuid.get(flow_experience.uuid)):
-            if editable_target is not None and not editable_target.top_skills:
-                editable = get_editable_experience(entity)
-                editable_target.top_skills = editable.top_skills
-                editable_target.remaining_skills = editable.remaining_skills
-                if editable.normalized_experience_title:
-                    editable_target.normalized_experience_title = editable.normalized_experience_title
+        exp_state.dive_in_phase = DiveInPhase.PROCESSED
+        if not exp_state.experience.top_skills:
+            exp_state.experience.top_skills = list(entity.top_skills)
+            exp_state.experience.remaining_skills = list(entity.remaining_skills)
+            if entity.normalized_experience_title:
+                exp_state.experience.normalized_experience_title = entity.normalized_experience_title
+        editable_target = deleted_by_uuid.get(flow_experience.uuid) or explored_by_uuid.get(flow_experience.uuid)
+        editable = get_editable_experience(entity)
+        if editable_target is None:
+            target.explored_experiences.append(editable)
+            explored_by_uuid[flow_experience.uuid] = editable
+        elif not editable_target.top_skills:
+            editable_target.top_skills = editable.top_skills
+            editable_target.remaining_skills = editable.remaining_skills
+            if editable.normalized_experience_title:
+                editable_target.normalized_experience_title = editable.normalized_experience_title
 
 
 def project_to_explore_state(flow_state: ConversationFlowState,
                              target: ExploreExperiencesAgentDirectorState) -> None:
     """
     Write every conversation flow experience into ``target`` as an :class:`ExperienceEntity`.
+
+    Experiences waiting on background skill linking (``skill_linking_status == "PENDING"``) are projected
+    with :attr:`DiveInPhase.LINKING_RANKING` in ``target.experiences_state`` and omitted from
+    ``target.explored_experiences`` until linking completes.
 
     :param flow_state: The conversation flow state to read from.
     :param target: The explore-experiences state to write into, updated in place.
@@ -77,8 +89,12 @@ def project_to_explore_state(flow_state: ConversationFlowState,
     # projection would stay behind and show up twice in the Skills Report, once on its own and once
     # inside the experience it was merged into.
     flow_uuids = {experience.uuid for experience in flow_state.experiences}
+    pending_uuids = {
+        experience.uuid for experience in flow_state.experiences
+        if experience.skill_linking_status == "PENDING"
+    }
     target.explored_experiences = [experience for experience in target.explored_experiences
-                                   if experience.uuid in flow_uuids]
+                                   if experience.uuid in flow_uuids and experience.uuid not in pending_uuids]
     target.experiences_state = {uuid: experience_state
                                 for uuid, experience_state in target.experiences_state.items()
                                 if uuid in flow_uuids}
@@ -90,6 +106,10 @@ def project_to_explore_state(flow_state: ConversationFlowState,
         if flow_experience.uuid in deleted_uuids:
             continue
         entity = to_experience_entity(flow_experience)
+        if flow_experience.skill_linking_status == "PENDING":
+            target.experiences_state[entity.uuid] = ExperienceState(dive_in_phase=DiveInPhase.LINKING_RANKING,
+                                                                    experience=entity)
+            continue
         target.experiences_state[entity.uuid] = ExperienceState(dive_in_phase=DiveInPhase.PROCESSED,
                                                                 experience=entity)
         editable = get_editable_experience(entity)

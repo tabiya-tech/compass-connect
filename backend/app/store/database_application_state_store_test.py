@@ -1,6 +1,6 @@
 import logging.config
 import random
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -17,7 +17,12 @@ from app.agent.explore_experiences_agent_director import ConversationPhase as Ex
     ExperienceState, DiveInPhase
 from app.application_state import ApplicationState, StateUpdate
 from app.conversation_flows.state import ConversationFlowExperience
-from app.conversation_flows.state_updates import diff_flow_state, linked_skills_update
+from app.conversation_flows.state_updates import (
+    claim_skill_linking_update,
+    diff_flow_state,
+    linked_skills_update,
+    release_skill_linking_update,
+)
 from app.conversation_memory.conversation_memory_types import ConversationHistory, ConversationTurn
 from app.countries import Country
 from app.server_dependencies.database_collections import Collections
@@ -822,3 +827,65 @@ class TestDatabaseApplicationStateStore:
         )
         actual_reloaded = await database_application_state_store.get_state(given_session_id)
         assert actual_reloaded.conversation_flow_state.experiences[0].skills_linked is True
+
+    @pytest.mark.asyncio
+    async def test_update_state_enforces_skill_linking_lease_in_mongodb(
+            self,
+            database_application_state_store: DatabaseApplicationStateStore):
+        # GIVEN a saved conversation flow session with one PENDING experience
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_exp = ConversationFlowExperience(
+            experience_id="exp_0",
+            title="Washing cars",
+            experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT",
+            skill_linking_status="PENDING",
+        )
+        given_state.conversation_flow_state.experiences.append(given_exp)
+        await database_application_state_store.save_state(given_state)
+
+        # WHEN a worker claims the lease when none is held
+        t0 = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(given_exp.uuid, started_at=t0, stale_before=t0 - timedelta(seconds=120))],
+        )
+        # THEN the lease is recorded
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == t0
+
+        # WHEN a second worker tries to claim while the lease is still active
+        t1 = t0 + timedelta(seconds=30)
+        await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(given_exp.uuid, started_at=t1, stale_before=t1 - timedelta(seconds=120))],
+        )
+        # THEN the existing lease is preserved
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == t0
+
+        # WHEN the lease expires and another worker reclaims it
+        t2 = t0 + timedelta(seconds=125)
+        await database_application_state_store.update_state(
+            given_session_id,
+            [claim_skill_linking_update(given_exp.uuid, started_at=t2, stale_before=t2 - timedelta(seconds=120))],
+        )
+        # THEN the new lease takes effect
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == t2
+
+        # WHEN the original worker tries to release its old lease, it is a no-op; releasing t2 clears it
+        await database_application_state_store.update_state(
+            given_session_id,
+            [release_skill_linking_update(given_exp.uuid, started_at=t0)],
+        )
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at == t2
+
+        await database_application_state_store.update_state(
+            given_session_id,
+            [release_skill_linking_update(given_exp.uuid, started_at=t2)],
+        )
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        assert actual_state.conversation_flow_state.experiences[0].linking_started_at is None

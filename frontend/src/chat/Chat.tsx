@@ -105,7 +105,14 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
     null
   );
 
-  const { experiences, fetchExperiences, openExperiencesDrawer, setConversationConductedAt } = useExperiencesDrawer();
+  const {
+    experiences,
+    fetchExperiences,
+    openExperiencesDrawer,
+    setConversationConductedAt,
+    isDrawerOpen,
+    setIsLinkingSkills: setDrawerIsLinkingSkills,
+  } = useExperiencesDrawer();
   const { registerRebuildProfile } = useRebuildProfile();
 
   // Experiences that have been processed
@@ -273,36 +280,76 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
   );
 
   // A conversation flow that links skills in the background leaves the linking to us. Once it is done the
-  // skills are in the experiences; if it fails, the next turn or the closing turn links them instead.
+  // skills are in the experiences; if it fails, the next turn or a user retry links them instead.
   // One request at a time. The backend links the experiences pending when a request starts, so a turn that
   // leaves more while one runs gets a follow-up request once it is done, rather than being dropped. The
   // follow-up is for the session that asked last, which is another one if the profile was rebuilt meanwhile.
   const isLinkingSkillsRef = useRef(false);
   const nextSessionToLinkRef = useRef<number | null>(null);
+  const [isLinkingSkills, setIsLinkingSkills] = useState<boolean>(false);
+  const [linkingSkillsFailed, setLinkingSkillsFailed] = useState<boolean>(false);
   const linkPendingSkills = useCallback(
     (sessionId: number) => {
       nextSessionToLinkRef.current = sessionId;
       if (isLinkingSkillsRef.current) return;
       isLinkingSkillsRef.current = true;
+      setIsLinkingSkills(true);
+      setLinkingSkillsFailed(false);
       const linkUntilNothingIsPending = async () => {
-        while (nextSessionToLinkRef.current !== null) {
-          const sessionToLink = nextSessionToLinkRef.current;
-          nextSessionToLinkRef.current = null;
-          try {
-            await ExperienceService.getInstance().linkSkills(sessionToLink);
-            setExploredExperiencesNotification(true);
-            await fetchExperiences();
-          } catch (error) {
-            // The next turn or the closing turn links them instead
-            console.error(new ChatError("Failed to link the skills of the experiences:", error));
+        try {
+          while (nextSessionToLinkRef.current !== null) {
+            const sessionToLink = nextSessionToLinkRef.current;
+            nextSessionToLinkRef.current = null;
+            try {
+              await ExperienceService.getInstance().linkSkills(sessionToLink);
+              setLinkingSkillsFailed(false);
+              setExploredExperiencesNotification(true);
+              await fetchExperiences();
+            } catch (error) {
+              // The next turn or retry links them instead
+              setLinkingSkillsFailed(true);
+              console.error(new ChatError("Failed to link the skills of the experiences:", error));
+            }
           }
+        } finally {
+          isLinkingSkillsRef.current = false;
+          setIsLinkingSkills(false);
         }
-        isLinkingSkillsRef.current = false;
       };
       void linkUntilNothingIsPending();
     },
     [fetchExperiences]
   );
+
+  const retryLinkPendingSkills = useCallback(() => {
+    if (activeSessionId !== null) {
+      linkPendingSkills(activeSessionId);
+    }
+  }, [activeSessionId, linkPendingSkills]);
+
+  useEffect(() => {
+    setDrawerIsLinkingSkills?.(isLinkingSkills);
+    return () => {
+      setDrawerIsLinkingSkills?.(false);
+    };
+  }, [isLinkingSkills, setDrawerIsLinkingSkills]);
+
+  const drawerHealAttemptedRef = useRef(false);
+  useEffect(() => {
+    if (!isDrawerOpen) {
+      drawerHealAttemptedRef.current = false;
+      return;
+    }
+    if (
+      activeSessionId !== null &&
+      !isLinkingSkillsRef.current &&
+      !drawerHealAttemptedRef.current &&
+      (experiences ?? []).some((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING)
+    ) {
+      drawerHealAttemptedRef.current = true;
+      linkPendingSkills(activeSessionId);
+    }
+  }, [isDrawerOpen, activeSessionId, experiences, linkPendingSkills]);
 
   const sendMessage = useCallback(
     async (userMessage: string, sessionId: number, displayMessage?: string) => {
@@ -582,6 +629,9 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
         handleOpenExperiencesDrawer={openExperiencesDrawer}
         removeMessageFromChat={removeMessageFromChat}
         addMessageToChat={addMessageToChat}
+        isLinkingSkills={isLinkingSkills}
+        linkingSkillsFailed={linkingSkillsFailed}
+        retryLinkPendingSkills={retryLinkPendingSkills}
       >
         {/* The "is-initialized" attribute helps make the component testable.
             When the component mounts, an initialization function runs, changing the state and causing a rerender.

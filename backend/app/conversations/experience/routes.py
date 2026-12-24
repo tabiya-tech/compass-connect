@@ -93,6 +93,11 @@ def add_experience_routes(conversation_router: APIRouter, authentication: Authen
                             linking takes; get the experiences afterwards to see the skills.""")
     async def _link_skills(session_id: Annotated[
         int, Path(description="The session id for the conversation history.", examples=[123])],
+                           experience_id: Annotated[
+                               str | None,
+                               Query(description="Optional experience ID or UUID to link. "
+                                                 "When omitted, all pending experiences are linked."),
+                           ] = None,
                            user_info: UserInfo = Depends(authentication.get_user_info()),
                            user_preferences_repository=Depends(get_user_preferences_repository),
                            skill_linker: ISkillLinker = Depends(get_configured_skill_linker),
@@ -112,7 +117,7 @@ def add_experience_routes(conversation_router: APIRouter, authentication: Authen
             # experience is linked to no skills.
             user_language_ctx_var.set(get_application_config().language_config.default_locale)
 
-            await service.link_pending_skills(session_id, skill_linker)
+            await service.link_pending_skills(session_id, skill_linker, experience_id=experience_id)
         except UnauthorizedSessionAccessError as e:
             logger.warning(str(e))
             raise HTTPException(status_code=HTTPStatus.FORBIDDEN, detail=NO_PERMISSION_FOR_SESSION) from e

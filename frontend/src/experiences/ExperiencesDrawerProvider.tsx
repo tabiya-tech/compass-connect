@@ -16,6 +16,8 @@ export interface ExperiencesDrawerContextType {
   conversationConductedAt: string | null;
   setConversationConductedAt: (value: string | null) => void;
   fetchExperiences: () => Promise<void>;
+  isLinkingSkills?: boolean;
+  setIsLinkingSkills?: (value: boolean) => void;
 }
 
 const defaultExperiencesDrawerContext: ExperiencesDrawerContextType = {
@@ -26,6 +28,8 @@ const defaultExperiencesDrawerContext: ExperiencesDrawerContextType = {
   conversationConductedAt: null,
   setConversationConductedAt: () => {},
   fetchExperiences: () => Promise.resolve(),
+  isLinkingSkills: false,
+  setIsLinkingSkills: () => {},
 };
 
 export const ExperiencesDrawerContext = createContext<ExperiencesDrawerContextType>(defaultExperiencesDrawerContext);
@@ -37,6 +41,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
   const [isLoading, setIsLoading] = useState(false);
   const [experiences, setExperiences] = useState<Experience[]>([]);
   const [conversationConductedAt, setConversationConductedAt] = useState<string | null>(null);
+  const [isLinkingSkills, setIsLinkingSkills] = useState(false);
 
   // Fetches can overlap, e.g. the one on load and the one after skills are linked. Only the latest one may
   // write, or an older response that arrives late would hide newer experiences.
@@ -87,6 +92,8 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
       conversationConductedAt,
       setConversationConductedAt,
       fetchExperiences,
+      isLinkingSkills,
+      setIsLinkingSkills,
     }),
     [
       openExperiencesDrawer,
@@ -95,6 +102,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
       experiences,
       conversationConductedAt,
       fetchExperiences,
+      isLinkingSkills,
     ]
   );
 
@@ -108,6 +116,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
         experiences={experiences}
         conversationConductedAt={conversationConductedAt}
         onExperiencesUpdated={fetchExperiences}
+        isLinkingSkills={isLinkingSkills}
       />
     </ExperiencesDrawerContext.Provider>
   );

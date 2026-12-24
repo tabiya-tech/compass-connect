@@ -9,7 +9,12 @@ from app.conversation_flows.state import (
     ConversationFlowState,
     next_experience_id,
 )
-from app.conversation_flows.state_updates import diff_flow_state, linked_skills_update
+from app.conversation_flows.state_updates import (
+    claim_skill_linking_update,
+    diff_flow_state,
+    linked_skills_update,
+    release_skill_linking_update,
+)
 from app.server_dependencies.database_collections import Collections
 
 
@@ -51,7 +56,7 @@ class TestDiffFlowState:
         # THEN expect a targeted update on CONVERSATION_FLOW_STATE
         assert actual_update is not None
         assert actual_update.collection == Collections.CONVERSATION_FLOW_STATE
-        assert actual_update.unset_fields == []
+        assert not actual_update.unset_fields
         assert actual_update.set_fields["turn_tracking"]["questions_used"] == 1
         assert actual_update.set_fields[f"experiences.{given_exp.uuid}.responsibilities"] == [
             "Cleaned seats", "Vacuumed floors"
@@ -66,6 +71,7 @@ class TestDiffFlowState:
         assert f"experiences.{given_exp.uuid}.top_skills" not in actual_update.set_fields
         assert f"experiences.{given_exp.uuid}.remaining_skills" not in actual_update.set_fields
         assert f"experiences.{given_exp.uuid}.normalized_title" not in actual_update.set_fields
+        assert f"experiences.{given_exp.uuid}.linking_started_at" not in actual_update.set_fields
 
     def test_emits_set_for_added_experience_and_unset_for_merged_experience(self):
         # GIVEN a flow state with one existing experience
@@ -118,8 +124,9 @@ class TestLinkedSkillsUpdate:
             "experiences.exp-uuid-1": {"$exists": True},
             "experiences.exp-uuid-1.skill_linking_status": {"$ne": "LINKED"},
         }
-        assert actual_update.unset_fields == []
+        assert not actual_update.unset_fields
         assert actual_update.set_fields["experiences.exp-uuid-1.skill_linking_status"] == "LINKED"
+        assert actual_update.set_fields["experiences.exp-uuid-1.linking_started_at"] is None
         assert actual_update.set_fields["experiences.exp-uuid-1.normalized_title"] == "Car Washer"
         assert len(actual_update.set_fields["experiences.exp-uuid-1.top_skills"]) == 1
         assert len(actual_update.set_fields["experiences.exp-uuid-1.remaining_skills"]) == 1
@@ -135,5 +142,61 @@ class TestLinkedSkillsUpdate:
             normalized_title=None,
         )
 
-        # THEN expect normalized_title not to be overwritten
+        # THEN expect normalized_title not to be overwritten and linking_started_at to be cleared
         assert "experiences.exp-uuid-2.normalized_title" not in actual_update.set_fields
+        assert actual_update.set_fields["experiences.exp-uuid-2.linking_started_at"] is None
+
+
+class TestSkillLinkingLeaseUpdates:
+    """Tests for claiming and releasing the in-flight background skill-linking lease."""
+
+    def test_claim_builds_guarded_update_for_missing_null_or_stale_lease(self):
+        # GIVEN a claim timestamp and a staleness cutoff
+        given_started_at = datetime(2026, 12, 24, 12, 5, tzinfo=timezone.utc)
+        given_stale_before = datetime(2026, 12, 24, 12, 3, tzinfo=timezone.utc)
+
+        # WHEN building the claim update
+        actual_update = claim_skill_linking_update(
+            "exp-uuid-1",
+            started_at=given_started_at,
+            stale_before=given_stale_before,
+        )
+
+        # THEN expect a guarded $set on linking_started_at and updated_at
+        assert actual_update.collection == Collections.CONVERSATION_FLOW_STATE
+        assert actual_update.set_fields == {
+            "experiences.exp-uuid-1.linking_started_at": given_started_at,
+            "updated_at": given_started_at,
+        }
+        assert actual_update.filter_conditions == {
+            "experiences.exp-uuid-1": {"$exists": True},
+            "experiences.exp-uuid-1.skill_linking_status": {"$ne": "LINKED"},
+            "$or": [
+                {"experiences.exp-uuid-1.linking_started_at": {"$exists": False}},
+                {"experiences.exp-uuid-1.linking_started_at": {"$eq": None}},
+                {"experiences.exp-uuid-1.linking_started_at": {"$lt": given_stale_before}},
+            ],
+        }
+
+    def test_release_clears_lease_only_when_started_at_matches(self):
+        # GIVEN the timestamp of a claimed lease
+        given_started_at = datetime(2026, 12, 24, 12, 5, tzinfo=timezone.utc)
+        given_now = datetime(2026, 12, 24, 12, 6, tzinfo=timezone.utc)
+
+        # WHEN building the release update
+        actual_update = release_skill_linking_update(
+            "exp-uuid-1",
+            started_at=given_started_at,
+            updated_at=given_now,
+        )
+
+        # THEN expect a guarded $set clearing linking_started_at only for that claim
+        assert actual_update.collection == Collections.CONVERSATION_FLOW_STATE
+        assert actual_update.set_fields == {
+            "experiences.exp-uuid-1.linking_started_at": None,
+            "updated_at": given_now,
+        }
+        assert actual_update.filter_conditions == {
+            "experiences.exp-uuid-1": {"$exists": True},
+            "experiences.exp-uuid-1.linking_started_at": {"$eq": given_started_at},
+        }

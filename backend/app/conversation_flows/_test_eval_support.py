@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from app.agent.agent_types import AgentInput, AgentOutput
+from app.application_state import StateUpdate
 from app.conversation_flows._test_agent_doubles import (
     FakeSkillLinker,
     InterviewerLLMFactory,
@@ -25,6 +26,7 @@ from app.conversation_flows._test_agent_doubles import (
 )
 from app.conversation_flows.config.loader import FlowBundle
 from app.conversation_flows.orchestrator import ConversationFlowOrchestrator
+from app.conversation_flows.skills import link_pending_experiences
 from app.conversation_flows.stages._test_fixtures import added, fake_extraction
 from app.conversation_flows.stages.interviewer import LLMInterviewer
 from app.conversation_flows.stages.planner import YamlFlowPlanner
@@ -38,6 +40,7 @@ from app.conversation_flows.state import (
 )
 from app.conversation_memory.conversation_memory_types import ConversationTurn
 from app.countries import Country
+from app.store._utils import apply_state_update_to_dict
 
 SESSION_ID = 1
 
@@ -223,6 +226,7 @@ class ScriptedInterview:  # pylint: disable=too-many-instance-attributes  # a dr
         await self._turn(AgentInput(message="", is_artificial=True))
         for _ in range(MAX_TURNS):
             if self.state.finished:
+                await self._link_pending_in_background()
                 return self
             directive = self.traces[-1].directive
             message, extraction = self.jobseeker.answer(directive, target_title=self._title_of(directive))
@@ -230,6 +234,24 @@ class ScriptedInterview:  # pylint: disable=too-many-instance-attributes  # a dr
             self.user_messages.append(message)
             await self._turn(AgentInput(message=message))
         raise AssertionError(f"the interview of '{self.jobseeker.id}' did not close within {MAX_TURNS} turns")
+
+    async def _link_pending_in_background(self) -> None:
+        """Simulate the frontend calling ``POST /experiences/link-skills`` for any pending experiences."""
+        if not self.state.pending_skill_experience_ids:
+            return
+
+        async def _apply_updates(_session_id: int, updates: list[StateUpdate]) -> None:
+            doc = self.state.to_document()
+            for update in updates:
+                apply_state_update_to_dict(doc, update)
+            self.state = ConversationFlowState.from_document(doc)
+
+        await link_pending_experiences(
+            self.state,
+            update_state=_apply_updates,
+            skill_linker=self.linker,
+            country_of_user=Country.KENYA,
+        )
 
     @property
     def actions(self) -> list[str]:
