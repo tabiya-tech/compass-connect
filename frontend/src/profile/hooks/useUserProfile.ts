@@ -293,8 +293,10 @@ export const useUserProfile = (): UseUserProfileResult => {
               pendingEntries.map(({ sessionId }) => ExperienceService.getInstance().linkSkills(sessionId))
             );
             results.forEach((result, index) => {
+              // A 204 does not mean that everything was linked, so let a later refresh retry what is still
+              // pending. The refresh below does not re-run this effect, so this cannot loop.
+              healedSessionKeysRef.current.delete(pendingEntries[index].healKey);
               if (result.status === "rejected") {
-                healedSessionKeysRef.current.delete(pendingEntries[index].healKey);
                 console.error(
                   `Failed to link pending skills for session ${pendingEntries[index].sessionId}:`,
                   result.reason

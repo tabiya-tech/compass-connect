@@ -431,6 +431,8 @@ const ExperiencesDrawer: React.FC<ExperiencesDrawerProps> = ({
                 </Typography>
                 {onRetryLinkSkills && (
                   <CustomLink
+                    component="button"
+                    type="button"
                     onClick={onRetryLinkSkills}
                     disableWhenOffline
                     data-testid={DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON}

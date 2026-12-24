@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
+from app.agent.skill_linker.linker import ISkillLinker
 from app.agent.welcome_agent import WelcomeAgent
 from app.channels.observability import ChannelOperation
 from app.channels.repository import ChannelStateRepository
@@ -15,6 +16,7 @@ from app.channels.service import ChannelGatewayService, ChannelUserNotFoundError
 from app.channels.types import Channel, IncomingMessage
 from app.context_vars import channel_ctx_var, channel_operation_ctx_var
 from app.conversations.constants import MAX_MESSAGE_LENGTH
+from app.conversations.experience.service import IExperienceService
 from app.conversations.service import ConversationAlreadyConcludedError, IConversationService
 from app.i18n.translation_service import t
 from app.conversations.types import ConversationMessage, ConversationMessageSender, ConversationMessageType, \
@@ -38,6 +40,8 @@ class _Setup:
     user_preferences: UserPreferenceRepository
     metrics_service: AsyncMock
     conversation_service: AsyncMock
+    experience_service: AsyncMock
+    skill_linker: AsyncMock
 
 
 @pytest.fixture(scope="function")
@@ -51,18 +55,23 @@ async def setup(in_memory_application_database: Awaitable[AsyncIOMotorDatabase],
     conversation_service = AsyncMock(spec=IConversationService)
     conversation_service.get_history_by_session_id.return_value = _response()
     conversation_service.send.return_value = _response(_compass_message("Compass reply"))
+    experience_service = AsyncMock(spec=IExperienceService)
+    skill_linker = AsyncMock(spec=ISkillLinker)
     plain_personal_data_service = AsyncMock(spec=IPlainPersonalDataService)
     plain_personal_data_service.get.return_value = None
     service = ChannelGatewayService(
         user_preferences_repository=user_preferences,
         user_preferences_service=UserPreferencesService(user_preferences, metrics_service),
         conversation_service=conversation_service,
+        experience_service=experience_service,
+        skill_linker=skill_linker,
         plain_personal_data_service=plain_personal_data_service,
         channel_state_repository=ChannelStateRepository(db),
         metrics_service=metrics_service,
         default_language=_DEFAULT_LANGUAGE,
     )
-    return _Setup(service, db, user_preferences, metrics_service, conversation_service)
+    return _Setup(service, db, user_preferences, metrics_service, conversation_service, experience_service,
+                  skill_linker)
 
 
 def _text(key: str, **kwargs) -> str:
@@ -84,8 +93,10 @@ def _bws_message(task_id: str = "0") -> ConversationMessage:
                                                        {"wa_id": "wa.c", "label": "Repairing machines"}]})
 
 
-def _response(*messages: ConversationMessage, completed: bool = False) -> ConversationResponse:
+def _response(*messages: ConversationMessage, completed: bool = False,
+              pending_skills: list[str] | None = None) -> ConversationResponse:
     return ConversationResponse(messages=list(messages), conversation_completed=completed,
+                                experiences_pending_skills=pending_skills or [],
                                 current_phase=ConversationPhaseResponse(
                                     percentage=0, phase=CurrentConversationPhaseResponse.INTRO))
 
@@ -331,6 +342,63 @@ class TestHandleSentMessage:
         # THEN the two turns ran one after the other
         assert s.conversation_service.send.await_count == 2
         assert actual_max_running == 1
+
+
+@pytest.mark.asyncio
+class TestLinkPendingSkills:
+    async def test_links_the_pending_skills_when_the_conversation_completes(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a Telegram user whose conversation started
+        _, given_session_id = await _initialize(s)
+        _started(s)
+        # AND a turn that completes the conversation, with an experience still waiting for its skills
+        s.conversation_service.send.return_value = _response(_compass_message("Goodbye"), completed=True,
+                                                             pending_skills=["exp_1"])
+
+        # WHEN the user sends the last text
+        actual_messages = await s.service.handle_sent_message(_message("100200300", text="That is all"))
+
+        # THEN the skills of the session are linked once, with the linker of the deployment
+        s.experience_service.link_pending_skills.assert_awaited_once_with(given_session_id, s.skill_linker)
+        # AND the bot gets the closing messages
+        assert [m.text for m in actual_messages] == ["Goodbye", _text("conversationCompleted")]
+
+    @pytest.mark.parametrize("given_completed, given_pending_skills", [
+        pytest.param(False, ["exp_1"], id="the conversation goes on"),
+        pytest.param(True, [], id="nothing is pending"),
+    ])
+    async def test_does_not_link_otherwise(self, setup: Awaitable[_Setup], given_completed: bool,
+                                           given_pending_skills: list[str]):
+        s = await setup
+        # GIVEN a Telegram user whose conversation started
+        await _initialize(s)
+        _started(s)
+        # AND a turn that does not both complete the conversation and leave skills pending
+        s.conversation_service.send.return_value = _response(_compass_message("Compass reply"),
+                                                             completed=given_completed,
+                                                             pending_skills=given_pending_skills)
+
+        # WHEN the user sends a text
+        await s.service.handle_sent_message(_message("100200300", text="I sell vegetables"))
+
+        # THEN no skills are linked
+        s.experience_service.link_pending_skills.assert_not_awaited()
+
+    async def test_user_gets_the_closing_message_when_linking_fails(self, setup: Awaitable[_Setup]):
+        s = await setup
+        # GIVEN a Telegram user whose last turn completes the conversation and leaves an experience pending
+        await _initialize(s)
+        _started(s)
+        s.conversation_service.send.return_value = _response(_compass_message("Goodbye"), completed=True,
+                                                             pending_skills=["exp_1"])
+        # AND linking the skills fails
+        s.experience_service.link_pending_skills.side_effect = RuntimeError("the state cannot be read")
+
+        # WHEN the user sends the last text
+        actual_messages = await s.service.handle_sent_message(_message("100200300", text="That is all"))
+
+        # THEN the bot still gets the closing messages, not an error
+        assert [m.text for m in actual_messages] == ["Goodbye", _text("conversationCompleted")]
 
 
 @pytest.mark.asyncio

@@ -5,16 +5,20 @@ from http import HTTPStatus
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
+from app.agent.skill_linker.linker import ISkillLinker
 from app.app_config import get_application_config
 from app.channels.repository import ChannelStateRepository
 from app.channels.service import ChannelGatewayService, ChannelUserNotFoundError, IChannelGatewayService
 from app.channels.types import CHANNEL_USER_ID_PATTERN, IncomingMessage, InitializeConversationRequest, \
     OutgoingMessage
 from app.constants.errors import HTTPErrorResponse
+from app.conversations.experience.get_experience_service import get_experience_service
+from app.conversations.experience.service import IExperienceService
 from app.conversations.routes import get_conversation_service
 from app.conversations.service import IConversationService
 from app.metrics.services.get_metrics_service import get_metrics_service
 from app.metrics.services.service import IMetricsService
+from app.server_dependencies.agent_director_dependencies import get_configured_skill_linker
 from app.server_dependencies.db_dependencies import CompassDBProvider
 from app.users.auth import ApiKeyAuth
 from app.users.get_user_preferences_repository import get_user_preferences_repository
@@ -48,6 +52,8 @@ async def get_channel_gateway_service(
         user_preferences_repository: IUserPreferenceRepository = Depends(get_user_preferences_repository),
         user_preferences_service: IUserPreferencesService = Depends(get_user_preferences_service),
         conversation_service: IConversationService = Depends(get_conversation_service),
+        experience_service: IExperienceService = Depends(get_experience_service),
+        skill_linker: ISkillLinker = Depends(get_configured_skill_linker),
         plain_personal_data_service: IPlainPersonalDataService = Depends(get_plain_personal_data_service),
         application_db: AsyncIOMotorDatabase = Depends(CompassDBProvider.get_application_db),
         metrics_service: IMetricsService = Depends(get_metrics_service),
@@ -57,6 +63,8 @@ async def get_channel_gateway_service(
         user_preferences_repository=user_preferences_repository,
         user_preferences_service=user_preferences_service,
         conversation_service=conversation_service,
+        experience_service=experience_service,
+        skill_linker=skill_linker,
         plain_personal_data_service=plain_personal_data_service,
         channel_state_repository=ChannelStateRepository(application_db),
         metrics_service=metrics_service,

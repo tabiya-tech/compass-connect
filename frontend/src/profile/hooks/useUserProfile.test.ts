@@ -388,4 +388,46 @@ describe("useUserProfile", () => {
       expect(result.current.profileData.skills).toHaveLength(2);
     });
   });
+
+  test("should heal the same experiences again on a later refresh when they are still pending after a successful request", async () => {
+    // GIVEN exp-1 is still pending after the first heal, and linked after the second one
+    const givenPendingSkills = {
+      workSkills: [],
+      educationSkills: [],
+      totalExperiences: 1,
+      exploredExperiences: 0,
+      experiences: [{ UUID: "exp-1" }],
+      sessionsPendingSkillLinking: [123],
+      pendingSkillLinkingBySession: { 123: ["exp-1"] },
+    };
+    const mockFetchSkills = fetchSkills as jest.Mock;
+    mockFetchSkills
+      .mockResolvedValueOnce(givenPendingSkills)
+      .mockResolvedValueOnce(givenPendingSkills)
+      .mockResolvedValueOnce(givenPendingSkills)
+      .mockResolvedValue({
+        ...givenPendingSkills,
+        workSkills: [{ UUID: "skill-1", preferredLabel: "Baking", description: "", altLabels: [], orderIndex: 0 }],
+        exploredExperiences: 1,
+        sessionsPendingSkillLinking: [],
+        pendingSkillLinkingBySession: {},
+      });
+    // AND the link request always succeeds
+    const linkSkillsSpy = jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(undefined);
+
+    // WHEN the hook is rendered and the first heal is done
+    const { result } = renderHook(() => useUserProfile());
+    await waitFor(() => expect(mockFetchSkills).toHaveBeenCalledTimes(2));
+    // THEN expect no other attempt before the next refresh
+    expect(linkSkillsSpy).toHaveBeenCalledTimes(1);
+
+    // WHEN the profile is refreshed
+    act(() => {
+      result.current.refreshProfileData();
+    });
+
+    // THEN expect the experiences to be healed again and the skills to be loaded
+    await waitFor(() => expect(result.current.profileData.skills).toHaveLength(1));
+    expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
+  });
 });

@@ -162,4 +162,91 @@ describe("ExperiencesDrawerProvider", () => {
     expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
     expect(actualContext.isLinkingSkills).toBe(false);
   });
+
+  describe("confirming that the skills were linked", () => {
+    const givenSessionId = 789;
+    const givenProcessedExperience: Experience = { ...mockExperiences[0], exploration_phase: DiveInPhase.PROCESSED };
+
+    const renderProvider = () => {
+      jest.spyOn(UserPreferencesStateService.getInstance(), "getActiveSessionId").mockReturnValue(givenSessionId);
+      jest.spyOn(ChatService.getInstance(), "getChatHistory").mockResolvedValue({
+        messages: [],
+        conversation_completed: true,
+        conversation_conducted_at: null,
+        experiences_explored: 1,
+        current_phase: { percentage: 100, phase: "ENDED", current: null, total: null },
+      } as never);
+      const context = {} as { current: ExperiencesDrawerContextType };
+      const Consumer = () => {
+        context.current = useExperiencesDrawer();
+        return null;
+      };
+      render(
+        <ExperiencesDrawerProvider>
+          <Consumer />
+        </ExperiencesDrawerProvider>
+      );
+      return context;
+    };
+
+    test("should report a failure when the refresh after linking fails, and recover on retry", async () => {
+      // GIVEN the link request succeeds
+      const linkSkillsSpy = jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(undefined);
+      // AND the refresh after it fails the first time only
+      jest
+        .spyOn(ExperienceService.getInstance(), "getExperiences")
+        .mockRejectedValueOnce(new Error("network error"))
+        .mockResolvedValue([givenProcessedExperience]);
+      const view = renderProvider();
+      const givenOnSuccess = jest.fn();
+
+      // WHEN the pending skills are linked
+      act(() => view.current.linkPendingSkills(givenSessionId, { onSuccess: givenOnSuccess }));
+
+      // THEN expect the linking to be reported as failed
+      await waitFor(() => expect(view.current.linkingSkillsFailed).toBe(true));
+      // AND expect onSuccess not to be called
+      expect(givenOnSuccess).not.toHaveBeenCalled();
+
+      // WHEN the user retries
+      act(() => view.current.retryLinkPendingSkills());
+
+      // THEN expect the failure to be cleared
+      await waitFor(() => expect(view.current.experiences).toEqual([givenProcessedExperience]));
+      await waitFor(() => expect(view.current.isLinkingSkills).toBe(false));
+      expect(view.current.linkingSkillsFailed).toBe(false);
+      expect(linkSkillsSpy).toHaveBeenCalledTimes(2);
+    });
+
+    test("should not report a failure when a newer fetch replaces the refresh after linking", async () => {
+      // GIVEN the link request succeeds
+      jest.spyOn(ExperienceService.getInstance(), "linkSkills").mockResolvedValue(undefined);
+      // AND fetches whose responses the test resolves
+      const resolvers: Array<(experiences: Experience[]) => void> = [];
+      jest
+        .spyOn(ExperienceService.getInstance(), "getExperiences")
+        .mockImplementation(() => new Promise<Experience[]>((resolve) => resolvers.push(resolve)));
+      const view = renderProvider();
+      const givenOnSuccess = jest.fn();
+      // AND the refresh after linking is still running
+      act(() => view.current.linkPendingSkills(givenSessionId, { onSuccess: givenOnSuccess }));
+      await waitFor(() => expect(resolvers).toHaveLength(1));
+
+      // WHEN another fetch starts, and both then answer that nothing is pending
+      let newerFetch!: Promise<void>;
+      act(() => {
+        newerFetch = view.current.fetchExperiences();
+      });
+      await act(async () => {
+        resolvers[0]([givenProcessedExperience]);
+        resolvers[1]([givenProcessedExperience]);
+        await newerFetch;
+      });
+
+      // THEN expect the linking to be confirmed
+      await waitFor(() => expect(givenOnSuccess).toHaveBeenCalledTimes(1));
+      expect(view.current.linkingSkillsFailed).toBe(false);
+      expect(console.error).not.toHaveBeenCalled();
+    });
+  });
 });

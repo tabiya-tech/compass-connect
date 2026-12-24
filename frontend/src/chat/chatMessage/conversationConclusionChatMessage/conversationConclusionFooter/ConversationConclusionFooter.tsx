@@ -150,6 +150,8 @@ const ConversationConclusionFooter: React.FC = () => {
               <span role="alert" data-testid={DATA_TEST_ID.LINKING_SKILLS_FAILED}>
                 {t("chat.chatMessage.conversationConclusionFooter.linkingSkillsFailed")}{" "}
                 <StyledCustomLink
+                  component="button"
+                  type="button"
                   onClick={retryLinkPendingSkills}
                   disableWhenOffline
                   data-testid={DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON}

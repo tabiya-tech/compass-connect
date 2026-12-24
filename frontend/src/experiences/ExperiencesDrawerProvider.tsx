@@ -62,6 +62,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
 
   // Fetches can overlap, e.g. the one on load and the one after skills are linked. Only the latest one may
   // write, or an older response that arrives late would hide newer experiences.
+  // An older one still returns its experiences to its caller. null means that the request failed.
   const latestFetchRef = useRef(0);
   const fetchExperiencesInternal = useCallback(
     async (sessionIdOverride?: number): Promise<Experience[] | null> => {
@@ -75,7 +76,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
       try {
         const experienceService = ExperienceService.getInstance();
         const data = await experienceService.getExperiences(activeSessionId);
-        if (!isLatest()) return null;
+        if (!isLatest()) return data;
         setExperiences(data);
 
         try {
@@ -147,16 +148,15 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
               if (isStaleSession()) continue;
 
               // POST /experiences/link-skills returns 204 even when an LLM linker call fails,
-              // leaving the experience in LINKING_RANKING. Detect that so the user can retry.
-              const stillHasLinkingExperiences = (refreshedExperiences ?? []).some(
-                (experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING
-              );
-              if (stillHasLinkingExperiences) {
-                setLinkingSkillsFailed(true);
-              } else {
-                setLinkingSkillsFailed(false);
-                onSuccess?.();
-              }
+              // leaving the experience in LINKING_RANKING. Only a refresh that succeeds and shows none left
+              // confirms the linking. Anything else is a failure, so the user can retry.
+              const isLinkingConfirmed =
+                refreshedExperiences !== null &&
+                !refreshedExperiences.some(
+                  (experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING
+                );
+              setLinkingSkillsFailed(!isLinkingConfirmed);
+              if (isLinkingConfirmed) onSuccess?.();
             } catch (error) {
               // The next turn or retry links them instead
               console.error(new ChatError("Failed to link the skills of the experiences:", error));

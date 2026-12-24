@@ -10,6 +10,7 @@ import uuid
 import weakref
 from abc import ABC, abstractmethod
 
+from app.agent.skill_linker.linker import ISkillLinker
 from app.agent.welcome_agent import WelcomeAgent
 from app.channels.bws_renderer import BwsRenderer, is_letter
 from app.channels.config import SLOW_TURN_THRESHOLD_SECONDS
@@ -21,6 +22,7 @@ from app.channels.types import Channel, IncomingMessage, OutgoingMessage
 from app.context_vars import client_id_ctx_var, session_id_ctx_var, user_id_ctx_var, user_language_ctx_var, \
     user_profile_context_var
 from app.conversations.constants import MAX_MESSAGE_LENGTH
+from app.conversations.experience.service import IExperienceService
 from app.conversations.service import ConversationAlreadyConcludedError, IConversationService
 from app.conversations.types import ConversationMessageType
 from app.i18n.translation_service import t
@@ -126,6 +128,8 @@ class ChannelGatewayService(IChannelGatewayService):
                  user_preferences_repository: IUserPreferenceRepository,
                  user_preferences_service: IUserPreferencesService,
                  conversation_service: IConversationService,
+                 experience_service: IExperienceService,
+                 skill_linker: ISkillLinker,
                  plain_personal_data_service: IPlainPersonalDataService,
                  channel_state_repository: IChannelStateRepository,
                  metrics_service: IMetricsService,
@@ -134,6 +138,8 @@ class ChannelGatewayService(IChannelGatewayService):
         self._user_preferences = user_preferences_repository
         self._user_preferences_service = user_preferences_service
         self._conversation_service = conversation_service
+        self._experience_service = experience_service
+        self._skill_linker = skill_linker
         self._plain_personal_data_service = plain_personal_data_service
         self._channel_state = channel_state_repository
         self._metrics_service = metrics_service
@@ -255,7 +261,20 @@ class ChannelGatewayService(IChannelGatewayService):
             await self._channel_state.save_pending_bws_answer(PendingBwsAnswer(session_id=session_id, task=open_task))
         else:
             await self._channel_state.delete_pending_bws_answer(session_id)
+        if response.conversation_completed and response.experiences_pending_skills:
+            await self._link_pending_skills(user_id, session_id)
         return self._renderer.render(response)
+
+    async def _link_pending_skills(self, user_id: str, session_id: int) -> None:
+        """
+        Link the experiences the conversation left without skills. The web app does it with a request of its own, a
+        channel has no client that can. A failure is only reported: the user still gets the closing message.
+        """
+        try:
+            await self._experience_service.link_pending_skills(session_id, self._skill_linker)
+        except Exception as e:  # pylint: disable=broad-except
+            capture_gateway_error(e)
+            self._logger.exception("Failed to link the pending skills of the user %s: %s", user_id, e)
 
     async def _is_new_conversation(self, user_id: str, session_id: int) -> bool:
         history = await self._conversation_service.get_history_by_session_id(user_id, session_id)

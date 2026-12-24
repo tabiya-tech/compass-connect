@@ -3,6 +3,7 @@ import "src/_test_utilities/consoleMock";
 
 import React from "react";
 import { render, screen } from "src/_test_utilities/test-utils";
+import userEvent from "@testing-library/user-event";
 import { mockBrowserIsOnLine } from "src/_test_utilities/mockBrowserIsOnline";
 import CustomLink from "src/theme/CustomLink/CustomLink";
 
@@ -60,6 +61,37 @@ describe("CustomLink", () => {
       const linkElement = screen.getByTestId(givenTestId);
       expect(linkElement).toHaveAttribute("aria-disabled", expectedState.toString());
     });
+  });
+
+  test("should be usable with the keyboard when rendered as a button, unless offline", async () => {
+    // GIVEN the user is online
+    mockBrowserIsOnLine(true);
+    // AND a link with only an onClick, rendered as a button
+    const givenOnClick = jest.fn();
+    render(
+      <CustomLink component="button" type="button" onClick={givenOnClick} disableWhenOffline>
+        Test Link
+      </CustomLink>
+    );
+    const actualButton = screen.getByRole("button", { name: "Test Link" });
+
+    // WHEN the user tabs to it and presses Enter, then Space
+    await userEvent.tab();
+    expect(actualButton).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard(" ");
+
+    // THEN expect it to be activated both times
+    expect(givenOnClick).toHaveBeenCalledTimes(2);
+
+    // WHEN the user goes offline
+    mockBrowserIsOnLine(false);
+
+    // THEN expect the button to be disabled
+    expect(actualButton).toBeDisabled();
+    // AND expect no errors or warnings to have occurred
+    expect(console.error).not.toHaveBeenCalled();
+    expect(console.warn).not.toHaveBeenCalled();
   });
 
   test("should render enable->disabled->enabled when online status changes", async () => {

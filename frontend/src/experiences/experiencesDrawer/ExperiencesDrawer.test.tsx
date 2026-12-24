@@ -956,6 +956,10 @@ describe("ExperiencesDrawer", () => {
 
       // THEN expect onRetryLinkSkills to be called
       expect(givenOnRetryLinkSkills).toHaveBeenCalledTimes(1);
+      // AND expect the control to be a native button, which the keyboard can reach
+      expect(screen.getByRole("button", { name: "Try again" })).toBe(
+        screen.getByTestId(DATA_TEST_ID.RETRY_LINKING_SKILLS_BUTTON)
+      );
     });
   });
 });

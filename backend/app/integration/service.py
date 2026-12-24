@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from app.agent.agent_director.abstract_agent_director import ConversationPhase
 from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import ApplicationStateStore
+from app.conversation_flows.projection import sync_linked_skills_to_explore_state
 from app.conversations.experience._types import ExperienceResponse
 from app.integration.firebase import IntegrationFirebase
 from app.integration.repository import ExternalUserRepository, DuplicateExternalUserError
@@ -206,6 +207,10 @@ class IntegrationService:
                 conversations.append(ConversationResults(session_id=session_id, conversation_completed=False,
                                                          conversation_conducted_at=None, experiences=[]))
                 continue
+            if state.conversation_flow_state is not None:
+                # skills linked after the last turn are only in the flow state; in memory only, nothing is saved
+                sync_linked_skills_to_explore_state(state.conversation_flow_state,
+                                                    state.explore_experiences_director_state)
             conversations.append(ConversationResults(
                 session_id=session_id,
                 conversation_completed=state.agent_director_state.current_phase == ConversationPhase.ENDED,
