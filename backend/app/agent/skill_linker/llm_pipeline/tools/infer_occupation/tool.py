@@ -2,14 +2,14 @@ import asyncio
 import logging
 import re
 import time
-from typing import Optional
+from typing import Awaitable, Optional
 
 from app.agent.experience.work_type import WorkType
 from app.context_vars import user_language_ctx_var
 from app.countries import Country
 from app.i18n.swahili_mapping import SwahiliMappingService
 from app.i18n.types import Locale
-from app.vector_search.esco_entities import OccupationSkillEntity
+from app.vector_search.esco_entities import OccupationEntity, OccupationSkillEntity
 from app.vector_search.esco_search_service import OccupationSkillSearchService, OccupationSearchService
 from app.vector_search.similarity_search_service import FilterSpec
 from ._contextualization_llm import _ContextualizationLLM
@@ -46,6 +46,8 @@ class InferOccupationTool:
         2.1 Search for the top_p occupations matching the experience title
         2.2 Search for the top_p occupations matching the contextual title
         3. Filter out the irrelevant occupations based on the responsibilities and keep the top_k most relevant ones
+        4. Load the associated skills of the top_k occupations only. Loading the skills of every candidate takes
+          enough memory to crash the backend.
         """
         start_time = time.time()
         last_time = time.time()
@@ -111,30 +113,22 @@ class InferOccupationTool:
         
         # create a task for each title
         # search for the top_p matching occupations for each title initially, and later filter out the irrelevant ones
-        tasks = [self._occupation_skill_search_service.search(query=title, k=top_p) for title in titles]
+        tasks = [(title, self._occupation_skill_search_service.search_occupations(query=title, k=top_p))
+                 for title in titles]
         if work_type == WorkType.UNSEEN_UNPAID or work_type is None:
             # get the UUIDs of the unseen occupations from the taxonomy domain
             unseen_occupations = await self._occupation_search_service.get_by_esco_code(code=re.compile("^I.*"))
             filter_spec = FilterSpec(UUID=[occupation.UUID for occupation in unseen_occupations])
-            unseen_tasks = [self._occupation_skill_search_service.search(query=title, k=top_p, filter_spec=filter_spec)
-                            for title in titles]
+            unseen_tasks = [
+                (f"{title} (unseen occupations)",
+                 self._occupation_skill_search_service.search_occupations(query=title, k=top_p, filter_spec=filter_spec))
+                for title in titles
+            ]
             tasks.extend(unseen_tasks)
 
-        # Use return_exceptions=True to handle individual task failures gracefully
-        list_of_occupation_list = await asyncio.gather(*tasks, return_exceptions=True)
-        
-        # Filter out exceptions and log them
-        valid_occupation_lists = []
-        for i, result in enumerate(list_of_occupation_list):
-            if isinstance(result, Exception):
-                _error = Exception(f"Failed to search occupations for title task {i}. Error: {str(result)}")
-                self._logger.exception(_error)
-            else:
-                valid_occupation_lists.append(result)
-        
-        # Build a list of unique occupations from the occupation skills based on their UUIDs
-        occupations_skills = flattern(valid_occupation_lists)
-        
+        found_occupations = await self._gather_successful(tasks, action="search the occupations for title")
+        candidate_occupations = _flatten_unique(found_occupations)
+
         self._logger.debug("Finding the top_p occupations for the contextualized titles took %.2f seconds",
                            time.time() - last_time)
         last_time = time.time()
@@ -143,36 +137,60 @@ class InferOccupationTool:
         occupation_ranker = _OccupationRanker()
         relevant_occupations_output = await occupation_ranker.execute(
             job_titles=list(titles),
-            occupations=[occupation_skill.occupation for occupation_skill in occupations_skills],
+            occupations=candidate_occupations,
             responsibilities=responsibilities,
             top_k=top_k
         )
         llm_stats.extend(relevant_occupations_output.llm_stats)
         relevant_occupations_uuids = {occupation.UUID for occupation in relevant_occupations_output.most_relevant}
-        relevant_occupations_skills = [occupation_skill for occupation_skill in occupations_skills if
-                                       occupation_skill.occupation.UUID in relevant_occupations_uuids]
-        
+        relevant_occupations = [occupation for occupation in candidate_occupations
+                                if occupation.UUID in relevant_occupations_uuids]
+        self._logger.debug("Filter out the irrelevant occupations took %.2f seconds", time.time() - last_time)
+        last_time = time.time()
+
+        # 4. Load the associated skills of the most relevant occupations only.
+        #    Each occupation is loaded in its own call, so that if one fails, the others keep their skills.
+        loaded_occupations_skills = await self._gather_successful(
+            [(occupation.preferredLabel,
+              self._occupation_skill_search_service.get_skills_of_occupations(occupations=[occupation]))
+             for occupation in relevant_occupations],
+            action="load the skills of occupation")
+        relevant_occupations_skills: list[OccupationSkillEntity] = [
+            occupation_skills for loaded in loaded_occupations_skills for occupation_skills in loaded]
+        self._logger.debug("Loading the skills of the relevant occupations took %.2f seconds", time.time() - last_time)
+
         result = InferOccupationToolOutput(
             contextual_titles=contextualization_response.contextual_titles,
             esco_occupations=relevant_occupations_skills,
             responsibilities=responsibilities,
             llm_stats=llm_stats
         )
-        self._logger.debug("Filter out the irrelevant occupations took %.2f seconds", time.time() - last_time)
         self._logger.info("Occupation inference took %.2f seconds in total", time.time() - start_time)
         return result
 
+    async def _gather_successful[T](self, tasks: list[tuple[str, Awaitable[T]]], *, action: str) -> list[T]:
+        """
+        Run the tasks concurrently and return the results of the ones that succeed, in order.
+        A failed task is logged and skipped, so that it does not fail the others.
+        :param tasks: The tasks to run, each with the name of what it works on, to identify it in the logs.
+        :param action: What the tasks do, for the logs.
+        """
+        results = await asyncio.gather(*(task for _, task in tasks), return_exceptions=True)
+        successful_results: list[T] = []
+        for (name, _), result in zip(tasks, results):
+            if isinstance(result, BaseException):
+                if not isinstance(result, Exception):
+                    raise result
+                self._logger.error("Failed to %s '%s'. Error: %s", action, name, result, exc_info=result)
+            else:
+                successful_results.append(result)
+        return successful_results
 
-def flattern(list_of_occupation_list: list[list[OccupationSkillEntity]]) -> list[OccupationSkillEntity]:
-    # Flatten the list of lists
-    flattened_results: list[OccupationSkillEntity] = [item for sublist in list_of_occupation_list for item in sublist]
 
-    # Filter out duplicates based on uuid
-    seen_uuids = set()
-    unique_results: list[OccupationSkillEntity] = []
-    for item in flattened_results:
-        if item.occupation.UUID not in seen_uuids:
-            seen_uuids.add(item.occupation.UUID)
-            unique_results.append(item)
-
-    return unique_results
+def _flatten_unique(occupation_lists: list[list[OccupationEntity]]) -> list[OccupationEntity]:
+    """Flatten the lists, keeping the first occurrence of each occupation based on its UUID."""
+    unique_occupations: dict[str, OccupationEntity] = {}
+    for occupations in occupation_lists:
+        for occupation in occupations:
+            unique_occupations.setdefault(occupation.UUID, occupation)
+    return list(unique_occupations.values())

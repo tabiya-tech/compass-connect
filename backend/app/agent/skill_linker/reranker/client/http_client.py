@@ -72,3 +72,6 @@ class LlmRerankerClient:
         except ValidationError as e:
             raise LlmRerankerServiceError(
                 f"LLM reranker response from {url} does not match {RerankSkillsResponse.__name__}: {e}") from e
+        except ValueError as e:
+            # The body is not JSON (JSONDecodeError), or not even text (UnicodeDecodeError)
+            raise LlmRerankerServiceError(f"LLM reranker response from {url} is not valid JSON: {e}") from e

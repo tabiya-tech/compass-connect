@@ -244,6 +244,7 @@ async def test_json_and_in_memory_stores_support_skill_linking_lease_filters(tem
                 given_exp.uuid,
                 started_at=given_t1,
                 stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_attempts=1,
             )],
         )
         # THEN the claim is rejected and the original lease stays intact
@@ -258,6 +259,7 @@ async def test_json_and_in_memory_stores_support_skill_linking_lease_filters(tem
                 given_exp.uuid,
                 started_at=given_t2,
                 stale_before=given_t2 - timedelta(seconds=LINKING_LEASE_SECONDS),
+                expected_attempts=1,
             )],
         )
         # THEN the claim succeeds with the new timestamp
@@ -454,6 +456,7 @@ async def test_json_and_in_memory_stores_fence_linked_skills_by_started_at_and_i
                 started_at=given_t1,
                 stale_before=given_t1 - timedelta(seconds=LINKING_LEASE_SECONDS),
                 expected_input_version=0,
+                expected_attempts=1,
             )],
         ) == [True]
 

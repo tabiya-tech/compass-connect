@@ -11,7 +11,7 @@ from app.agent.collect_experiences_agent import CollectExperiencesAgent
 from app.agent.experience._experience_summarizer import ExperienceSummarizer
 from app.agent.experience.experience_entity import ExperienceEntity
 from app.agent.experience.upgrade_experience import get_editable_experience
-from app.agent.skill_linker.linker import ISkillLinker
+from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse, SkillLinkerUnavailableError
 from app.agent.skill_linker.llm_pipeline import ExperiencePipelineConfig
 from app.agent.skill_linker.llm_pipeline import PipelineSkillLinker
 from app.agent.skill_explorer_agent import SkillsExplorerAgent, SkillsExplorerAgentState
@@ -397,19 +397,25 @@ class ExploreExperiencesAgentDirector(Agent):
                              current_experience: ExperienceEntity,
                              ) -> AgentOutput:
         start = time.time()
-        linker_result = await self._skill_linker.execute(
-            experience_title=current_experience.experience_title,
-            company_name=current_experience.company,
-            work_type=current_experience.work_type,
-            # Currently, the country of interest is the same as the user's country.
-            # In the future, we may want to change this so that each experience has its own country of interest,
-            # for example, if the user has worked in multiple countries.
-            country_of_interest=country_of_user,
-            responsibilities=current_experience.responsibilities.responsibilities,
-            location=current_experience.location,
-            timeline=current_experience.timeline,
-            questions_and_answers=current_experience.questions_and_answers,
-        )
+        try:
+            linker_result = await self._skill_linker.execute(
+                experience_title=current_experience.experience_title,
+                company_name=current_experience.company,
+                work_type=current_experience.work_type,
+                # Currently, the country of interest is the same as the user's country.
+                # In the future, we may want to change this so that each experience has its own country of interest,
+                # for example, if the user has worked in multiple countries.
+                country_of_interest=country_of_user,
+                responsibilities=current_experience.responsibilities.responsibilities,
+                location=current_experience.location,
+                timeline=current_experience.timeline,
+                questions_and_answers=current_experience.questions_and_answers,
+            )
+        except SkillLinkerUnavailableError as e:
+            # Do not break the conversation if the linker is unavailable, go on as if it had found no skills.
+            self.logger.error("Failed to link skills for experience title: '%s'. Error: %s",
+                              current_experience.experience_title, e, exc_info=e)
+            linker_result = SkillLinkerResponse(top_skills=[], remaining_skills=[], llm_stats=e.llm_stats)
         current_experience.top_skills = linker_result.top_skills
         current_experience.remaining_skills = linker_result.remaining_skills
         normalized_title = _select_normalized_title(

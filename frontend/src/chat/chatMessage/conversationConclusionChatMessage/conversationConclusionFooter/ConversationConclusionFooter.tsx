@@ -64,6 +64,7 @@ const ConversationConclusionFooter: React.FC = () => {
     setIsAccountConverted,
     isLinkingSkills,
     linkingSkillsFailed,
+    hasProcessedExperiences,
     retryLinkPendingSkills,
   } = useChatContext();
 
@@ -119,6 +120,21 @@ const ConversationConclusionFooter: React.FC = () => {
 
   const feedbackSubmitted = sessionHasFeedback || feedbackStatus === FeedbackStatus.SUBMITTED;
 
+  const skillsReportLink = (
+    <>
+      {t("chat.chatMessage.conversationConclusionFooter.youCanNow")}{" "}
+      <StyledCustomLink
+        onClick={handleOpenExperiencesDrawer}
+        disableWhenOffline
+        data-testid={DATA_TEST_ID.EXPERIENCES_DRAWER_BUTTON}
+      >
+        <BadgeOutlinedIcon />
+        {t("chat.chatMessage.conversationConclusionFooter.viewAndDownloadCv")}
+      </StyledCustomLink>{" "}
+      {t("chat.chatMessage.conversationConclusionFooter.here")}
+    </>
+  );
+
   return (
     <>
       <Box
@@ -159,20 +175,11 @@ const ConversationConclusionFooter: React.FC = () => {
                   {t("chat.chatMessage.conversationConclusionFooter.tryAgain")}
                 </StyledCustomLink>
               </span>{" "}
+              {/* The report can still be downloaded with the experiences that have their skills */}
+              {hasProcessedExperiences && <>{skillsReportLink} </>}
             </>
           ) : (
-            <>
-              {t("chat.chatMessage.conversationConclusionFooter.youCanNow")}{" "}
-              <StyledCustomLink
-                onClick={handleOpenExperiencesDrawer}
-                disableWhenOffline
-                data-testid={DATA_TEST_ID.EXPERIENCES_DRAWER_BUTTON}
-              >
-                <BadgeOutlinedIcon />
-                {t("chat.chatMessage.conversationConclusionFooter.viewAndDownloadCv")}
-              </StyledCustomLink>{" "}
-              {t("chat.chatMessage.conversationConclusionFooter.here")}
-            </>
+            skillsReportLink
           )}
           {/* Show anonymous user registration link if the user is anonymous and hasn't already converted */}
           {isAnonymous && !isAccountConverted && (

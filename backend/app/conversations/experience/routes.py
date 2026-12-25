@@ -92,8 +92,11 @@ def add_experience_routes(conversation_router: APIRouter, authentication: Authen
                             (``experiences_pending_skills`` of a conversation response). Runs for as long as the
                             linking takes and returns the linking status (``completed``, ``in_progress``, or
                             ``failed``) and counts; get the experiences afterwards to see the skills.""")
-    async def _link_skills(session_id: Annotated[
+    async def _link_skills(session_id: Annotated[  # pylint: disable=too-many-arguments
         int, Path(description="The session id for the conversation history.", examples=[123])],
+                           retry_exhausted: Annotated[bool, Query(
+                               description="Also link the experiences that used up their attempts. "
+                                           "Only for a retry the user asked for.")] = False,
                            user_info: UserInfo = Depends(authentication.get_user_info()),
                            user_preferences_repository=Depends(get_user_preferences_repository),
                            skill_linker: ISkillLinker = Depends(get_configured_skill_linker),
@@ -113,7 +116,8 @@ def add_experience_routes(conversation_router: APIRouter, authentication: Authen
             # experience is linked to no skills.
             user_language_ctx_var.set(get_application_config().language_config.default_locale)
 
-            result = await service.link_pending_skills(user_id, session_id, skill_linker)
+            result = await service.link_pending_skills(user_id, session_id, skill_linker,
+                                                       retry_exhausted=retry_exhausted)
             return LinkSkillsResponse.from_result(result)
         except UnauthorizedSessionAccessError as e:
             logger.warning(str(e))

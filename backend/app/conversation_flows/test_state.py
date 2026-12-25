@@ -7,7 +7,9 @@ from pydantic import TypeAdapter, ValidationError
 from app.agent.agent_types import LLMStats
 from app.conversation_flows.config.loader import FlowBundle, clear_spec_cache, load_flow_bundle
 from app.conversation_flows.state import (
+    LINKER_TIMEOUT_SECONDS,
     LINKING_LEASE_SECONDS,
+    MAX_LINKING_ATTEMPTS,
     AddExperienceCall,
     AddResponsibilitiesCall,
     CurrentTarget,
@@ -414,6 +416,29 @@ class TestConversationFlowStateTimestampsAndDocument:
         # WHEN reading pending_skill_experience_ids
         # THEN expect only the ready-and-unlinked experience
         assert given_state.pending_skill_experience_ids == ["exp_0"]
+
+    def test_exhausted_experiences_are_failed_and_not_pending(self, given_bundle: FlowBundle):
+        # GIVEN a pending experience that used up its attempts, and one whose last attempt is still running
+        given_state = ConversationFlowState.new(session_id=1, bundle=given_bundle)
+        given_state.experiences.extend([
+            ConversationFlowExperience(experience_id="exp_0", title="A", experience_type="WAGED",
+                                       skill_linking_status="PENDING", linking_attempts=MAX_LINKING_ATTEMPTS),
+            ConversationFlowExperience(experience_id="exp_1", title="B", experience_type="WAGED",
+                                       skill_linking_status="PENDING", linking_attempts=MAX_LINKING_ATTEMPTS,
+                                       linking_started_at=datetime.now(timezone.utc)),
+        ])
+
+        # WHEN reading which experiences are pending and which failed
+        # THEN expect only the one that is still being linked to be pending
+        assert given_state.pending_skill_experience_ids == ["exp_1"]
+        # AND expect the other one to have failed
+        assert given_state.failed_skill_experience_ids == ["exp_0"]
+
+    def test_linking_lease_outlives_the_linker_timeout(self):
+        # GIVEN the linker timeout and the lease
+        # WHEN comparing them
+        # THEN expect the lease to leave time to save the result before another worker can claim the experience
+        assert LINKING_LEASE_SECONDS > LINKER_TIMEOUT_SECONDS
 
     def test_to_document_and_from_document_round_trip_with_uuid_dict(self, given_bundle: FlowBundle):
         # GIVEN a populated state

@@ -8,6 +8,11 @@ import pytest
 from app.agent.agent_director.abstract_agent_director import ConversationPhase
 from app.agent.agent_types import AgentInput, AgentOutput, AgentType
 from app.application_state import ApplicationState, ApplicationStateManager
+from app.conversation_flows.state import (
+    MAX_LINKING_ATTEMPTS,
+    ConversationFlowExperience,
+    ConversationFlowState,
+)
 from app.conversation_memory.conversation_memory_types import ConversationContext, ConversationHistory, ConversationTurn
 from app.conversations.service import ConcurrentTurnError, ConversationService
 from app.metrics.application_state_metrics_recorder.recorder import ApplicationStateMetricsRecorder
@@ -17,10 +22,13 @@ GIVEN_SESSION_ID = 1
 GIVEN_USER_ID = "given-user"
 
 
-async def _a_store_with_a_flow_session() -> InMemoryApplicationStateStore:
+async def _a_store_with_a_flow_session(
+        *experiences: ConversationFlowExperience,
+) -> InMemoryApplicationStateStore:
     store = InMemoryApplicationStateStore()
     state = ApplicationState.new_state(session_id=GIVEN_SESSION_ID, conversation_flow_id="compass_lite")
     state.agent_director_state.current_phase = ConversationPhase.COUNSELING
+    state.conversation_flow_state.experiences.extend(experiences)
     await store.save_state(state)
     return store
 
@@ -28,7 +36,8 @@ async def _a_store_with_a_flow_session() -> InMemoryApplicationStateStore:
 def _a_service(store: InMemoryApplicationStateStore, *,
                summary: str,
                metrics_service: AsyncMock,
-               during_turn: Callable[[], Awaitable[object]] | None = None) -> ConversationService:
+               during_turn: Callable[[], Awaitable[object]] | None = None,
+               mutate_flow_state: Callable[[ConversationFlowState], None] | None = None) -> ConversationService:
     """A service whose turn uses one question and leaves ``summary`` as the summary of the conversation."""
     recorder = ApplicationStateMetricsRecorder(application_state_manager=ApplicationStateManager(store=store),
                                                metrics_service=metrics_service)
@@ -46,6 +55,8 @@ def _a_service(store: InMemoryApplicationStateStore, *,
             await during_turn()
         flow_state = agent_director.get_conversation_flow_agent().set_state.call_args.args[0]
         flow_state.turn_tracking.questions_used += 1
+        if mutate_flow_state is not None:
+            mutate_flow_state(flow_state)
         memory_manager.set_state.call_args.args[0].summary = summary
 
     agent_director.execute = execute
@@ -115,3 +126,29 @@ class TestSavingATurn:
         actual_state = await given_store.get_state(GIVEN_SESSION_ID)
         assert actual_state.conversation_memory_manager_state.summary != "failed turn"
         assert not given_metrics_service.mock_calls
+
+    async def test_editing_an_exhausted_experience_returns_it_as_pending_on_that_turn(
+            self, setup_application_config):  # pylint: disable=unused-argument
+        # GIVEN a session with a PENDING experience that has exhausted its automatic linking attempts
+        given_exp = ConversationFlowExperience(
+            experience_id="exp_0",
+            title="Washing cars",
+            experience_type="WAGED",
+            responsibilities=["Cleaned seats"],
+            skill_linking_status="PENDING",
+            linking_attempts=MAX_LINKING_ATTEMPTS,
+        )
+        given_store = await _a_store_with_a_flow_session(given_exp)
+
+        # WHEN a turn updates the experience's responsibilities
+        def _add_responsibility(flow_state: ConversationFlowState) -> None:
+            flow_state.experiences[0].responsibilities.append("Vacuumed floors")
+
+        actual_response = await _send(
+            _a_service(given_store, summary="updated exp", metrics_service=AsyncMock(),
+                       mutate_flow_state=_add_responsibility)
+        )
+
+        # THEN expect the turn response to report the experience as pending again, not failed
+        assert actual_response.experiences_pending_skills == [given_exp.experience_id]
+        assert actual_response.experiences_failed_skills == []

@@ -9,8 +9,8 @@ import { ChatError } from "src/error/commonErrors";
 import ChatService from "src/chat/ChatService/ChatService";
 
 export const LINK_SKILLS_POLL_INTERVAL_MS = 3000;
-// 65 * 3000ms = 195s, covering the backend LINKING_LEASE_SECONDS = 180 TTL with a 15s buffer.
-export const MAX_LINK_SKILLS_IN_PROGRESS_POLLS = 65;
+// 45 * 3000ms = 135s, covering the backend LINKING_LEASE_SECONDS = 120 TTL with a 15s buffer.
+export const MAX_LINK_SKILLS_IN_PROGRESS_POLLS = 45;
 
 const hasPendingSkillLinking = (experiences: Experience[]): boolean =>
   experiences.some((experience) => experience.exploration_phase === DiveInPhase.LINKING_RANKING);
@@ -62,6 +62,8 @@ const notifySessionSkillsLinked = (sessionId: number): void => {
 
 export interface LinkPendingSkillsOptions {
   onSuccess?: () => void;
+  // The user asked for it, so experiences that used up their automatic attempts are linked again too
+  isUserRetry?: boolean;
 }
 
 export interface ExperiencesDrawerContextType {
@@ -154,7 +156,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
   // leaves more while one runs gets a follow-up request once it is done, rather than being dropped. The
   // follow-up is for the session that asked last, which is another one if the profile was rebuilt meanwhile.
   const isLinkingSkillsRef = useRef(false);
-  const nextSessionToLinkRef = useRef<{ sessionId: number; onSuccess?: () => void } | null>(null);
+  const nextSessionToLinkRef = useRef<({ sessionId: number } & LinkPendingSkillsOptions) | null>(null);
   const sessionEpochRef = useRef(0);
   const activeSessionIdRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
@@ -180,7 +182,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
 
   const linkPendingSkills = useCallback(
     (sessionId: number, options?: LinkPendingSkillsOptions) => {
-      nextSessionToLinkRef.current = { sessionId, onSuccess: options?.onSuccess };
+      nextSessionToLinkRef.current = { sessionId, ...options };
       if (isLinkingSkillsRef.current) return;
       isLinkingSkillsRef.current = true;
       setIsLinkingSkills(true);
@@ -202,7 +204,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
       const linkUntilNothingIsPending = async () => {
         try {
           while (nextSessionToLinkRef.current !== null && isMountedRef.current) {
-            const { sessionId: sessionToLink, onSuccess } = nextSessionToLinkRef.current;
+            const { sessionId: sessionToLink, onSuccess, isUserRetry = false } = nextSessionToLinkRef.current;
             nextSessionToLinkRef.current = null;
             const epochAtStart = sessionEpochRef.current;
             const releaseSessionLinking = markSessionLinkingSkills(sessionToLink);
@@ -218,7 +220,10 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
             try {
               let pollCount = 0;
               while (!isStaleSession() && isMountedRef.current) {
-                const linkResult = await ExperienceService.getInstance().linkSkills(sessionToLink);
+                // Only the first request is the user's retry: the polls after it must not start more attempts
+                const linkResult = await ExperienceService.getInstance().linkSkills(sessionToLink, {
+                  retryExhausted: isUserRetry && pollCount === 0,
+                });
                 if (isStaleSession() || !isMountedRef.current) break;
 
                 const isIdleInProgress = linkResult.status === "in_progress" && linkResult.linked_count === 0;
@@ -275,7 +280,7 @@ export const ExperiencesDrawerProvider: React.FC<React.PropsWithChildren> = ({ c
   const retryLinkPendingSkills = useCallback(() => {
     const sessionId = activeSessionIdRef.current ?? UserPreferencesStateService.getInstance().getActiveSessionId();
     if (sessionId !== null) {
-      linkPendingSkills(sessionId);
+      linkPendingSkills(sessionId, { isUserRetry: true });
     }
   }, [linkPendingSkills]);
 

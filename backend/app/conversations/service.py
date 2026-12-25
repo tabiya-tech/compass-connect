@@ -13,7 +13,7 @@ from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import ApplicationState, StateConflictError
 from app.conversation_flows.projection import sync_linked_skills_to_explore_state
 from app.conversation_flows.state import ConversationFlowState
-from app.conversation_flows.state_updates import diff_flow_state
+from app.conversation_flows.state_updates import apply_flow_state_bookkeeping, diff_flow_state
 from app.conversation_memory.conversation_memory_manager import IConversationMemoryManager
 from app.conversations.reactions.repository import IReactionRepository
 from app.conversations.types import ConversationResponse
@@ -281,6 +281,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
             conversation_conducted_at=state.agent_director_state.conversation_conducted_at,
             experiences_explored=get_total_explored_experiences(state),
             experiences_pending_skills=_experiences_pending_skills(state),
+            experiences_failed_skills=_experiences_failed_skills(state),
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
 
@@ -301,6 +302,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
                     await self._application_state_metrics_recorder.update_state(state.session_id, [flow_update])
                 except StateConflictError as e:
                     raise ConcurrentTurnError(state.session_id) from e
+                apply_flow_state_bookkeeping(state.conversation_flow_state, flow_update)
         await self._application_state_metrics_recorder.save_state(state, user_id)
 
     async def get_history_by_session_id(self, user_id: str, session_id: int) -> ConversationResponse:
@@ -327,6 +329,7 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
             conversation_conducted_at=state.agent_director_state.conversation_conducted_at,
             experiences_explored=experiences_explored,
             experiences_pending_skills=_experiences_pending_skills(state),
+            experiences_failed_skills=_experiences_failed_skills(state),
             current_phase=get_current_conversation_phase_response(state, self._logger)
         )
 
@@ -413,7 +416,14 @@ class ConversationService(IConversationService):  # pylint: disable=too-many-ins
 
 
 def _experiences_pending_skills(state: ApplicationState) -> list[str]:
-    """The experiences ready for background skill linking that have not been linked yet."""
+    """The experiences that background skill linking still links without the user asking for it."""
     if state.conversation_flow_state is None:
         return []
     return state.conversation_flow_state.pending_skill_experience_ids
+
+
+def _experiences_failed_skills(state: ApplicationState) -> list[str]:
+    """The experiences that used up their linking attempts, and are only linked when the user asks for it."""
+    if state.conversation_flow_state is None:
+        return []
+    return state.conversation_flow_state.failed_skill_experience_ids

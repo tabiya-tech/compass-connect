@@ -19,8 +19,18 @@ from app.vector_search.esco_entities import SkillEntity
 from common_libs.time_utilities import get_now, mongo_date_to_datetime, truncate_microseconds
 
 EXPERIENCE_ID_PREFIX = "exp_"
-LINKING_LEASE_SECONDS = 180
-"""How long a background skill-linking claim stays active before another request may retry it."""
+LINKER_TIMEOUT_SECONDS = 100
+"""How long the skill linker may run on one experience in the background before the attempt counts as failed."""
+LINKING_LEASE_SECONDS = LINKER_TIMEOUT_SECONDS + 20
+"""
+How long a background skill-linking claim stays active before another request may retry it. Longer than the linker
+may run, so a worker can still save its result or release the lease before another one claims the experience.
+The frontend polls for longer than this: see ``MAX_LINK_SKILLS_IN_PROGRESS_POLLS``.
+"""
+MAX_LINKING_ATTEMPTS = 3
+"""
+How many times background skill linking is tried on the same inputs of an experience without the user asking for it.
+"""
 
 Phase = Literal["opener", "discovery", "breadth", "depth", "closing"]
 TargetKind = Literal["topic", "topic_follow_up", "experience", "unknown_type", "breadth", "closing"]
@@ -165,6 +175,11 @@ class ConversationFlowExperience(_StateModel):
     Background skill linking checks this version on claim and commit so a worker running on older
     inputs cannot claim or mark LINKED an experience that a turn updated or merged in place.
     """
+    linking_attempts: int = 0
+    """
+    How many times background skill linking claimed this experience with its current inputs. Counted by the claim
+    and not on failure, so an attempt that kills the process counts too. A turn that changes the inputs resets it.
+    """
     top_skills: list[SkillEntity] = Field(default_factory=list)
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
 
@@ -181,6 +196,11 @@ class ConversationFlowExperience(_StateModel):
         if started_at.tzinfo is None and now.tzinfo is not None:
             started_at = mongo_date_to_datetime(started_at)
         return started_at >= now - timedelta(seconds=lease_seconds)
+
+    def has_exhausted_linking_attempts(self, now: datetime, lease_seconds: int = LINKING_LEASE_SECONDS) -> bool:
+        """Return whether every background-linking attempt was used, and the last one is no longer running."""
+        return (self.linking_attempts >= MAX_LINKING_ATTEMPTS
+                and not self.has_active_linking_lease(now, lease_seconds=lease_seconds))
 
 
 class ConversationFlowState(_StateModel):
@@ -221,7 +241,7 @@ class ConversationFlowState(_StateModel):
 
     @property
     def pending_skill_experiences(self) -> list[ConversationFlowExperience]:
-        """Experiences waiting for background skill linking."""
+        """Experiences not linked in the background yet, including those that used up their attempts."""
         return [
             exp for exp in self.experiences
             if exp.skill_linking_status == "PENDING"
@@ -229,8 +249,17 @@ class ConversationFlowState(_StateModel):
 
     @property
     def pending_skill_experience_ids(self) -> list[str]:
-        """IDs of experiences ready for background skill linking that have not been linked yet."""
-        return [exp.experience_id for exp in self.pending_skill_experiences]
+        """IDs of experiences that background skill linking still links without the user asking for it."""
+        now = get_now()
+        return [exp.experience_id for exp in self.pending_skill_experiences
+                if not exp.has_exhausted_linking_attempts(now)]
+
+    @property
+    def failed_skill_experience_ids(self) -> list[str]:
+        """IDs of experiences that used up their linking attempts, and are only linked when the user asks for it."""
+        now = get_now()
+        return [exp.experience_id for exp in self.pending_skill_experiences
+                if exp.has_exhausted_linking_attempts(now)]
 
     def experiences_as_document(self) -> dict[str, dict[str, Any]]:
         """Serialize ``experiences`` as a ``uuid``-keyed dict for atomic per-field MongoDB updates."""

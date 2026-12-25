@@ -26,6 +26,7 @@ from evaluation_tests.skill_linker.skill_linker_under_test import ExperienceToLi
 
 HAHU_DATASET_REPOSITORY_ID = "tabiya/hahu_test"
 HAHU_DATASET_FILENAME = "redacted_hahu_test_with_id.csv"
+HAHU_DATASET_REVISION = "a200e0b5490fbe75f7fcef62eef51c21e3a14861"
 HAHU_SAMPLE_SIZE = 150
 HAHU_SAMPLE_SEED = 42
 CONCURRENT_SKILL_LINKINGS = 5
@@ -169,11 +170,12 @@ def load_hahu_test_cases() -> list[HahuSkillLinkerTestCase]:
     Load a random sample of the hahu test set, downloaded from Hugging Face if no local copy is given.
     """
     dataset_file = hf_hub_download(repo_id=HAHU_DATASET_REPOSITORY_ID, filename=HAHU_DATASET_FILENAME,
-                                   repo_type="dataset")
+                                   repo_type="dataset", revision=HAHU_DATASET_REVISION)
     with open(dataset_file, newline="", encoding="utf-8") as dataset:
         dataset_rows = [row for row in csv.DictReader(dataset)
                         if row["title"] and row["synthetic_query"] and row["esco_code"]]
-    sampled_rows = random.Random(HAHU_SAMPLE_SEED).sample(dataset_rows, k=min(HAHU_SAMPLE_SIZE, len(dataset_rows)))
+    sampled_rows = random.Random(HAHU_SAMPLE_SEED).sample(  # nosec B311 # reproducible sampling of test cases
+        dataset_rows, k=min(HAHU_SAMPLE_SIZE, len(dataset_rows)))
     return [HahuSkillLinkerTestCase(name=f"hahu_{row['ID']}",
                                     hahu_id=int(row["ID"]),
                                     given_experience_title=row["title"],

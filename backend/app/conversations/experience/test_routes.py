@@ -63,7 +63,7 @@ def _create_test_client_with_mocks(auth) -> TestClientWithMocks:
         async def get_deleted_experiences_by_session_id(self, session_id: int):
             raise NotImplementedError
 
-        async def link_pending_skills(self, user_id: str, session_id: int, skill_linker):
+        async def link_pending_skills(self, user_id: str, session_id: int, skill_linker, *, retry_exhausted: bool = False):
             raise NotImplementedError
 
         async def update_experience(self, user_id: str, session_id: int, experience_uuid: str, update_payload):
@@ -852,7 +852,26 @@ class TestLinkSkillsRoute:
         mocked_service.link_pending_skills.assert_awaited_once()
         assert mocked_service.link_pending_skills.await_args.args[0] == mocked_user.user_id
         assert mocked_service.link_pending_skills.await_args.args[1] == given_session_id
-        assert mocked_service.link_pending_skills.await_args.kwargs == {}
+        # AND expect experiences that used up their attempts not to be retried
+        assert mocked_service.link_pending_skills.await_args.kwargs == {"retry_exhausted": False}
+
+    @pytest.mark.asyncio
+    async def test_retries_exhausted_experiences_when_the_user_asks_for_it(
+            self, authenticated_client_with_mocks: TestClientWithMocks,
+            setup_application_config: ApplicationConfig):  # pylint: disable=unused-argument
+        client, mocked_service, mocked_preferences_repository, _ = authenticated_client_with_mocks
+        # GIVEN a session the user owns
+        given_session_id = get_random_session_id()
+        mocked_preferences_repository.get_user_preference_by_user_id = AsyncMock(
+            return_value=get_mock_user_preferences(given_session_id))
+        mocked_service.link_pending_skills = AsyncMock(return_value=LinkPendingResult(linked_uuids=("exp-1",)))
+
+        # WHEN the user asks to try again
+        response = client.post(f"/conversations/{given_session_id}/experiences/link-skills?retry_exhausted=true")
+
+        # THEN expect the service to be told to retry them
+        assert response.status_code == HTTPStatus.OK
+        assert mocked_service.link_pending_skills.await_args.kwargs == {"retry_exhausted": True}
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

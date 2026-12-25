@@ -2,17 +2,23 @@
 """Tests for the ``link_skills`` milestone: linking the harness's experiences through ``ISkillLinker``."""
 import asyncio
 from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.agent.agent_types import LLMStats
 from app.agent.experience.work_type import WorkType
 from app.agent.explore_experiences_agent_director import DiveInPhase
+from app.agent.skill_linker.classifier import ClassifierApiVersion
+from app.agent.skill_linker.classifier.client import ClassifierClient, ClassifierServiceError, ClassifierV2Response
+from app.agent.skill_linker.classifier.linker import ClassifierSkillLinker
+from app.agent.skill_linker.linker import SkillLinkerUnavailableError
 from app.application_state import ApplicationState, StateUpdate
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.skills import LinkPendingResult, link_experiences, link_pending_experiences
 from app.conversation_flows.stages._test_fixtures import SELF, UNPAID, WAGED, make_bundle, make_experience, make_state
-from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowState
+from app.conversation_flows.state import LINKING_LEASE_SECONDS, MAX_LINKING_ATTEMPTS, ConversationFlowState
 from app.conversation_flows.state_updates import diff_flow_state
 from app.countries import Country
 from app.server_dependencies.database_collections import Collections
@@ -119,6 +125,24 @@ class TestLinkExperiences:
         assert given_state.experiences[1].skills_linked is True
 
     @pytest.mark.asyncio
+    async def test_an_unavailable_linker_leaves_the_experience_unlinked_but_keeps_its_llm_stats(self):
+        # GIVEN a session with one experience and a linker that fails after making an LLM call
+        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_stats = [LLMStats(prompt_token_count=10, response_token_count=5, response_time_in_sec=0.2)]
+        given_linker = MagicMock()
+        given_linker.execute = AsyncMock(
+            side_effect=SkillLinkerUnavailableError("classifier down", llm_stats=given_stats)
+        )
+
+        # WHEN it is linked
+        actual_stats = await link_experiences(given_state, ["exp_0"],
+                                              skill_linker=given_linker, country_of_user=Country.KENYA)
+
+        # THEN expect the experience to stay unlinked while preserving the stats recorded before the failure
+        assert given_state.experiences[0].skills_linked is False
+        assert actual_stats == given_stats
+
+    @pytest.mark.asyncio
     async def test_an_experience_that_no_longer_exists_is_skipped(self):
         # GIVEN a session with one experience
         given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
@@ -188,6 +212,217 @@ class _UpdateRecorder:
         if exp_uuid is not None:
             return f"experiences.{exp_uuid}.{field}" in update.set_fields
         return any(key.endswith(f".{field}") for key in update.set_fields)
+
+
+async def _given_store_with_pending_experience() -> tuple[InMemoryApplicationStateStore, int]:
+    given_flow_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+    given_flow_state.experiences[0].skill_linking_status = "PENDING"
+    given_app_state = ApplicationState.new_state(session_id=given_flow_state.session_id)
+    given_app_state.conversation_flow_state = given_flow_state
+    given_store = InMemoryApplicationStateStore()
+    await given_store.save_state(given_app_state)
+    return given_store, given_flow_state.session_id
+
+
+async def _load_flow_state(store: InMemoryApplicationStateStore, session_id: int) -> ConversationFlowState:
+    return (await store.get_state(session_id)).conversation_flow_state
+
+
+class TestLinkingTimeoutAndAttempts:
+    """Tests for what bounds background linking: how long one attempt runs, and how many there are."""
+
+    @pytest.mark.asyncio
+    async def test_a_linker_that_exceeds_the_timeout_fails_and_releases_its_lease(self, caplog):
+        # GIVEN a pending experience and a linker that never answers
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
+
+        # WHEN it is linked with a short timeout
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_linker, country_of_user=Country.KENYA, linker_timeout_seconds=0.01)
+
+        # THEN expect it to be reported as failed, with the lease released for the next request
+        actual_experience = (await _load_flow_state(given_store, given_session_id)).experiences[0]
+        assert actual_result == LinkPendingResult(failed_uuids=(actual_experience.uuid,))
+        assert actual_experience.skill_linking_status == "PENDING"
+        assert actual_experience.linking_started_at is None
+        assert actual_experience.linking_attempts == 1
+        # AND expect the log to say which attempt it was and why it failed
+        assert "attempt 1 after 0.0s: TimeoutError()" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_logs_how_long_linking_took(self, caplog):
+        # GIVEN a pending experience
+        caplog.set_level("INFO")
+        given_store, given_session_id = await _given_store_with_pending_experience()
+
+        # WHEN it is linked
+        await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=FakeSkillLinker(), country_of_user=Country.KENYA)
+
+        # THEN expect the attempt to be logged when it starts, and its duration when it is done
+        assert "attempt 1 (limit without a user retry: 3)." in caplog.text
+        assert "1 top skills in background in 0.0s on attempt 1." in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_stops_calling_the_linker_after_the_last_attempt_and_starts_over_when_the_inputs_change(self):
+        # GIVEN a pending experience the linker always fails for
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_failing_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
+
+        # WHEN more requests than there are attempts try to link it
+        for _ in range(MAX_LINKING_ATTEMPTS + 2):
+            actual_result = await link_pending_experiences(
+                await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+                skill_linker=given_failing_linker, country_of_user=Country.KENYA)
+            # THEN expect every one of them to report it as failed
+            assert len(actual_result.failed_uuids) == 1
+
+        # AND expect the linker to have run only as often as allowed
+        assert len(given_failing_linker.calls) == MAX_LINKING_ATTEMPTS
+
+        # WHEN a turn changes the experience
+        given_before = await _load_flow_state(given_store, given_session_id)
+        given_after = given_before.snapshot()
+        given_after.experiences[0].responsibilities.append("Waxing cars")
+        await given_store.update_state(given_session_id, [diff_flow_state(given_before, given_after)])
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=FakeSkillLinker(), country_of_user=Country.KENYA)
+
+        # THEN expect it to be linked
+        assert len(actual_result.linked_uuids) == 1
+
+    @pytest.mark.asyncio
+    async def test_a_classifier_outage_is_a_failed_attempt_and_the_next_request_recovers(self):
+        # GIVEN a pending experience and a classifier that cannot be reached
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_client = MagicMock(spec=ClassifierClient)
+        given_client.classify_v2 = AsyncMock(side_effect=ClassifierServiceError("unreachable"))
+        given_linker = ClassifierSkillLinker(version=ClassifierApiVersion.V2, client=given_client)
+
+        # WHEN it is linked
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_linker, country_of_user=Country.KENYA)
+
+        # THEN expect a failed attempt, and not an experience linked to no skills
+        actual_experience = (await _load_flow_state(given_store, given_session_id)).experiences[0]
+        assert actual_result == LinkPendingResult(failed_uuids=(actual_experience.uuid,))
+        assert actual_experience.skill_linking_status == "PENDING"
+        assert actual_experience.linking_started_at is None
+        assert actual_experience.linking_attempts == 1
+
+        # WHEN the classifier is back for the next request
+        given_client.classify_v2 = AsyncMock(return_value=ClassifierV2Response.model_validate({"entities": [
+            {"entity_type": "skill", "surface_form": "", "span": {"start": 0, "end": 1}, "matches": [
+                {"entity_type": "skill", "similarity_score": 0.9,
+                 "entity": {"uuid": "wash", "preferred_label": "wash vehicles"}}]}]}))
+        await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_linker, country_of_user=Country.KENYA)
+
+        # THEN expect the experience to be linked to its skills
+        actual_experience = (await _load_flow_state(given_store, given_session_id)).experiences[0]
+        assert actual_experience.skill_linking_status == "LINKED"
+        assert [skill.preferredLabel for skill in actual_experience.top_skills] == ["wash vehicles"]
+
+    @pytest.mark.asyncio
+    async def test_a_user_retry_links_an_experience_that_used_up_its_attempts(self):
+        # GIVEN an experience that used up its attempts
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        for _ in range(MAX_LINKING_ATTEMPTS):
+            await link_pending_experiences(
+                await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+                skill_linker=FakeSkillLinker(fails_for=(WASHING_CARS,)), country_of_user=Country.KENYA)
+
+        # WHEN the user retries, and the linker still fails
+        given_failing_linker = FakeSkillLinker(fails_for=(WASHING_CARS,))
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_failing_linker, country_of_user=Country.KENYA, retry_exhausted=True)
+
+        # THEN expect one more attempt, which failed
+        assert len(given_failing_linker.calls) == 1
+        assert len(actual_result.failed_uuids) == 1
+
+        # WHEN the user retries again, and the linker works
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=FakeSkillLinker(), country_of_user=Country.KENYA, retry_exhausted=True)
+
+        # THEN expect the experience to be linked
+        assert len(actual_result.linked_uuids) == 1
+        assert (await _load_flow_state(given_store, given_session_id)).experiences[0].skill_linking_status == "LINKED"
+
+    @pytest.mark.asyncio
+    async def test_a_user_retry_does_not_start_a_second_attempt_while_one_is_running(self):
+        # GIVEN an experience whose last attempt is still running
+        given_now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        given_state = _given_state_with(make_experience(WASHING_CARS, WAGED))
+        given_state.experiences[0].skill_linking_status = "PENDING"
+        given_state.experiences[0].linking_attempts = MAX_LINKING_ATTEMPTS
+        given_state.experiences[0].linking_started_at = given_now - timedelta(seconds=30)
+        given_linker = FakeSkillLinker()
+
+        # WHEN the user retries
+        actual_result = await link_pending_experiences(
+            given_state, update_state=_UpdateRecorder(), skill_linker=given_linker, country_of_user=Country.KENYA,
+            now=given_now, retry_exhausted=True)
+
+        # THEN expect it to be reported as in progress, without another attempt
+        assert actual_result == LinkPendingResult(in_progress_uuids=(given_state.experiences[0].uuid,))
+        assert not given_linker.calls
+
+    @pytest.mark.asyncio
+    async def test_attempts_that_kill_the_process_count(self):
+        # GIVEN a pending experience
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+        # AND every attempt ends without any cleanup, as when the process is killed
+        for _ in range(MAX_LINKING_ATTEMPTS):
+            given_linker = FakeSkillLinker(hold=asyncio.Event(), expected_calls=2)
+            given_attempt = asyncio.create_task(link_pending_experiences(
+                await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+                skill_linker=given_linker, country_of_user=Country.KENYA, now=given_now))
+            while not given_linker.calls:
+                await asyncio.sleep(0)
+            given_attempt.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await given_attempt
+            given_now += timedelta(seconds=LINKING_LEASE_SECONDS + 1)
+
+        # WHEN the next request comes after the last lease expired
+        given_next_linker = FakeSkillLinker()
+        actual_result = await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=given_next_linker, country_of_user=Country.KENYA, now=given_now)
+
+        # THEN expect it to be reported as failed without running the linker again
+        assert len(actual_result.failed_uuids) == 1
+        assert not given_next_linker.calls
+
+    @pytest.mark.asyncio
+    async def test_a_request_that_loaded_the_state_before_another_attempt_cannot_claim(self):
+        # GIVEN a request that loaded the state before another one tried and failed
+        given_store, given_session_id = await _given_store_with_pending_experience()
+        given_stale_state = await _load_flow_state(given_store, given_session_id)
+        await link_pending_experiences(
+            await _load_flow_state(given_store, given_session_id), update_state=given_store.update_state,
+            skill_linker=FakeSkillLinker(fails_for=(WASHING_CARS,)), country_of_user=Country.KENYA)
+
+        # WHEN it tries to link the experience
+        given_linker = FakeSkillLinker()
+        actual_result = await link_pending_experiences(
+            given_stale_state, update_state=given_store.update_state,
+            skill_linker=given_linker, country_of_user=Country.KENYA)
+
+        # THEN expect the claim to be rejected, so that no attempt goes uncounted
+        assert len(actual_result.in_progress_uuids) == 1
+        assert not given_linker.calls
 
 
 class TestLinkPendingExperiences:

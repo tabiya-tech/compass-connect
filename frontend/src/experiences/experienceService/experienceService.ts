@@ -160,9 +160,13 @@ export default class ExperienceService {
    * (`experiences_pending_skills`). The request lasts as long as the linking does and returns
    * the linking status (`completed`, `in_progress`, or `failed`) and counts; fetch the
    * experiences afterwards to see the skills.
+   *
+   * Experiences that failed several times are reported as `failed` without being linked again, unless
+   * `retryExhausted` is set, which is only for a retry the user asked for.
    */
-  async linkSkills(sessionId: number): Promise<LinkSkillsResponse> {
-    const url = `${this.experiencesEndpointUrl}/${sessionId}/experiences/link-skills`;
+  async linkSkills(sessionId: number, { retryExhausted = false } = {}): Promise<LinkSkillsResponse> {
+    const query = retryExhausted ? "?retry_exhausted=true" : "";
+    const url = `${this.experiencesEndpointUrl}/${sessionId}/experiences/link-skills${query}`;
     const errorFactory = getRestAPIErrorFactory("ExperienceService", "linkSkills", "POST", url);
     const response = await customFetch(url, {
       method: "POST",

@@ -356,16 +356,16 @@ class TestExchangeRoute:
                                                                             action=HandoffAction.CREATE)
 
         # WHEN the frontend exchanges it, without credentials
-        actual = client.post("/handoff/exchange", json={"token": "abc"})
+        actual = client.post("/handoff/exchange", json={"token": "abc"})  # nosec B105 # test fixture
 
         # THEN it gets the custom token and the action
         assert actual.status_code == HTTPStatus.OK
-        assert actual.json() == {"custom_token": "custom-token", "action": "create"}
+        assert actual.json() == {"custom_token": "custom-token", "action": "create"}  # nosec B105 # test fixture
         mocked_service.exchange_link.assert_awaited_once_with("abc")
 
     def test_invalid_link_is_401(self, client: TestClient, mocked_service: AsyncMock):
         mocked_service.exchange_link.side_effect = InvalidHandoffLinkError()
-        actual = client.post("/handoff/exchange", json={"token": "abc"})
+        actual = client.post("/handoff/exchange", json={"token": "abc"})  # nosec B105 # test fixture
         assert actual.status_code == HTTPStatus.UNAUTHORIZED
 
     def test_missing_token_is_422(self, client: TestClient, mocked_service: AsyncMock):

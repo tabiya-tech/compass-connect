@@ -11,6 +11,7 @@ from app.agent.skill_linker.classifier.client import ClassifierClient, Classifie
     ClassifierV2Response
 from app.agent.skill_linker.classifier.linker import ClassifierSkillLinker
 from app.agent.skill_linker.classifier.overview_generator import ExperienceOverviewGenerator, ExperienceOverviewResult
+from app.agent.skill_linker.linker import SkillLinkerUnavailableError
 from app.agent.skill_linker.reranker import LlmRerankerServiceError, SkillReranker
 from app.countries import Country
 from app.vector_search.esco_entities import AssociatedSkillEntity, OccupationEntity, OccupationSkillEntity
@@ -96,18 +97,26 @@ class TestExecute:
         assert actual_response.title_candidates == ["baker"]
 
     @pytest.mark.asyncio
-    async def test_returns_empty_response_on_classifier_error(self):
+    async def test_raises_when_the_classifier_is_unavailable(self):
         # GIVEN a classifier that fails
+        given_error = ClassifierServiceError("boom")
         given_client = MagicMock(spec=ClassifierClient)
-        given_client.classify_v2 = AsyncMock(side_effect=ClassifierServiceError("boom"))
-        linker = ClassifierSkillLinker(version=ClassifierApiVersion.V2, client=given_client)
+        given_client.classify_v2 = AsyncMock(side_effect=given_error)
+        # AND an LLM call that was made before the classifier was called
+        given_llm_stats = [LLMStats(prompt_token_count=1, response_token_count=1, response_time_in_sec=0.1)]
+        given_overview_generator = MagicMock(spec=ExperienceOverviewGenerator)
+        given_overview_generator.execute = AsyncMock(
+            return_value=ExperienceOverviewResult(overview="A bakery", llm_stats=given_llm_stats))
+        linker = ClassifierSkillLinker(version=ClassifierApiVersion.V2, client=given_client,
+                                       overview_generator=given_overview_generator)
 
         # WHEN the linker is executed
-        actual_response = await _execute(linker)
-
-        # THEN no skills are returned and no exception is raised
-        assert actual_response.top_skills == []
-        assert actual_response.remaining_skills == []
+        # THEN an error is raised, so that the caller can tell it from an experience without skills
+        with pytest.raises(SkillLinkerUnavailableError) as actual_error:
+            await _execute(linker)
+        assert actual_error.value.__cause__ is given_error
+        # AND the error has the stats of the LLM call
+        assert actual_error.value.llm_stats == given_llm_stats
 
 
 class TestExecuteWithReranker:

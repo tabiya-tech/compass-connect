@@ -64,6 +64,11 @@ export const NOTIFICATION_MESSAGES_TEXT = {
   FAILED_TO_START_CONVERSATION: "chat.chat.notifications.startConversationFailed",
 } as const;
 
+// Asking to link experiences that used up their attempts does not start another one: the backend answers that they
+// failed, which offers the user to try again
+const hasExperiencesWithoutSkills = (response: ConversationResponse) =>
+  Boolean(response.experiences_pending_skills?.length || response.experiences_failed_skills?.length);
+
 interface ChatProps {
   showInactiveSessionAlert?: boolean;
   disableInactivityCheck?: boolean;
@@ -285,8 +290,9 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
   );
 
   const linkPendingSkills = useCallback(
-    (sessionId: number) => {
+    (sessionId: number, { isUserRetry = false } = {}) => {
       linkPendingSkillsInProvider(sessionId, {
+        isUserRetry,
         onSuccess: () => {
           if (activeSessionIdRef.current === sessionId) {
             setExploredExperiencesNotification(true);
@@ -301,7 +307,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
   const retryLinkPendingSkills = useCallback(() => {
     const sessionId = activeSessionIdRef.current;
     if (sessionId !== null) {
-      linkPendingSkills(sessionId);
+      linkPendingSkills(sessionId, { isUserRetry: true });
     }
   }, [linkPendingSkills]);
 
@@ -348,7 +354,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
           setExploredExperiencesNotification(true);
           await fetchExperiences();
         }
-        if (response.experiences_pending_skills?.length) {
+        if (hasExperiencesWithoutSkills(response)) {
           // Not awaited: the conversation goes on while the skills are linked
           linkPendingSkills(sessionId);
         }
@@ -477,7 +483,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
         });
 
         // A link request may have failed, or the page been reloaded while it ran: pick up where it left off
-        if (history.experiences_pending_skills?.length) {
+        if (hasExperiencesWithoutSkills(history)) {
           linkPendingSkills(sessionId);
         }
         return true;
@@ -592,6 +598,7 @@ export const Chat: React.FC<Readonly<ChatProps>> = ({
         addMessageToChat={addMessageToChat}
         isLinkingSkills={isLinkingSkills}
         linkingSkillsFailed={linkingSkillsFailed}
+        hasProcessedExperiences={exploredExperiencesCount.length > 0}
         retryLinkPendingSkills={retryLinkPendingSkills}
       >
         {/* The "is-initialized" attribute helps make the component testable.

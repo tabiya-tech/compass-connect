@@ -40,6 +40,7 @@ describe("ChatContext", () => {
       setIsAccountConverted,
       isLinkingSkills,
       linkingSkillsFailed,
+      hasProcessedExperiences,
       retryLinkPendingSkills,
     } = useChatContext();
 
@@ -76,6 +77,7 @@ describe("ChatContext", () => {
         <div data-testid="account-converted">{isAccountConverted.toString()}</div>
         <div data-testid="is-linking-skills">{isLinkingSkills.toString()}</div>
         <div data-testid="linking-skills-failed">{linkingSkillsFailed.toString()}</div>
+        <div data-testid="has-processed-experiences">{hasProcessedExperiences.toString()}</div>
       </div>
     );
   };
@@ -109,6 +111,7 @@ describe("ChatContext", () => {
         addMessageToChat={mockAddMessage}
         isLinkingSkills={true}
         linkingSkillsFailed={true}
+        hasProcessedExperiences={true}
         retryLinkPendingSkills={givenRetryLinkPendingSkills}
       >
         <TestComponent />
@@ -118,6 +121,7 @@ describe("ChatContext", () => {
     // THEN expect the context to expose the linking state
     expect(screen.getByTestId("is-linking-skills")).toHaveTextContent("true");
     expect(screen.getByTestId("linking-skills-failed")).toHaveTextContent("true");
+    expect(screen.getByTestId("has-processed-experiences")).toHaveTextContent("true");
 
     // WHEN retryLinkPendingSkills is invoked
     fireEvent.click(screen.getByText("Retry Linking"));

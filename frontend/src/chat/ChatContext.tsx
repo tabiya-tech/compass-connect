@@ -13,6 +13,7 @@ interface ChatContextType {
   setIsAccountConverted: (converted: boolean) => void;
   isLinkingSkills: boolean;
   linkingSkillsFailed: boolean;
+  hasProcessedExperiences: boolean;
   retryLinkPendingSkills: () => void;
 }
 
@@ -27,6 +28,7 @@ interface ChatProviderProps {
   addMessageToChat: (message: IChatMessage<any>) => void;
   isLinkingSkills?: boolean;
   linkingSkillsFailed?: boolean;
+  hasProcessedExperiences?: boolean;
   retryLinkPendingSkills?: () => void;
 }
 
@@ -37,6 +39,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
   addMessageToChat,
   isLinkingSkills = false,
   linkingSkillsFailed = false,
+  hasProcessedExperiences = false,
   retryLinkPendingSkills = noop,
 }) => {
   const [feedbackStatus, setFeedbackStatus] = useState<FeedbackStatus>(FeedbackStatus.NOT_STARTED);
@@ -56,6 +59,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
       },
       isLinkingSkills,
       linkingSkillsFailed,
+      hasProcessedExperiences,
       retryLinkPendingSkills,
     }),
     [
@@ -66,6 +70,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
       addMessageToChat,
       isLinkingSkills,
       linkingSkillsFailed,
+      hasProcessedExperiences,
       retryLinkPendingSkills,
     ]
   );

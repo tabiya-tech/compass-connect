@@ -37,6 +37,7 @@ interface StorybookWrapperProps {
   hasSubmittedCustomerSatisfactionRating?: boolean;
   isLinkingSkills?: boolean;
   linkingSkillsFailed?: boolean;
+  hasProcessedExperiences?: boolean;
 }
 
 // Create a wrapper component that provides the necessary context and mocked values
@@ -49,6 +50,7 @@ const StorybookWrapper = ({
   hasSubmittedCustomerSatisfactionRating = false,
   isLinkingSkills = false,
   linkingSkillsFailed = false,
+  hasProcessedExperiences = false,
 }: StorybookWrapperProps) => {
   // Mock the window object with our test data
   PersistentStorageService.setOverallFeedback(feedbackData);
@@ -112,6 +114,7 @@ const StorybookWrapper = ({
       addMessageToChat={() => {}}
       isLinkingSkills={isLinkingSkills}
       linkingSkillsFailed={linkingSkillsFailed}
+      hasProcessedExperiences={hasProcessedExperiences}
       retryLinkPendingSkills={() => {}}
     >
       <StoryContent />
@@ -286,6 +289,22 @@ export const LinkingSkillsFailed: Story = {
   decorators: [
     (Story) => (
       <StorybookWrapper linkingSkillsFailed={true}>
+        <Story />
+      </StorybookWrapper>
+    ),
+  ],
+};
+
+// Story: Linking skills failed for only some of the experiences
+export const LinkingSkillsFailedForSomeExperiences: Story = {
+  parameters: {
+    docs: {
+      description: "Shows the retry button and the Skills Report link when only some experiences have their skills",
+    },
+  },
+  decorators: [
+    (Story) => (
+      <StorybookWrapper linkingSkillsFailed={true} hasProcessedExperiences={true}>
         <Story />
       </StorybookWrapper>
     ),

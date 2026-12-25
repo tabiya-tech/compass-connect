@@ -10,6 +10,7 @@ from app.conversations.experience._types import UpdateExperienceRequest, SkillUp
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker, a_skill
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.stages._test_fixtures import WAGED, make_bundle, make_experience, make_state
+from app.conversation_flows.state import MAX_LINKING_ATTEMPTS
 from app.conversation_flows.state_updates import diff_flow_state
 from app.conversations.experience.service import ExperienceService, ExperienceNotFoundError
 from app.countries import Country
@@ -816,6 +817,27 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         # AND expect targeted update_state to have been called (claim + flow linked + explore updates), never save_state
         assert mock_metrics_recorder.update_state.await_count == 3
         mock_metrics_recorder.save_state.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("given_retry_exhausted, expected_calls", [(False, []), (True, [WASHING_CARS])])
+    async def test_links_an_exhausted_experience_only_when_asked_to(self, mock_metrics_recorder, mock_metrics_service,
+                                                                    given_retry_exhausted, expected_calls):
+        # GIVEN a session with an experience that used up its linking attempts
+        session_id = get_random_session_id()
+        given_state = _make_flow_app_state(session_id)
+        given_state.conversation_flow_state.experiences[0].linking_attempts = MAX_LINKING_ATTEMPTS
+        mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
+        mock_metrics_recorder.update_state = AsyncMock(return_value=[True])
+        given_linker = FakeSkillLinker()
+        service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
+                                    metrics_service=mock_metrics_service)
+
+        # WHEN background skill linking runs
+        await service.link_pending_skills(get_random_user_id(), session_id, given_linker,
+                                          retry_exhausted=given_retry_exhausted)
+
+        # THEN expect the linker to run only for a retry the user asked for
+        assert [call.experience_title for call in given_linker.calls] == expected_calls
 
     @pytest.mark.asyncio
     async def test_linking_persists_explore_state_and_records_explored_metric(self, mock_metrics_service):
