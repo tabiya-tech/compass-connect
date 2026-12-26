@@ -168,6 +168,40 @@ def same_experience_prompt(ground_truth: GroundTruthExperience, recorded_title: 
         they are two different pieces of work, even when they are similar in kind.""")
 
 
+def welcoming_prompt(message: str) -> str:
+    """Ask whether the opening message of an interview reads as a friendly welcome."""
+    return dedent(f"""\
+        You are checking the first message an interviewer sends to a young jobseeker on their phone.
+
+        The message:
+        ---
+        {message}
+        ---
+
+        Answer True only if it greets the person and sounds warm and natural, like a kind person
+        talking. Answer False if it has no greeting, or reads like a form or an official letter.""")
+
+
+def repeated_wording_prompt(question: str, *, previous_questions: list[str]) -> str:
+    """Ask whether a question is worded differently from the ones asked before it."""
+    asked = "\n".join(f"- {previous}" for previous in previous_questions)
+    return dedent(f"""\
+        You are checking whether an interviewer's next question sounds repetitive after the earlier ones.
+        Judge the wording, not the topic.
+
+        The questions already asked:
+        {asked}
+
+        The next question:
+        ---
+        {question}
+        ---
+
+        Answer True if it opens differently from the earlier questions and does not reuse their sentence
+        pattern. Answer False if it starts with the same clause as one of them, or is one of them with
+        only the details swapped.""")
+
+
 def language_prompt(message: str, *, language: str) -> str:
     """Ask whether a message the interviewer wrote is written in ``language`` and in nothing else."""
     return dedent(f"""\

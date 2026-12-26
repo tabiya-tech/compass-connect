@@ -17,6 +17,7 @@ from app.conversation_flows._test_doubles import (
     with_region_overrides,
 )
 from app.conversation_flows.state import CurrentTarget, DirectiveAction
+from app.conversation_flows.stages.planner import YamlFlowPlanner
 from app.conversation_flows.stages.prompts import interviewer_prompt
 
 SNAPSHOT_PATH = Path(__file__).parent / SNAPSHOTS_DIR_NAME / "interviewer_system_prompt_compass_lite_kenya_en.txt"
@@ -107,6 +108,17 @@ class TestBuildSystemPrompt:
         # THEN expect both limits to be stated, so the model is told what Stage 6 will enforce
         assert "at most 1 question" in actual_prompt
         assert "Never ask a question you have already asked" in actual_prompt
+
+    def test_asks_for_messages_that_do_not_sound_like_the_earlier_ones(self):
+        # GIVEN the bundled lite flow
+        given_bundle = load_bundle()
+
+        # WHEN the system prompt is built
+        actual_prompt = interviewer_prompt.build_system_prompt(given_bundle)
+
+        # THEN expect it to rule out repeating the wording of a message, and not only its question
+        assert "Do not start with the same words" in actual_prompt
+        assert "Do not reuse the sentence pattern" in actual_prompt
 
     def test_describes_every_move_the_planner_can_choose(self):
         # GIVEN the bundled lite flow
@@ -220,6 +232,49 @@ class TestBuildUserMessage:
 
         # THEN expect it to be told to say the same thing more simply rather than to move on
         assert "This is a rephrase" in actual_message
+
+    def test_asks_for_a_friendly_welcome_only_on_the_opening_move(self):
+        # GIVEN the opening move of the bundled lite flow, as the planner builds it
+        given_state = state_with_one_experience()
+        given_opener = YamlFlowPlanner(load_bundle()).plan_opener(given_state)
+
+        # WHEN the user message is built for it, and for a later move
+        actual_opening = interviewer_prompt.build_user_message(state=given_state, directive=given_opener,
+                                                               conversation=[])
+        actual_later = interviewer_prompt.build_user_message(state=given_state, directive=_depth_directive(),
+                                                             conversation=A_TRANSCRIPT)
+
+        # THEN expect only the opening one to be asked to greet the person
+        assert "friendly greeting" in actual_opening
+        assert "friendly greeting" not in actual_later
+
+    def test_asks_to_name_the_experience_when_the_interview_turns_to_it(self):
+        # GIVEN a session whose previous question was about something else
+        given_state = _given_state()
+        given_state.turn_tracking.attempts_on_current_target = 0
+
+        # WHEN the user message is built for a depth move
+        actual_message = interviewer_prompt.build_user_message(state=given_state,
+                                                               directive=_depth_directive(),
+                                                               conversation=A_TRANSCRIPT)
+
+        # THEN expect the model to be told to name the experience
+        assert "Name it clearly" in actual_message
+        assert "Carry on naturally" not in actual_message
+
+    def test_asks_not_to_introduce_the_experience_again_while_the_interview_stays_on_it(self):
+        # GIVEN a session whose previous question was about the same experience
+        given_state = _given_state()
+        given_state.turn_tracking.attempts_on_current_target = 1
+
+        # WHEN the user message is built for a depth move
+        actual_message = interviewer_prompt.build_user_message(state=given_state,
+                                                               directive=_depth_directive(),
+                                                               conversation=A_TRANSCRIPT)
+
+        # THEN expect the model to be told to carry on without introducing it again
+        assert "Carry on naturally" in actual_message
+        assert "Name it clearly" not in actual_message
 
     def test_lists_the_questions_already_asked(self):
         # GIVEN a session that has already asked a question
