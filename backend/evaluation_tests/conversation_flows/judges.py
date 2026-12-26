@@ -182,12 +182,14 @@ def welcoming_prompt(message: str) -> str:
         talking. Answer False if it has no greeting, or reads like a form or an official letter.""")
 
 
-def repeated_wording_prompt(question: str, *, previous_questions: list[str]) -> str:
-    """Ask whether a question is worded differently from the ones asked before it."""
+def repeated_wording_prompt(question: str, *, previous_questions: list[str], experience_title: str) -> str:
+    """Ask whether a follow-up about ``experience_title`` is worded differently from the questions before it."""
     asked = "\n".join(f"- {previous}" for previous in previous_questions)
     return dedent(f"""\
         You are checking whether an interviewer's next question sounds repetitive after the earlier ones.
         Judge the wording, not the topic.
+
+        The work they are all about: {experience_title}
 
         The questions already asked:
         {asked}
@@ -197,9 +199,10 @@ def repeated_wording_prompt(question: str, *, previous_questions: list[str]) -> 
         {question}
         ---
 
-        Answer True if it opens differently from the earlier questions and does not reuse their sentence
-        pattern. Answer False if it starts with the same clause as one of them, or is one of them with
-        only the details swapped.""")
+        Answer True if it opens differently from the earlier questions, does not reuse their sentence
+        pattern, and does not write out the full name of the work again. A short pointer to the work,
+        such as "the cars" or "there", is fine. Answer False if it starts with the same clause as one of
+        them, is one of them with only the details swapped, or writes out the full name of the work.""")
 
 
 def language_prompt(message: str, *, language: str) -> str:

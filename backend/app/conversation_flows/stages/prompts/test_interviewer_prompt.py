@@ -251,11 +251,11 @@ class TestBuildUserMessage:
     def test_asks_to_name_the_experience_when_the_interview_turns_to_it(self):
         # GIVEN a session whose previous question was about something else
         given_state = _given_state()
-        given_state.turn_tracking.attempts_on_current_target = 0
+        given_directive = _depth_directive(continues_experience=False)
 
         # WHEN the user message is built for a depth move
         actual_message = interviewer_prompt.build_user_message(state=given_state,
-                                                               directive=_depth_directive(),
+                                                               directive=given_directive,
                                                                conversation=A_TRANSCRIPT)
 
         # THEN expect the model to be told to name the experience
@@ -265,11 +265,11 @@ class TestBuildUserMessage:
     def test_asks_not_to_introduce_the_experience_again_while_the_interview_stays_on_it(self):
         # GIVEN a session whose previous question was about the same experience
         given_state = _given_state()
-        given_state.turn_tracking.attempts_on_current_target = 1
+        given_directive = _depth_directive(continues_experience=True)
 
         # WHEN the user message is built for a depth move
         actual_message = interviewer_prompt.build_user_message(state=given_state,
-                                                               directive=_depth_directive(),
+                                                               directive=given_directive,
                                                                conversation=A_TRANSCRIPT)
 
         # THEN expect the model to be told to carry on without introducing it again

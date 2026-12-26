@@ -39,7 +39,8 @@ _VARIETY = dedent("""\
       worked as ...", begin this one another way, such as with the question word itself.
     - Do not reuse the sentence pattern of an earlier message with only the details swapped.
     - When you stay on the same experience, do not write out its full name again. A short pointer in the person's
-      own words is enough, or none when the question is clear without it.
+      own words is enough, or none when the question is clear without it. A rule above that says to name the
+      experience is about the question that turns to it, not about the ones that follow.
 
     Get the variety from how you ask, not from remarks about the answer. The rules on how to write still apply.""")
 
@@ -222,10 +223,7 @@ def _render_target_experience(state: ConversationFlowState, directive: NextDirec
         return []
     lines = [f'- This move is about the experience "{experience.title}".']
     if directive.action == "ASK_DEPTH":
-        # The planner has already moved the tracking on to this move, so a count above zero means the
-        # question before it had the same target.
-        stays_on_experience = state.turn_tracking.attempts_on_current_target > 0
-        lines.append(_SAME_EXPERIENCE_GUIDANCE if stays_on_experience else _NEW_EXPERIENCE_GUIDANCE)
+        lines.append(_SAME_EXPERIENCE_GUIDANCE if directive.continues_experience else _NEW_EXPERIENCE_GUIDANCE)
     lines.append(_render_known_tasks(experience))
     return lines
 

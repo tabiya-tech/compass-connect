@@ -448,6 +448,8 @@ class NextDirective(_StateModel):
     reason: str
     """Machine-readable trace tag, e.g. ``topic_unasked``, ``reserve_deadline``, ``depth_sticky``."""
     target_experience_id: str | None = None
+    continues_experience: bool = False
+    """``True`` when the question before this move was about ``target_experience_id`` too, whatever it asked."""
 
 
 class PlanResult(_StateModel):

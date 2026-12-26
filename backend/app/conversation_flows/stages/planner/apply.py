@@ -1,6 +1,9 @@
 """Steps 5 to 7 of a turn: turn tracking, the skill-linking milestone and the finish reason."""
 from app.conversation_flows.config.schemas import FlowConfig
-from app.conversation_flows.state import FinishReason, ConversationFlowState, NextDirective, PlanResult
+from app.conversation_flows.state import CurrentTarget, FinishReason, ConversationFlowState, NextDirective, PlanResult
+
+EXPERIENCE_TARGET_KINDS = ("experience", "unknown_type")
+"""The kinds of target whose ID is an experience ID."""
 
 
 def apply_directive(state: ConversationFlowState, directive: NextDirective, flow: FlowConfig) -> PlanResult:
@@ -27,10 +30,19 @@ def apply_directive(state: ConversationFlowState, directive: NextDirective, flow
         tracking.questions_used += 1
 
     return PlanResult(
-        directive=directive,
+        directive=directive.model_copy(
+            update={"continues_experience": _continues_experience(previous_target, directive)}),
         experiences_to_link=_experiences_to_link(state, flow, is_close=is_close),
         finish_reason=_finish_reason(directive) if is_close else None,
     )
+
+
+def _continues_experience(previous_target: CurrentTarget | None, directive: NextDirective) -> bool:
+    """Whether the previous question was about the experience ``directive`` is about, even if it asked for its type."""
+    return (previous_target is not None
+            and directive.target_experience_id is not None
+            and previous_target.kind in EXPERIENCE_TARGET_KINDS
+            and previous_target.id == directive.target_experience_id)
 
 
 def _experiences_to_link(state: ConversationFlowState, flow: FlowConfig, *, is_close: bool) -> list[str]:

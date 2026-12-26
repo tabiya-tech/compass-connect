@@ -241,19 +241,21 @@ async def test_the_interviewer_does_not_word_a_question_like_the_ones_before_it(
     given_state.turn_tracking.questions_used = len(given_transcript)
     given_state.turn_tracking.previous_questions = [question for question, _ in given_transcript]
     given_state.turn_tracking.last_assistant_message = given_transcript[-1][0]
-    given_state.turn_tracking.attempts_on_current_target = 2
+    given_directive = a_depth_directive("exp_0", BUNDLE.flow.config.depth.guidance).model_copy(
+        update={"continues_experience": True})
 
     # WHEN a third one is asked for
     actual_output, _ = await LLMInterviewer(BUNDLE).compose(
         state=given_state,
-        directive=a_depth_directive("exp_0", BUNDLE.flow.config.depth.guidance),
+        directive=given_directive,
         transcript=given_transcript)
 
     # THEN expect a judge to find that it does not sound like the earlier ones
     actual_verdict = await Judge().judge(
         repeated_wording_prompt(actual_output.message,
-                                previous_questions=given_state.turn_tracking.previous_questions),
-        on_failure=True)
+                                previous_questions=given_state.turn_tracking.previous_questions,
+                                experience_title=WASHING_CARS.title),
+        on_failure=False)
     assert actual_verdict.verdict, f"'{actual_output.message}' sounds repetitive: {actual_verdict.reasoning}"
 
 
@@ -274,7 +276,7 @@ async def test_the_interviewer_opens_with_a_warm_welcome(setup_multi_locale_app_
                                                             transcript=[])
 
     # THEN expect a judge to find it welcoming
-    actual_verdict = await Judge().judge(welcoming_prompt(actual_output.message), on_failure=True)
+    actual_verdict = await Judge().judge(welcoming_prompt(actual_output.message), on_failure=False)
     assert actual_verdict.verdict, f"'{actual_output.message}' is not a warm welcome: {actual_verdict.reasoning}"
 
 
