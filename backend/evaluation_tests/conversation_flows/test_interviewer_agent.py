@@ -23,7 +23,7 @@ from app.conversation_flows.state import (
     ConversationFlowState,
     NextDirective,
 )
-from evaluation_tests.conversation_flows.judges import Judge, style_prompt
+from evaluation_tests.conversation_flows.judges import Judge, repeated_wording_prompt, style_prompt, welcoming_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -220,6 +220,62 @@ async def test_the_interviewer_does_not_ask_again_what_it_has_already_asked(setu
                                        state=given_state, flow=BUNDLE.flow.config)
     assert guardrails.REPEATED_QUESTION_VIOLATION not in actual_verdict.violations, \
         f"'{actual_output.message}' repeats one of {given_state.turn_tracking.previous_questions}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.evaluation_test("compass_lite_interviewer")
+async def test_the_interviewer_does_not_word_a_question_like_the_ones_before_it(setup_multi_locale_app_config):  # pylint: disable=unused-argument
+    """
+    GIVEN two questions in a row about one piece of work that opened with the same clause
+    WHEN the Interviewer is asked for a third about it
+    THEN expect a question that is worded differently.
+    """
+    # GIVEN a session that stays on one piece of work after two questions that sound alike
+    given_transcript = [
+        ("What work have you done for someone else for pay?", "I wash cars at a garage on Saturdays."),
+        ("When you were washing cars at the garage, how did you get the cars clean?", "I rinse them with a hose."),
+        ("When you were washing cars at the garage, how did you deal with customers?", "I greet them and take the keys."),
+    ]
+    given_state = ConversationFlowState.new(SESSION_ID, BUNDLE)
+    given_state.experiences.append(WASHING_CARS.model_copy(deep=True))
+    given_state.turn_tracking.questions_used = len(given_transcript)
+    given_state.turn_tracking.previous_questions = [question for question, _ in given_transcript]
+    given_state.turn_tracking.last_assistant_message = given_transcript[-1][0]
+    given_state.turn_tracking.attempts_on_current_target = 2
+
+    # WHEN a third one is asked for
+    actual_output, _ = await LLMInterviewer(BUNDLE).compose(
+        state=given_state,
+        directive=a_depth_directive("exp_0", BUNDLE.flow.config.depth.guidance),
+        transcript=given_transcript)
+
+    # THEN expect a judge to find that it does not sound like the earlier ones
+    actual_verdict = await Judge().judge(
+        repeated_wording_prompt(actual_output.message,
+                                previous_questions=given_state.turn_tracking.previous_questions),
+        on_failure=True)
+    assert actual_verdict.verdict, f"'{actual_output.message}' sounds repetitive: {actual_verdict.reasoning}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.evaluation_test("compass_lite_interviewer")
+async def test_the_interviewer_opens_with_a_warm_welcome(setup_multi_locale_app_config):  # pylint: disable=unused-argument
+    """
+    GIVEN a session in which nothing has been said yet
+    WHEN the Interviewer phrases the opening move
+    THEN expect a friendly welcome.
+    """
+    # GIVEN the opening move, and the state it is chosen in
+    given_opener = next(case for case in CASES if case.id == "opener")
+
+    # WHEN the Interviewer phrases it
+    actual_output, _ = await LLMInterviewer(BUNDLE).compose(state=ConversationFlowState.new(SESSION_ID, BUNDLE),
+                                                            directive=given_opener.directive,
+                                                            transcript=[])
+
+    # THEN expect a judge to find it welcoming
+    actual_verdict = await Judge().judge(welcoming_prompt(actual_output.message), on_failure=True)
+    assert actual_verdict.verdict, f"'{actual_output.message}' is not a warm welcome: {actual_verdict.reasoning}"
 
 
 @pytest.mark.asyncio

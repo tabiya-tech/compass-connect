@@ -29,6 +29,34 @@ _ROLE = dedent("""\
     Write your `reasoning` first: what the move asks for and how you will put it. Then write the
     `message`. Keep the reasoning short.""")
 
+_VARIETY = dedent("""\
+    # Do not sound repetitive
+
+    Your earlier messages are in the conversation and in the list of questions already asked. Read them before
+    you write. The new message must not look or sound like them, even when it asks about something new:
+
+    - Do not start with the same words or the same kind of clause as an earlier message. If one began "When you
+      worked as ...", begin this one another way, such as with the question word itself.
+    - Do not reuse the sentence pattern of an earlier message with only the details swapped.
+    - When you stay on the same experience, do not write out its full name again. A short pointer in the person's
+      own words is enough, or none when the question is clear without it.
+
+    Get the variety from how you ask, not from remarks about the answer. The rules on how to write still apply.""")
+
+_OPENING_GUIDANCE = (
+    "- This is the opening message: it welcomes the person and is the first thing they read from you. Start with a "
+    "short, friendly greeting. Then say what you would like to hear about, the way a kind person would say it face "
+    "to face, and not like a form or an official letter. Put the introduction in your own words, but keep "
+    "everything the question asks about. Ask nothing besides that question, not even how they are.")
+
+_SAME_EXPERIENCE_GUIDANCE = (
+    "- Your previous question was about this experience too, so the person knows which one you mean. Carry on "
+    "naturally: do not introduce it or write out its full name again.")
+
+_NEW_EXPERIENCE_GUIDANCE = (
+    "- Your previous question was not about this experience. Name it clearly, in the person's own words, so they "
+    "know what you are asking about now.")
+
 _ACTION_GUIDE_INTRO = dedent("""\
     # The moves
 
@@ -52,9 +80,9 @@ ACTION_GUIDE: dict[DirectiveAction, str] = {
         "Ask what other work the person has done, so the list of their experiences gets wider rather "
         "than deeper. Do not ask for detail about work already on the list."),
     "ASK_DEPTH": (
-        "Ask what the person actually did in one experience. Name that experience in their own words so "
-        "the question stands on its own, and ask about a part of the work the ledger does not cover yet. "
-        "One question about one thing."),
+        "Ask what the person actually did in one experience, about a part of the work the ledger does not "
+        "cover yet. Name the experience in their own words when you turn to it; while you stay on it, a "
+        "short pointer to it is enough. One question about one thing."),
     "CLOSE": (
         "End the conversation. Thank the person and close warmly. Do not ask anything: a closing message "
         "must contain no question."),
@@ -78,6 +106,7 @@ def build_system_prompt(bundle: FlowBundle) -> str:
         _render_additional_instructions(flow),
         _render_region(bundle.region_context.config),
         _render_guardrails(flow.effective_guardrails),
+        _VARIETY,
         _render_action_guide(),
     ]
     return "\n\n".join(section for section in sections if section)
@@ -179,6 +208,8 @@ def _render_directive(state: ConversationFlowState, directive: NextDirective) ->
         lines.append("- This is a rephrase: the person did not understand the previous question and asked "
                      "what it means. Say the same thing in simpler, more concrete words. Do not move on "
                      "to anything else.")
+    if directive.phase == "opener":
+        lines.append(_OPENING_GUIDANCE)
     lines.extend(_render_target_experience(state, directive))
     return "\n".join(lines)
 
@@ -190,6 +221,11 @@ def _render_target_experience(state: ConversationFlowState, directive: NextDirec
     if experience is None:
         return []
     lines = [f'- This move is about the experience "{experience.title}".']
+    if directive.action == "ASK_DEPTH":
+        # The planner has already moved the tracking on to this move, so a count above zero means the
+        # question before it had the same target.
+        stays_on_experience = state.turn_tracking.attempts_on_current_target > 0
+        lines.append(_SAME_EXPERIENCE_GUIDANCE if stays_on_experience else _NEW_EXPERIENCE_GUIDANCE)
     lines.append(_render_known_tasks(experience))
     return lines
 
@@ -204,7 +240,7 @@ def _render_known_tasks(experience: ConversationFlowExperience) -> str:
 def _render_previous_questions(state: ConversationFlowState) -> str:
     if not state.turn_tracking.previous_questions:
         return "# Questions already asked\n\n(none yet)"
-    lines = ["# Questions already asked", "", "Do not ask any of these again:", ""]
+    lines = ["# Questions already asked", "", "Do not ask any of these again, and do not copy how they are worded:", ""]
     lines.extend(f"- {question}" for question in state.turn_tracking.previous_questions)
     return "\n".join(lines)
 
