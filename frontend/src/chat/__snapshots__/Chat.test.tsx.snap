@@ -19,7 +19,7 @@ exports[`Chat render tests should render the Chat component with all its childre
         data-testid="chat-header-container-7413b63a-887b-4f41-b930-89e9770db12b"
       />
       <div
-        class="MuiBox-root css-nrtu2f"
+        class="MuiBox-root css-ssztpg"
         data-testid="chat-view-container-8f4e2b1a-9c3d-4a5e-b6f7-8a9b0c1d2e3f"
       >
         <div

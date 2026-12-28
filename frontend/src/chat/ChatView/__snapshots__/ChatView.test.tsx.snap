@@ -2,7 +2,7 @@
 
 exports[`ChatView should match snapshot with messages and quick replies 1`] = `
 <div
-  class="MuiBox-root css-nrtu2f"
+  class="MuiBox-root css-ssztpg"
   data-testid="chat-view-container-8f4e2b1a-9c3d-4a5e-b6f7-8a9b0c1d2e3f"
 >
   <div
