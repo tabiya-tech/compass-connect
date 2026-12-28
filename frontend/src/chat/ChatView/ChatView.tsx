@@ -20,6 +20,9 @@ const ChatViewContainer = styled(Box)(({ theme }) => ({
   flexDirection: "column",
   width: "100%",
   height: "100%",
+  // Let the chat shrink when siblings (e.g. the module handoff banner) share the column; otherwise the column
+  // overflows and the oldest messages are pushed out of reach.
+  minHeight: 0,
 }));
 
 export interface ChatViewProps {
