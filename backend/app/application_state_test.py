@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app.application_state import ApplicationState, ApplicationStateManager, ApplicationStateStore
+from app.conversation_flows.flow_selector import IConversationFlowSelector
 from app.countries import Country
 from app.users.generate_session_id import generate_new_session_id
 
@@ -117,17 +118,46 @@ class TestNewStateWithAConversationFlow:
         assert actual_state.conversation_flow_state.pinned.flow_hash
 
     @pytest.mark.asyncio
-    async def test_the_manager_creates_new_sessions_on_the_configured_flow(self):
-        # GIVEN a manager configured with the lite flow, and a session that does not exist yet
+    async def test_the_manager_creates_new_sessions_on_the_selected_flow(self):
+        # GIVEN a deployment that selects the lite flow for new sessions, and a session that does not exist yet
         given_session_id = generate_new_session_id()
         store = _StubStore(get_state_return=None)
+        given_selector = AsyncMock(spec=IConversationFlowSelector)
+        given_selector.select_flow_id.return_value = A_CONVERSATION_FLOW_ID
         manager = ApplicationStateManager(store=store,
                                           default_country_of_user=Country.KENYA,
-                                          conversation_flow_id=A_CONVERSATION_FLOW_ID)
+                                          conversation_flow_selector=given_selector)
 
         # WHEN the manager fetches the state
         actual_state = await manager.get_state(given_session_id)
 
-        # THEN expect the new session to run the configured flow
+        # THEN expect the flow to be selected for that session
+        given_selector.select_flow_id.assert_awaited_once_with(given_session_id)
+        # AND the new session to run it
         assert actual_state.agent_director_state.conversation_flow_id == A_CONVERSATION_FLOW_ID
         assert actual_state.conversation_flow_state is not None
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("given_started_flow_id, given_selected_flow_id", [
+        (None, A_CONVERSATION_FLOW_ID),
+        (A_CONVERSATION_FLOW_ID, None),
+    ], ids=["started on the legacy flow", "started on a conversation flow"])
+    async def test_a_session_that_has_started_keeps_its_flow(self, given_started_flow_id: str | None,
+                                                             given_selected_flow_id: str | None):
+        # GIVEN a session that has started on one flow
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=given_started_flow_id)
+        # AND a deployment that now selects another one for new sessions
+        given_selector = AsyncMock(spec=IConversationFlowSelector)
+        given_selector.select_flow_id.return_value = given_selected_flow_id
+        manager = ApplicationStateManager(store=_StubStore(get_state_return=given_state),
+                                          conversation_flow_selector=given_selector)
+
+        # WHEN the manager fetches the state
+        actual_state = await manager.get_state(given_session_id)
+
+        # THEN expect the session to still run the flow it started on
+        assert actual_state.agent_director_state.conversation_flow_id == given_started_flow_id
+        # AND no flow to be selected, so its user is not assigned an arm either
+        given_selector.select_flow_id.assert_not_awaited()

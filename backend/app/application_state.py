@@ -13,6 +13,7 @@ from app.agent.preference_elicitation_agent import PreferenceElicitationAgentSta
 from app.agent.recommender_advisor_agent import RecommenderAdvisorAgentState
 from app.app_config import DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
 from app.conversation_flows.config.loader import load_flow_bundle
+from app.conversation_flows.flow_selector import IConversationFlowSelector
 from app.conversation_flows.state import ConversationFlowState
 from app.conversation_memory.conversation_memory_types import ConversationMemoryManagerState
 from app.countries import Country
@@ -245,18 +246,18 @@ class ApplicationStateManager(IApplicationStateManager):
     def __init__(self, *,
                  store: ApplicationStateStore,
                  default_country_of_user: Country = Country.UNSPECIFIED,
-                 conversation_flow_id: Optional[str] = None,
+                 conversation_flow_selector: Optional[IConversationFlowSelector] = None,
                  conversation_flow_region_context_id: str = DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID):
         """
         :param store: Where the state is persisted.
         :param default_country_of_user: The country a new session is created for.
-        :param conversation_flow_id: The conversation flow a new session runs, or None for the legacy flow.
-            Typically `get_application_config().conversation_flow_id`.
+        :param conversation_flow_selector: Chooses the conversation flow a new session runs. Without it, every new
+            session runs the legacy flow.
         :param conversation_flow_region_context_id: The region context that flow runs with.
         """
         self._store = store
         self._default_country_of_user = default_country_of_user
-        self._conversation_flow_id = conversation_flow_id
+        self._conversation_flow_selector = conversation_flow_selector
         self._conversation_flow_region_context_id = conversation_flow_region_context_id
         self.logger = logging.getLogger(self.__class__.__name__)
 
@@ -269,10 +270,12 @@ class ApplicationStateManager(IApplicationStateManager):
             # When creating a new state, use the default country of the user
             # Eventually, we may want to use the country of the user from the user's profile, but for now, we just use the default.
             # The default country is typically deployment-specific
+            conversation_flow_id = (await self._conversation_flow_selector.select_flow_id(session_id)
+                                    if self._conversation_flow_selector is not None else None)
             state = ApplicationState.new_state(
                 session_id=session_id,
                 country_of_user=self._default_country_of_user,
-                conversation_flow_id=self._conversation_flow_id,
+                conversation_flow_id=conversation_flow_id,
                 conversation_flow_region_context_id=self._conversation_flow_region_context_id
             )
             logging.info("Creating a new application state for session ID %s", session_id)

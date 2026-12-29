@@ -60,7 +60,7 @@ assignment = await get_ab_testing_service().get_arm(
     "compass_experience",
     ABTestAttributes(user_id=user_id, session_id=session_id, signed_up_at=user_preferences.accepted_tc),
     fallback_arm="CLASSIC")
-if assignment.arm == "grid_s3_b_d3":
+if assignment.arm == "compass_lite":
     ...
 ```
 
@@ -106,12 +106,27 @@ The hook calls `GET /ab-tests/assignments?session_id=<active session>`, once per
 in every configured A/B test:
 
 ```json
-{"compass_experience": {"arm": "grid_s3_b_d3", "in_ab_test": true}}
+{"compass_experience": {"arm": "compass_lite", "in_ab_test": true}}
 ```
 
 `session_id` is optional: without it, session-based A/B tests give their default arm. A session the user does not own
 is a 403. With no A/B tests configured, the response is `{}`, and the hook gives the fallback, as it does on any
 error. `fallback_arm` is only used when the A/B test is not configured; when it is, its `default_arm` is used.
+
+## The `compass_experience` A/B test
+
+It compares the current flow with conversation flows such as Compass lite. `CLASSIC` runs the current flow, and every
+other arm is the id of a flow in `app/conversation_flows/specs/flows/`. While it is enabled, the backend does not start
+with any other arm. `app/conversation_flows/flow_selector.py` chooses the flow when a conversation is created, and the
+conversation keeps it.
+
+- Users outside the A/B test (not targeted, or assignment failed) run the current flow, whatever `default_arm` is.
+- When it is missing or disabled, new conversations run `BACKEND_CONVERSATION_FLOW_ID`, or the current flow if that is
+  not set. While it is enabled, `BACKEND_CONVERSATION_FLOW_ID` is not used.
+- Set `signed_up_after` to when it is turned on, or later. Data is tagged with the user's arm, not with the flow of the
+  conversation, so a user who already had a conversation on the current flow would be counted in the wrong arm.
+
+The modes and the standard config are in [Conversation Flow](../../../docs/customization/conversation-flow.md).
 
 ## Configuration
 
@@ -125,8 +140,7 @@ Set `BACKEND_AB_TESTS` to a JSON object of A/B test key to its config. Unset or 
     "default_arm": "CLASSIC",
     "arms": {
       "CLASSIC": 0.5,
-      "grid_s3_b_d3": 0.25,
-      "grid_s3_b_d6": 0.25
+      "compass_lite": 0.5
     },
     "bucket_version": 0,
     "targeting": {
