@@ -16,12 +16,13 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.ab_testing.config import parse_ab_tests_config
 from app.ab_testing.lifecycle import start_ab_testing, stop_ab_testing
 from app.app_config import ApplicationConfig, set_application_config
-from app.application_state import ApplicationStateManager
+from app.application_state import ApplicationState, ApplicationStateManager
 from app.context_vars import user_id_ctx_var
 from app.conversation_flows.flow_selector import CLASSIC_ARM, COMPASS_EXPERIENCE_AB_TEST_KEY
 from app.metrics.services.service import IMetricsService
 from app.server_dependencies import application_state_dependencies
 from app.server_dependencies.application_state_dependencies import get_application_state_manager
+from app.store.database_application_state_store import DatabaseApplicationStateStore
 from app.users.generate_session_id import generate_new_session_id
 from app.users.repositories import UserPreferenceRepository
 from app.users.sensitive_personal_data.types import SensitivePersonalDataRequirement
@@ -181,3 +182,20 @@ class TestFlowOfNewConversations:
 
             # THEN expect every conversation to still run the flow it started on
             assert {session_id: await _flow_id_of(manager, session_id) for session_id in started} == started
+
+    @pytest.mark.asyncio
+    async def test_two_requests_that_create_a_conversation_on_different_flows_leave_it_on_one(
+            self, application_db: AsyncIOMotorDatabase, start_deployment: DeploymentStarter):
+        # GIVEN a deployment and a user on Compass lite
+        manager = await start_deployment(ab_tests_env=_ab_tests_env())
+        await _given_user(application_db, signed_up_at=GIVEN_LAUNCH)
+        # AND a request that has created their conversation
+        given_session_id = generate_new_session_id()
+        assert await _flow_id_of(manager, given_session_id) == LITE_FLOW_ID
+
+        # WHEN a request that started at the same time, and failed to get the arm, saves the current flow after it
+        await DatabaseApplicationStateStore(application_db).save_state(
+            ApplicationState.new_state(session_id=given_session_id))
+
+        # THEN expect the conversation to still run Compass lite
+        assert await _flow_id_of(manager, given_session_id) == LITE_FLOW_ID

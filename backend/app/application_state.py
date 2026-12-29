@@ -280,6 +280,11 @@ class ApplicationStateManager(IApplicationStateManager):
             )
             logging.info("Creating a new application state for session ID %s", session_id)
             await self._store.save_state(state)
+        elif state.conversation_flow_state is not None:
+            # The flow state is only ever inserted, so it holds the flow the session started on. The id on the director
+            # can be overwritten when two requests create the session at once and select different flows (e.g. assigning
+            # an arm failed for one), or when a failed read made a session look new.
+            state.agent_director_state.conversation_flow_id = state.conversation_flow_state.pinned.flow_id
         return state
 
     async def save_state(self, state: ApplicationState):

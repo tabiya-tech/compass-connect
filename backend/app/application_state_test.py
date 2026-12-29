@@ -161,3 +161,21 @@ class TestNewStateWithAConversationFlow:
         assert actual_state.agent_director_state.conversation_flow_id == given_started_flow_id
         # AND no flow to be selected, so its user is not assigned an arm either
         given_selector.select_flow_id.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("given_overwritten_flow_id", [None, "compass_lite_breadth_first"])
+    async def test_a_session_whose_flow_id_was_overwritten_goes_back_to_the_flow_it_started_on(
+            self, given_overwritten_flow_id: str | None):
+        # GIVEN a session that started on a conversation flow
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        # AND whose flow id was overwritten, by a request that created the session at the same time
+        given_state.agent_director_state.conversation_flow_id = given_overwritten_flow_id
+        manager = ApplicationStateManager(store=_StubStore(get_state_return=given_state))
+
+        # WHEN the manager fetches the state
+        actual_state = await manager.get_state(given_session_id)
+
+        # THEN expect the session to run the flow it started on, the one its progress is for
+        assert actual_state.agent_director_state.conversation_flow_id == A_CONVERSATION_FLOW_ID

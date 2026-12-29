@@ -364,7 +364,8 @@ logger.info("LLM provider: %s, models: %s", application_config.llm_provider,
 ##################
 # Load the conversation flow, if this deployment runs one, so a bad spec fails the startup
 # instead of the first conversation. Unset means the legacy flow, which is the default.
-# The same for the flows of the compass_experience A/B test, which replaces it while it is enabled.
+# The same for the flows of the compass_experience A/B test. While it is enabled the flow above is not used, but it still
+# has to be valid: new conversations run it again as soon as the A/B test is turned off.
 #################
 if application_config.conversation_flow_id:
     _flow_bundle = load_flow_bundle(application_config.conversation_flow_id,

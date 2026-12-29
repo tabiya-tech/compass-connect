@@ -37,16 +37,18 @@ BACKEND_AB_TESTS={"compass_experience": {"enabled": true, "unit": "user", "defau
 
 - **`arms`**: each arm and its share of the users, adding up to 1. `CLASSIC` is the current flow. Any other arm is a flow
   ID. The backend does not start with an arm that is neither, and the log names it.
-- **`targeting.signed_up_after`**: only users who signed up at or after this time take part. Everyone else gets the
-  current flow and is left out of the comparison. Use the time you turn the test on, or later: a user who took part after
-  starting a conversation on the current flow would be counted in an arm they did not see.
+- **`targeting.signed_up_after`**: only users who signed up (accepted the terms) at or after this time take part. Everyone
+  else gets the current flow and is left out of the comparison. Use the time you turn the test on, or later: a user who
+  took part after starting a conversation on the current flow would be counted in an arm they did not see.
 - **`bucket_version`**: raise it to assign everyone again.
 
 If a user cannot be assigned, their conversation runs the current flow.
 
 To end the test, set `enabled` to `false`, or remove `compass_experience`. New conversations then use
-`BACKEND_CONVERSATION_FLOW_ID`, or the current flow if it is not set. The other settings are described in the
-[A/B testing README](../../backend/app/ab_testing/README.md#configuration).
+`BACKEND_CONVERSATION_FLOW_ID`, or the current flow if it is not set. If you set it while the test is on, it still has to
+be a valid flow ID, or the backend does not start.
+
+The other settings are described in the [A/B testing README](../../backend/app/ab_testing/README.md#configuration).
 
 ## Region Context
 
