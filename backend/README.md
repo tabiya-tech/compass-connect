@@ -652,6 +652,9 @@ Notes:
 - A session on a flow is interviewed, has its skills linked and gets a Skills Report, then goes straight to
   the farewell: **no preference elicitation, no matching and no recommendations**.
 - With the variable unset, nothing changes: every session runs the legacy flow.
+- While the `compass_experience` A/B test of `BACKEND_AB_TESTS` is enabled, `BACKEND_CONVERSATION_FLOW_ID` is not used: new
+  sessions run the flow of the user's arm. See
+  [app/ab_testing/README.md](app/ab_testing/README.md#the-compass_experience-ab-test).
 - **Upgrading from the `harness_*` names:** run `poetry run python scripts/migrations/migrate_harness_to_conversation_flow.py` as a dry run, then with `--apply`, to rename existing `harness_session_*` collections and `FLOW_HARNESS_AGENT` records.
 
 ## Development Workflow

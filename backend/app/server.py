@@ -58,6 +58,8 @@ from app.app_config import ApplicationConfig, LLMProvider, set_application_confi
     DEFAULT_HANDOFF_LINK_TTL_MINUTES, DEFAULT_SKILL_EXPLORER_MIN_QUESTIONS_BEFORE_FINISHING, \
     DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
 from app.conversation_flows.config.loader import load_flow_bundle
+from app.conversation_flows.flow_selector import COMPASS_EXPERIENCE_AB_TEST_KEY, is_compass_experience_enabled, \
+    validate_compass_experience_arms
 from app.version.utils import load_version_info
 from app.agent.config import ModelTier
 from app.agent.skill_linker.classifier import ClassifierApiVersion
@@ -362,6 +364,8 @@ logger.info("LLM provider: %s, models: %s", application_config.llm_provider,
 ##################
 # Load the conversation flow, if this deployment runs one, so a bad spec fails the startup
 # instead of the first conversation. Unset means the legacy flow, which is the default.
+# The same for the flows of the compass_experience A/B test. While it is enabled the flow above is not used, but it still
+# has to be valid: new conversations run it again as soon as the A/B test is turned off.
 #################
 if application_config.conversation_flow_id:
     _flow_bundle = load_flow_bundle(application_config.conversation_flow_id,
@@ -371,6 +375,12 @@ if application_config.conversation_flow_id:
                 _flow_bundle.experience_types.config.id, _flow_bundle.region_context.config.id)
 else:
     logger.info("Conversation flow: none, running the legacy flow.")
+
+validate_compass_experience_arms(application_config.ab_tests, application_config.conversation_flow_region_context_id)
+if is_compass_experience_enabled(application_config.ab_tests):
+    logger.info("Conversation flow: the A/B test %r is enabled, new conversations run the flow of the user's arm "
+                "instead: %s", COMPASS_EXPERIENCE_AB_TEST_KEY,
+                application_config.ab_tests[COMPASS_EXPERIENCE_AB_TEST_KEY].arms)
 
 ##################
 # Set up LLM tracing, after setting the application config, because the release and the

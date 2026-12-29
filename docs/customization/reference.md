@@ -41,3 +41,11 @@ Every setting, its environment variable and its page. With Docker, set the varia
 
 The other `analytics` settings (the GA4 and GTM account ids) are used by the [analytics setup script](analytics.md),
 not by the running application.
+
+These variables have no setting in `config/default.json`. Set them in the `.env`:
+
+| Variable in `.env` | Used by | Page |
+|---|---|---|
+| `BACKEND_CONVERSATION_FLOW_ID` | backend | [Conversation Flow](conversation-flow.md#one-flow-for-everyone) |
+| `BACKEND_AB_TESTS` | backend | [Conversation Flow](conversation-flow.md#ab-test) |
+| `BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID` | backend | [Conversation Flow](conversation-flow.md#region-context) |

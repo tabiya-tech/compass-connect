@@ -256,6 +256,8 @@ class ApplicationConfig(BaseModel):
     The id of the conversation flow (`app/conversation_flows/specs/flows/<id>.yaml`) every new session runs,
     e.g. "compass_lite". None, the default, runs the legacy flow: the experience collection, skills exploration,
     preference elicitation and recommendations of `ExploreExperiencesAgentDirector`, unchanged.
+    Not used while the `compass_experience` A/B test is enabled: new sessions then run the flow of the user's arm (see
+    `ConversationFlowSelector`).
     The flow is pinned per session when the session is created, so changing this does not move running sessions.
     Loaded from the BACKEND_CONVERSATION_FLOW_ID environment variable.
     """
@@ -263,7 +265,8 @@ class ApplicationConfig(BaseModel):
     conversation_flow_region_context_id: str = DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID
     """
     The id of the region context (`app/conversation_flows/specs/region_contexts/<id>.yaml`) the conversation flow
-    runs with: the locale, cultural framing and glossary of its prompts. Only used when conversation_flow_id is set.
+    runs with: the locale, cultural framing and glossary of its prompts. Only used when a conversation
+    flow runs: when conversation_flow_id is set, or in the `compass_experience` A/B test.
     Loaded from the BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID environment variable.
     """
 
