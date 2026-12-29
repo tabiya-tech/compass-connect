@@ -1,3 +1,4 @@
+# pylint: disable=missing-function-docstring  # test names describe each test
 """
 The flow of new conversations in the three modes, from the environment variables' values to the stored conversation,
 with GrowthBook and a real database.
@@ -92,6 +93,8 @@ async def _flow_id_of(manager: ApplicationStateManager, session_id: int) -> str 
 
 
 class TestFlowOfNewConversations:
+    """Tests for which flow a conversation runs, by mode and user."""
+
     @pytest.mark.asyncio
     async def test_the_current_flow_with_neither_variable_set(self, application_db: AsyncIOMotorDatabase,
                                                               start_deployment: DeploymentStarter):

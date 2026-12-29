@@ -1,3 +1,4 @@
+# pylint: disable=missing-function-docstring  # test names describe each test
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
@@ -66,6 +67,8 @@ def _request_of_the_user() -> Iterator[None]:
 
 
 class TestSelectFlowIdWithTheABTestOff:
+    """Tests for modes 1 and 2: the flow of the deployment, for everyone."""
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize("given_ab_tests", [{}, _another_ab_test(), _compass_experience(enabled=False)],
                              ids=["no A/B tests", "only another A/B test", "A/B test disabled"])
@@ -90,6 +93,8 @@ class TestSelectFlowIdWithTheABTestOff:
 # BACKEND_CONVERSATION_FLOW_ID set to a flow that is not an arm, so using it by mistake shows
 @pytest.mark.parametrize("given_conversation_flow_id", [None, OTHER_FLOW_ID])
 class TestSelectFlowIdWithTheABTestOn:
+    """Tests for mode 3: the flow of the user's arm."""
+
     @pytest.mark.asyncio
     @pytest.mark.parametrize("given_arm, expected_flow_id", [(CLASSIC_ARM, None), (LITE_FLOW_ID, LITE_FLOW_ID)])
     async def test_a_participant_gets_the_flow_of_their_arm(self, ab_testing_service: AsyncMock,
@@ -183,6 +188,8 @@ class TestSelectFlowIdWithTheABTestOn:
 
 
 class TestValidateCompassExperienceArms:
+    """Tests for refusing to start with an arm no conversation could run."""
+
     @pytest.mark.parametrize("given_ab_tests", [
         {},
         _another_ab_test(),
