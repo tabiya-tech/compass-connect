@@ -1,4 +1,5 @@
 import { EnvError } from "./error/commonErrors";
+import { NEUTRAL_PRODUCT_NAME } from "./branding/neutralBranding";
 
 export enum EnvVariables {
   FIREBASE_AUTH_DOMAIN = "FIREBASE_AUTH_DOMAIN",
@@ -36,6 +37,7 @@ export enum EnvVariables {
   FRONTEND_FAVICON_URL = "FRONTEND_FAVICON_URL",
   FRONTEND_APP_ICON_URL = "FRONTEND_APP_ICON_URL",
   FRONTEND_CHAT_AVATAR_URL = "FRONTEND_CHAT_AVATAR_URL",
+  FRONTEND_CONTACT_EMAIL = "FRONTEND_CONTACT_EMAIL",
   FRONTEND_THEME_CSS_VARIABLES = "FRONTEND_THEME_CSS_VARIABLES",
   FRONTEND_SKILLS_REPORT_OUTPUT_CONFIG = "FRONTEND_SKILLS_REPORT_OUTPUT_CONFIG",
   FRONTEND_GTM_CONTAINER_ID = "FRONTEND_GTM_CONTAINER_ID",
@@ -372,8 +374,8 @@ export const getDefaultLocale = () => {
 export const getProductName = () => {
   const envAppName = getEnv(EnvVariables.GLOBAL_PRODUCT_NAME);
   if (!envAppName) {
-    console.warn("Product name not set, keeping the default");
-    return "Njila";
+    console.warn("Product name not set, using the neutral default");
+    return NEUTRAL_PRODUCT_NAME;
   }
 
   return envAppName;
@@ -454,6 +456,21 @@ export const getFaviconUrl = () => getEnv(EnvVariables.FRONTEND_FAVICON_URL);
 export const getAppIconUrl = () => getEnv(EnvVariables.FRONTEND_APP_ICON_URL);
 
 export const getChatAvatarUrl = () => getEnv(EnvVariables.FRONTEND_CHAT_AVATAR_URL);
+
+/**
+ * Returns the link of the footer's Contact entry, built from `FRONTEND_CONTACT_EMAIL`.
+ *
+ * An email address becomes a `mailto:` link; a value that already is a link (`mailto:`, `http://` or `https://`) is
+ * used as it is. Returns an empty string when no contact is configured, so the Contact entry can be hidden rather than
+ * pointing to another deployment's contact.
+ */
+export const getContactHref = (): string => {
+  const contact = getEnv(EnvVariables.FRONTEND_CONTACT_EMAIL).trim();
+  if (!contact) {
+    return "";
+  }
+  return /^(mailto:|https?:\/\/)/i.test(contact) ? contact : `mailto:${contact}`;
+};
 
 export interface IllustrationItem {
   src: string;

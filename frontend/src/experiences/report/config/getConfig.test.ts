@@ -46,6 +46,38 @@ describe("getConfig", () => {
     });
   });
 
+  describe("logos", () => {
+    test("should use no logo and not warn when no logo is configured", () => {
+      // GIVEN the env var configures no logo
+      (envService.getSkillsReportOutputConfigEnvVar as jest.Mock).mockReturnValue(JSON.stringify({ logos: [] }));
+
+      // WHEN getting the config
+      const result = getSkillsReportOutputConfig();
+
+      // THEN the report has no logo, so it carries no other partner's logo
+      expect(result.logos).toEqual([]);
+      // AND no warning is logged, since a report without a logo is valid
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    test("should use the configured logos", () => {
+      // GIVEN the env var configures the deployment's own logo
+      const givenLogo = {
+        url: "/kazi-path-logo.png",
+        docxStyles: { width: 120, height: 62 },
+        pdfStyles: { height: 46 },
+      };
+      const givenConfig = JSON.stringify({ logos: [givenLogo] });
+      (envService.getSkillsReportOutputConfigEnvVar as jest.Mock).mockReturnValue(givenConfig);
+
+      // WHEN getting the config
+      const result = getSkillsReportOutputConfig();
+
+      // THEN the configured logos are used
+      expect(result.logos).toEqual([givenLogo]);
+    });
+  });
+
   describe("downloadFormats", () => {
     test.each([
       [undefined, defaultValue.downloadFormats],

@@ -1,7 +1,7 @@
 import LanguageContextMenu from "src/i18n/languageContextMenu/LanguageContextMenu";
 import { Box, Typography } from "@mui/material";
 import React from "react";
-import { getDarkLogoUrl, getLogoUrl } from "src/envService";
+import { getLightBackgroundLogoUrl } from "src/branding/brandLogos";
 
 const uniqueId = "40374529-6e2c-49d8-81d7-93f01603a648";
 
@@ -18,8 +18,7 @@ export interface AuthHeaderProps {
 }
 
 const AuthHeader: React.FC<Readonly<AuthHeaderProps>> = ({ title, subtitle }) => {
-  const logoUrlFromEnv = getDarkLogoUrl() || getLogoUrl();
-  const logoSrc = logoUrlFromEnv || `${process.env.PUBLIC_URL}/njila-logo-dark.svg`;
+  const logoSrc = getLightBackgroundLogoUrl();
 
   return (
     <Box

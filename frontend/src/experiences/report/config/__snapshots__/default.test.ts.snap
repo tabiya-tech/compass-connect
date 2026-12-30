@@ -6,18 +6,7 @@ Object {
     "DOCX",
     "PDF",
   ],
-  "logos": Array [
-    Object {
-      "docxStyles": Object {
-        "height": 62,
-        "width": 120,
-      },
-      "pdfStyles": Object {
-        "height": 46,
-      },
-      "url": "/njila-logo-dark.svg",
-    },
-  ],
+  "logos": Array [],
   "report": Object {
     "experienceDetails": Object {
       "companyName": true,

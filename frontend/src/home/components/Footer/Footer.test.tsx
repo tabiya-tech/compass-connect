@@ -4,11 +4,22 @@ import "src/_test_utilities/envServiceMock";
 import React from "react";
 import { render, screen } from "src/_test_utilities/test-utils";
 import { routerPaths } from "src/app/routerPaths";
-import Footer, { DATA_TEST_ID, EXTERNAL_URLS } from "./Footer";
+import { getContactHref, getPartnerLogos } from "src/envService";
+import Footer, { DATA_TEST_ID } from "./Footer";
+
+const givenPartnerLogo = { src: "/kazi-path-logo.svg", alt: "Kazi Path Logo", height: 28 };
+const givenContactHref = "mailto:help@kazi.example.org";
 
 describe("Footer", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (getPartnerLogos as jest.Mock).mockReturnValue([givenPartnerLogo]);
+    (getContactHref as jest.Mock).mockReturnValue(givenContactHref);
+  });
+
   test("should render the footer container, logos, links, and collaboration text", () => {
-    // GIVEN the Footer component
+    // GIVEN the deployment has its own partner logo and contact
+    // AND the Footer component
     const givenComponent = <Footer />;
 
     // WHEN the Footer is rendered
@@ -19,10 +30,8 @@ describe("Footer", () => {
     expect(footerContainer).toBeInTheDocument();
     // AND the logo container is in the document
     expect(screen.getByTestId(DATA_TEST_ID.FOOTER_LOGOS_CONTAINER)).toBeInTheDocument();
-    // AND the three default partner logos (World Bank, Ministry, Tabiya) are displayed
-    expect(screen.getByTestId(DATA_TEST_ID.FOOTER_PARTNER_LOGO(0))).toBeInTheDocument();
-    expect(screen.getByTestId(DATA_TEST_ID.FOOTER_PARTNER_LOGO(1))).toBeInTheDocument();
-    expect(screen.getByTestId(DATA_TEST_ID.FOOTER_PARTNER_LOGO(2))).toBeInTheDocument();
+    // AND the configured partner logo is displayed
+    expect(screen.getByTestId(DATA_TEST_ID.FOOTER_PARTNER_LOGO(0))).toHaveAttribute("src", givenPartnerLogo.src);
     // AND the privacy link is in the document
     expect(screen.getByTestId(DATA_TEST_ID.FOOTER_PRIVACY_LINK)).toBeInTheDocument();
     // AND the term link is in the document
@@ -52,8 +61,34 @@ describe("Footer", () => {
     expect(termsLink).toHaveAttribute("target", "_blank");
     expect(termsLink).toHaveAttribute("rel", "noopener noreferrer");
 
-    expect(contactLink).toHaveAttribute("href", EXTERNAL_URLS.CONTACT);
+    expect(contactLink).toHaveAttribute("href", givenContactHref);
     expect(contactLink).toHaveAttribute("target", "_blank");
     expect(contactLink).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  test("should show no partner logos when the deployment has none", () => {
+    // GIVEN the deployment has no partner logos
+    (getPartnerLogos as jest.Mock).mockReturnValue([]);
+
+    // WHEN the Footer is rendered
+    render(<Footer />);
+
+    // THEN no logo is shown, so no other partner's logos appear
+    expect(screen.queryByTestId(DATA_TEST_ID.FOOTER_LOGOS_CONTAINER)).not.toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  test("should hide the contact link when the deployment has no contact", () => {
+    // GIVEN the deployment has no contact
+    (getContactHref as jest.Mock).mockReturnValue("");
+
+    // WHEN the Footer is rendered
+    render(<Footer />);
+
+    // THEN the contact link is not shown, so it never points to another deployment's contact
+    expect(screen.queryByTestId(DATA_TEST_ID.FOOTER_CONTACT_LINK)).not.toBeInTheDocument();
+    // AND the privacy and terms links are still shown
+    expect(screen.getByTestId(DATA_TEST_ID.FOOTER_PRIVACY_LINK)).toBeInTheDocument();
+    expect(screen.getByTestId(DATA_TEST_ID.FOOTER_TERMS_LINK)).toBeInTheDocument();
   });
 });

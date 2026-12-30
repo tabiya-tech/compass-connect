@@ -33,6 +33,8 @@ import {
   getDisabledModules,
   getLocaleTextOverrides,
   getCountryName,
+  getProductName,
+  getContactHref,
   getProgramSkillsVisibility,
   getSpeechConfig,
   DEFAULT_MAX_RECORDING_SECONDS,
@@ -40,6 +42,7 @@ import {
   MIN_MAX_TEXT_BYTES,
 } from "./envService";
 import { getRandomString } from "./_test_utilities/specialCharacters";
+import { NEUTRAL_PRODUCT_NAME } from "./branding/neutralBranding";
 
 test("getEnv should return the decoded environment variable value", () => {
   // GIVEN a key for an environment variable
@@ -579,6 +582,69 @@ describe("GLOBAL_COUNTRY_NAME Getter (getCountryName) tests", () => {
     // THEN expect it to return the decoded value without warning
     expect(actualCountryName).toBe("Zambia");
     expect(console.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("GLOBAL_PRODUCT_NAME Getter (getProductName) tests", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test("should return the neutral product name and warn when GLOBAL_PRODUCT_NAME is not set", () => {
+    // GIVEN the GLOBAL_PRODUCT_NAME environment variable is not set
+    Object.defineProperty(window, "tabiyaConfig", {
+      value: {},
+      writable: true,
+    });
+
+    // WHEN getProductName is called
+    const actualProductName = getProductName();
+
+    // THEN expect the neutral product name, never a partner's
+    expect(actualProductName).toBe(NEUTRAL_PRODUCT_NAME);
+    expect(actualProductName).not.toMatch(/njila|njira/i);
+    // AND expect a warning to have been logged
+    expect(console.warn).toHaveBeenCalledWith("Product name not set, using the neutral default");
+  });
+
+  test("should return the configured value when GLOBAL_PRODUCT_NAME is set", () => {
+    // GIVEN the GLOBAL_PRODUCT_NAME environment variable is set
+    Object.defineProperty(window, "tabiyaConfig", {
+      value: {
+        GLOBAL_PRODUCT_NAME: btoa("Kazi Path"),
+      },
+      writable: true,
+    });
+
+    // WHEN getProductName is called
+    const actualProductName = getProductName();
+
+    // THEN expect the configured name without warning
+    expect(actualProductName).toBe("Kazi Path");
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("FRONTEND_CONTACT_EMAIL Getter (getContactHref) tests", () => {
+  test.each([
+    ["unset", {}, ""],
+    ["empty", { FRONTEND_CONTACT_EMAIL: btoa("") }, ""],
+    ["only spaces", { FRONTEND_CONTACT_EMAIL: btoa("   ") }, ""],
+    ["an email address", { FRONTEND_CONTACT_EMAIL: btoa("help@kazi.example.org") }, "mailto:help@kazi.example.org"],
+    ["a mailto link", { FRONTEND_CONTACT_EMAIL: btoa("mailto:help@kazi.example.org") }, "mailto:help@kazi.example.org"],
+    ["a web page", { FRONTEND_CONTACT_EMAIL: btoa("https://kazi.example.org/help") }, "https://kazi.example.org/help"],
+  ])("should return the expected link when the contact is %s", (_description, config, expectedHref) => {
+    // GIVEN the FRONTEND_CONTACT_EMAIL environment variable is in the given state
+    Object.defineProperty(window, "tabiyaConfig", {
+      value: config,
+      writable: true,
+    });
+
+    // WHEN getContactHref is called
+    const actualHref = getContactHref();
+
+    // THEN expect the expected link
+    expect(actualHref).toBe(expectedHref);
   });
 });
 

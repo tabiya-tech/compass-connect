@@ -142,6 +142,7 @@ window.tabiyaConfig = {
   FRONTEND_FAVICON_URL: btoa("/favicon.svg"),
   FRONTEND_APP_ICON_URL: btoa("/compass.svg"),
   FRONTEND_CHAT_AVATAR_URL: btoa("/njila-logo-dark.svg"),
+  FRONTEND_CONTACT_EMAIL: btoa("help@example.org"),
   FRONTEND_FAQ_TUTORIAL_VIDEO_URL: btoa("https://player.vimeo.com/video/1193881841?h=8ee6f6190d&title=0&byline=0&portrait=0"),
   FRONTEND_ILLUSTRATIONS: btoa(
     JSON.stringify({

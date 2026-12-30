@@ -5,6 +5,7 @@ import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getLogoUrl } from "src/envService";
+import { NEUTRAL_BRANDING_ASSETS } from "src/branding/neutralBranding";
 import PrimaryButton from "src/theme/PrimaryButton/PrimaryButton";
 import { copyToClipboard } from "src/error/supportReference/supportReference";
 
@@ -33,7 +34,7 @@ const ErrorPage: React.FC<ErrorPageProps> = ({ errorMessage, showRefreshButton =
   const resetTimerRef = useRef<number | null>(null);
 
   const logoUrlFromEnv = getLogoUrl();
-  const logoSrc = logoUrlFromEnv || `${process.env.PUBLIC_URL}/logo.svg`;
+  const logoSrc = logoUrlFromEnv || NEUTRAL_BRANDING_ASSETS.logo;
 
   useEffect(() => {
     return () => {

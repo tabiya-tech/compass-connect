@@ -11,6 +11,7 @@ import { MenuItemConfig } from "src/theme/ContextMenu/menuItemConfig.types";
 import { IsOnlineContext } from "src/app/isOnlineProvider/IsOnlineProvider";
 import AuthenticationServiceFactory from "src/auth/services/Authentication.service.factory";
 import { getAppIconUrl, getProductName } from "src/envService";
+import { NEUTRAL_BRANDING_ASSETS } from "src/branding/neutralBranding";
 import { useSnackbar } from "src/theme/SnackbarProvider/SnackbarProvider";
 import { useTranslation } from "react-i18next";
 import type { TranslationKey } from "src/react-i18next";
@@ -116,7 +117,7 @@ const NavBar: React.FC<NavBarProps> = ({ headerColor = "primary" }) => {
   const textColor = paletteColor?.contrastText ?? theme.palette.primary.contrastText;
 
   const logoUrlFromEnv = getAppIconUrl();
-  const logoSrc = logoUrlFromEnv || `${process.env.PUBLIC_URL}/njila_logo.svg`;
+  const logoSrc = logoUrlFromEnv || NEUTRAL_BRANDING_ASSETS.logoOnDarkBackground;
 
   const currentLocale = i18n.language?.split("-")[0]?.toUpperCase() || "EN";
 

@@ -8,7 +8,7 @@ exports[`ErrorPage ErrorPage renders correctly 1`] = `
   <img
     alt="error illustration"
     data-testid="error-illustration-37d307ae-4f1e-4d8d-bafe-fd642f8af4ab}"
-    src="/logo.svg"
+    src="/compass-connect-logo-dark.svg"
     style="margin-bottom: 2rem;"
     width="250px"
   />

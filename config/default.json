@@ -21,6 +21,7 @@
       { "src": "/tabiya-logo.svg", "alt": "Tabiya", "height": 46 },
       { "src": "/world-bank-logo.svg", "alt": "World Bank Group", "height": 28 }
     ],
+    "contactEmail": "hi@njila.ai",
     "illustrations": {
       "loginHero": "/climber.svg",
       "loginFeature1": "/conversation.svg",

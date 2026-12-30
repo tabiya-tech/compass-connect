@@ -3,7 +3,7 @@ import { Box, Container, Divider, Typography, useMediaQuery, useTheme } from "@m
 import type { SxProps } from "@mui/material";
 import { Trans, useTranslation } from "react-i18next";
 import CustomLink from "src/theme/CustomLink/CustomLink";
-import { getPartnerLogos, getProductName, type PartnerLogo } from "src/envService";
+import { getContactHref, getPartnerLogos, getProductName, type PartnerLogo } from "src/envService";
 import { routerPaths } from "src/app/routerPaths";
 import type { Theme } from "@mui/material/styles";
 
@@ -25,10 +25,6 @@ export const COMPASS_CONNECT_URLS = {
   COMPASS: "https://github.com/tabiya-tech/compass",
 };
 
-export const EXTERNAL_URLS = {
-  CONTACT: "mailto:hi@njila.ai",
-};
-
 interface FooterProps {
   sx?: SxProps<Theme>;
 }
@@ -38,13 +34,9 @@ const Footer: React.FC<FooterProps> = ({ sx }) => {
   const { t } = useTranslation();
   const appName = getProductName();
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
-  const configuredPartnerLogos = getPartnerLogos();
-  const DEFAULT_PARTNER_LOGOS = [
-    { src: `${process.env.PUBLIC_URL}/world-bank-logo.svg`, alt: t("home.footer.worldBankLogoAlt"), height: 28 },
-    { src: `${process.env.PUBLIC_URL}/ministry-tech.png`, alt: t("home.footer.ministryTechLogoAlt"), height: 36 },
-    { src: `${process.env.PUBLIC_URL}/tabiya-logo.svg`, alt: t("home.footer.tabiyaLogoAlt"), height: 46 },
-  ];
-  const footerLogos: PartnerLogo[] = configuredPartnerLogos.length > 0 ? configuredPartnerLogos : DEFAULT_PARTNER_LOGOS;
+  // only the deployment's own partner logos and contact are shown, so a missing setting never shows another partner's
+  const footerLogos: PartnerLogo[] = getPartnerLogos();
+  const contactHref = getContactHref();
 
   const privacyHref = `${globalThis.location.origin}/#${routerPaths.PRIVACY_POLICY}`;
   const termsHref = `${globalThis.location.origin}/#${routerPaths.TERMS_OF_USE}`;
@@ -72,35 +64,37 @@ const Footer: React.FC<FooterProps> = ({ sx }) => {
           }}
         >
           {/* Partner logos */}
-          <Box
-            sx={{
-              display: "flex",
-              flexDirection: { xs: "column", sm: "row" },
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "center",
-              columnGap: theme.spacing(theme.tabiyaSpacing.md),
-              rowGap: theme.spacing(theme.tabiyaSpacing.md),
-              width: "fit-content",
-              marginX: "auto",
-            }}
-            data-testid={DATA_TEST_ID.FOOTER_LOGOS_CONTAINER}
-          >
-            {footerLogos.map((logo, index) => (
-              <Box
-                key={`${logo.src}-${index}`}
-                component="img"
-                src={logo.src}
-                alt={logo.alt ?? ""}
-                data-testid={DATA_TEST_ID.FOOTER_PARTNER_LOGO(index)}
-                sx={{
-                  height: logo.height ?? 36,
-                  width: logo.width ?? "auto",
-                  objectFit: "contain",
-                }}
-              />
-            ))}
-          </Box>
+          {footerLogos.length > 0 && (
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: { xs: "column", sm: "row" },
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "center",
+                columnGap: theme.spacing(theme.tabiyaSpacing.md),
+                rowGap: theme.spacing(theme.tabiyaSpacing.md),
+                width: "fit-content",
+                marginX: "auto",
+              }}
+              data-testid={DATA_TEST_ID.FOOTER_LOGOS_CONTAINER}
+            >
+              {footerLogos.map((logo, index) => (
+                <Box
+                  key={`${logo.src}-${index}`}
+                  component="img"
+                  src={logo.src}
+                  alt={logo.alt ?? ""}
+                  data-testid={DATA_TEST_ID.FOOTER_PARTNER_LOGO(index)}
+                  sx={{
+                    height: logo.height ?? 36,
+                    width: logo.width ?? "auto",
+                    objectFit: "contain",
+                  }}
+                />
+              ))}
+            </Box>
+          )}
 
           {/* Legal links */}
           <Box
@@ -144,22 +138,24 @@ const Footer: React.FC<FooterProps> = ({ sx }) => {
             >
               {t("home.footer.termsOfUse")}
             </CustomLink>
-            <CustomLink
-              href={EXTERNAL_URLS.CONTACT}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid={DATA_TEST_ID.FOOTER_CONTACT_LINK}
-              sx={{
-                fontSize: "0.8rem",
-                fontWeight: 500,
-                textDecoration: "None",
-                "&:hover": {
-                  textDecoration: "underline",
-                },
-              }}
-            >
-              {t("home.footer.contact")}
-            </CustomLink>
+            {contactHref && (
+              <CustomLink
+                href={contactHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid={DATA_TEST_ID.FOOTER_CONTACT_LINK}
+                sx={{
+                  fontSize: "0.8rem",
+                  fontWeight: 500,
+                  textDecoration: "None",
+                  "&:hover": {
+                    textDecoration: "underline",
+                  },
+                }}
+              >
+                {t("home.footer.contact")}
+              </CustomLink>
+            )}
           </Box>
 
           {/* Collaboration text*/}
