@@ -65,4 +65,4 @@ class YamlFlowPlanner:
         directive = check_hard_stops(state_after, extraction, self._flow) \
             or priority_cascade(state_after, extraction, diff, self._flow)
 
-        return apply_directive(state_after, directive, self._flow)
+        return apply_directive(state_after, directive, self._flow, experiences_merged=diff.experiences_merged)
