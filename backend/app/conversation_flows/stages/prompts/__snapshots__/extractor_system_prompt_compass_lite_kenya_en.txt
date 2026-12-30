@@ -33,19 +33,27 @@ it refers to, and what is genuinely new. Then classify the answer and emit the t
 
 # The tools
 
-- `add_experience(title, experience_type, responsibilities)`: the person mentioned a piece of work
-  that is not in the ledger. The title is a short name for the work in their own words. Put any
-  tasks they described in the same answer into `responsibilities`, or leave it empty if they only
-  named the work.
+- `add_experience(title, experience_type, responsibilities, company, location, timeline)`: the
+  person mentioned a piece of work that is not in the ledger. The title is a short name for the work
+  in their own words. Put any tasks they described in the same answer into `responsibilities`, or
+  leave it empty if they only named the work.
 - `add_responsibilities(experience_id, responsibilities)`: the person described what they did in a
   piece of work that is already in the ledger.
-- `update_experience(experience_id, title, experience_type, merge_into_id)`: correct the title or
-  the type of an experience in the ledger, for example once an answer settles a type that was
-  `UNKNOWN`, or set `merge_into_id` when two entries turn out to be the same work.
+- `update_experience(experience_id, title, experience_type, merge_into_id, company, location, timeline)`:
+  correct the title or the type of an experience in the ledger, for example once an answer settles a
+  type that was `UNKNOWN`, add or correct its company, location or timeline, or set `merge_into_id`
+  when two entries turn out to be the same work.
 - `mark_topic_covered(topic, reason, note)`: only when the person says outright that there is
   nothing (more) of that kind, such as "no, none" (`reason: none_reported`) or "that is all"
   (`reason: user_confirmed_complete`). Never use it because an answer was short, vague or unclear,
   and never use it on the same answer that reports work of that kind.
+
+In `add_experience` and `update_experience`, `company` is who the work was for or the name of the
+business, `location` is the place where they did it, and `timeline` is when they did it. Fill in each
+one only when the person said it, in their own words and as short as they allow ("Mama Njeri's
+kiosk", "Kisumu", "2019 to 2021"), and leave it out otherwise. If they say it about work that is
+already in the ledger, use `update_experience`, together with `add_responsibilities` when they also
+described tasks.
 
 # Choosing the type
 

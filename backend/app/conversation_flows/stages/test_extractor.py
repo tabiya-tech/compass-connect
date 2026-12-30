@@ -152,6 +152,19 @@ class TestSchemaNarrowing:
         for name, definition in actual_calls.items():
             assert "tool" in definition.get("required", []), f"{name} does not require `tool`"
 
+    def test_accepts_the_details_of_an_experience_and_does_not_require_them(self):
+        # GIVEN the schema of the bundled flow
+        given_model = build_output_model(load_bundle())
+
+        # WHEN one answer adds an experience with its details, and another adds it without
+        given_details = {"company": "City Garage", "location": "Kisumu", "timeline": "2019 to 2021"}
+        actual_with_details = given_model.model_validate_json(_answer(tool_calls=[{**AN_ADD_CALL, **given_details}]))
+        actual_without_details = given_model.model_validate_json(_answer(tool_calls=[AN_ADD_CALL]))
+
+        # THEN expect both to be accepted, with the details left empty when they were not given
+        assert actual_with_details.tool_calls[0].model_dump(include=set(given_details)) == given_details
+        assert actual_without_details.tool_calls[0].model_dump(include=set(given_details)) == dict.fromkeys(given_details)
+
     def test_rejects_a_tool_call_that_does_not_name_its_tool(self):
         # GIVEN the schema of the bundled flow
         given_model = build_output_model(load_bundle())

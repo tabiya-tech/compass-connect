@@ -157,6 +157,33 @@ class TestAddExperience:
         assert given_state.experiences[0].responsibilities == ["I sell tomatoes", "I count the money"]
 
 
+    def test_records_the_company_location_and_timeline_the_person_gave(self, given_bundle: FlowBundle):
+        # GIVEN an empty ledger
+        given_state = make_state(given_bundle)
+
+        # WHEN an experience is reported with where and when it took place
+        _call(given_state, given_bundle, AddExperienceCall(
+            title="Selling tomatoes", experience_type=SELF,
+            company=" Mama Njeri's kiosk ", location="Kisumu", timeline="2019 to 2021"))
+
+        # THEN expect all three to be recorded
+        actual_experience = given_state.experiences[0]
+        assert actual_experience.company == "Mama Njeri's kiosk"
+        assert actual_experience.location == "Kisumu"
+        assert actual_experience.timeline == "2019 to 2021"
+
+    def test_records_no_details_the_person_did_not_give(self, given_bundle: FlowBundle):
+        # GIVEN an empty ledger
+        given_state = make_state(given_bundle)
+
+        # WHEN an experience is reported with a blank company and no location or timeline
+        _call(given_state, given_bundle, AddExperienceCall(title="Selling tomatoes", experience_type=SELF, company=" "))
+
+        # THEN expect none of them to be recorded
+        actual_experience = given_state.experiences[0]
+        assert (actual_experience.company, actual_experience.location, actual_experience.timeline) == (None, None, None)
+
+
 class TestAddExperienceTitleMerge:
     """Tests for the deterministic title-merge check that keeps duplicates out of the ledger."""
 
@@ -286,6 +313,20 @@ class TestAddExperienceTitleMerge:
         assert given_state.experiences[0].responsibilities == []
         assert given_state.experiences[1].responsibilities == ["I check the tyres"]
 
+    def test_a_merge_adds_the_details_that_were_missing_and_keeps_the_recorded_ones(self, given_bundle: FlowBundle):
+        # GIVEN a ledger with an experience whose location is known
+        given_experience = make_experience("Selling tomatoes", SELF)
+        given_experience.location = "Kisumu"
+        given_state = make_state(given_bundle, experiences=[given_experience])
+
+        # WHEN the same job is reported again with another location and a timeline
+        _call(given_state, given_bundle, AddExperienceCall(
+            title="Selling tomatoes", experience_type=SELF, location="Nakuru", timeline="last year"))
+
+        # THEN expect the timeline to be added and the location left alone
+        assert given_state.experiences[0].location == "Kisumu"
+        assert given_state.experiences[0].timeline == "last year"
+
 
 class TestUpdateExperience:
     """Tests for correcting an experience, and for folding one into another."""
@@ -323,6 +364,43 @@ class TestUpdateExperience:
         assert [exp.experience_id for exp in given_state.experiences] == ["exp_0"]
         assert given_state.experiences[0].responsibilities == ["I sell tomatoes", "I count the money"]
         assert given_state.experiences[0].questions_and_answers == [("What did you do?", "I ran a stall")]
+
+    def test_adds_and_corrects_the_details_it_is_given_and_keeps_the_others(self, given_bundle: FlowBundle):
+        # GIVEN an experience whose company and timeline are known
+        given_experience = make_experience("Washing cars", WAGED)
+        given_experience.company = "City Garage"
+        given_experience.timeline = "2019 to 2021"
+        given_state = make_state(given_bundle, experiences=[given_experience])
+
+        # WHEN a later answer corrects the company and gives the location
+        _call(given_state, given_bundle, UpdateExperienceCall(
+            experience_id="exp_0", company="Shine Garage", location="Nakuru"))
+
+        # THEN expect those two to be recorded, and the timeline and the title to stand
+        actual_experience = given_state.experiences[0]
+        assert actual_experience.company == "Shine Garage"
+        assert actual_experience.location == "Nakuru"
+        assert actual_experience.timeline == "2019 to 2021"
+        assert actual_experience.title == "Washing cars"
+
+    def test_a_merge_takes_over_the_details_the_target_does_not_have(self, given_bundle: FlowBundle):
+        # GIVEN two experiences that are the same job, each with its own details
+        given_target = make_experience("Selling at the market", SELF)
+        given_target.location = "Kisumu"
+        given_source = make_experience("Market stall", SELF)
+        given_source.location = "Nakuru"
+        given_source.timeline = "2019 to 2021"
+        given_state = make_state(given_bundle, experiences=[given_target, given_source])
+
+        # WHEN the second is merged into the first by a call that names the company
+        _call(given_state, given_bundle, UpdateExperienceCall(
+            experience_id="exp_1", merge_into_id="exp_0", company="Mama Njeri's stall"))
+
+        # THEN expect the target's location to stand, with the source's timeline and the call's company added
+        actual_experience = given_state.experiences[0]
+        assert actual_experience.location == "Kisumu"
+        assert actual_experience.timeline == "2019 to 2021"
+        assert actual_experience.company == "Mama Njeri's stall"
 
     def test_a_merge_can_also_correct_the_targets_title_and_type(self, given_bundle: FlowBundle):
         # GIVEN two experiences that are the same job
