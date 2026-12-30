@@ -9,7 +9,7 @@ from pathlib import Path
 
 from settings_checks import (BACKEND_LOCALES, BOOLEAN_SETTINGS, FRONTEND_LOCALES, JSON_SETTINGS, SUPPORTED_COUNTRIES,
                              check_environment_variables, find_keys_not_in_template, find_template_mismatches,
-                             warn_about_environment_variables)
+                             warn_about_environment_variables, DEFAULT_REGION_CONTEXT_ID)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -230,10 +230,66 @@ class TestCheckEnvironmentVariables(unittest.TestCase):
         # AND one warning says the backend uses neutral content, with the countries it knows
         self.assertEqual(1, len(actual_warnings), actual_warnings)
         self.assertTrue(actual_warnings[0].startswith("DEFAULT_COUNTRY_OF_USER is not one of the countries the backend knows"))
-        self.assertIn("neutral content", actual_warnings[0])
+        self.assertIn("runs as Unspecified, with neutral content", actual_warnings[0])
         self.assertIn("Kenya", actual_warnings[0])
         # AND the warning does not quote the value
         self.assertNotIn("Mexico", actual_warnings[0])
+
+    def test_warns_when_a_conversation_flow_would_use_the_kenyan_region_context_outside_kenya(self):
+        for given_region_context in ["", "kenya_en"]:
+            with self.subTest(given_region_context=given_region_context):
+                # GIVEN a conversation flow in a deployment outside Kenya, with the Kenyan region context or none
+                given_env = _valid_env(DEFAULT_COUNTRY_OF_USER="Zambia", BACKEND_CONVERSATION_FLOW_ID="compass_lite",
+                                       BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID=given_region_context)
+
+                # WHEN the settings are checked
+                actual_problems = check_environment_variables(given_env)
+                actual_warnings = warn_about_environment_variables(given_env)
+
+                # THEN the deployment carries on
+                self.assertEqual([], actual_problems)
+                # AND one warning names the region context in use and the setting that changes it
+                self.assertEqual(1, len(actual_warnings), actual_warnings)
+                self.assertIn("Kenyan region context kenya_en", actual_warnings[0])
+                self.assertIn("Set BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID", actual_warnings[0])
+
+    def test_warns_about_both_a_new_country_and_the_kenyan_region_context(self):
+        # GIVEN a partner in a new country that runs a conversation flow without a region context
+        given_env = _valid_env(DEFAULT_COUNTRY_OF_USER="Mexico", BACKEND_CONVERSATION_FLOW_ID="compass_lite")
+
+        # WHEN the settings are checked for warnings
+        actual_warnings = warn_about_environment_variables(given_env)
+
+        # THEN there is a warning about the country and one about the region context
+        self.assertEqual(2, len(actual_warnings), actual_warnings)
+        self.assertTrue(actual_warnings[0].startswith("DEFAULT_COUNTRY_OF_USER"))
+        self.assertTrue(actual_warnings[1].startswith("BACKEND_CONVERSATION_FLOW_ID"))
+
+    def test_does_not_warn_about_the_region_context_when_it_fits(self):
+        given_cases = {
+            "the legacy flow, which uses no region context": {"DEFAULT_COUNTRY_OF_USER": "Mexico"},
+            "a conversation flow in Kenya": {"DEFAULT_COUNTRY_OF_USER": "Kenya", "BACKEND_CONVERSATION_FLOW_ID": "compass_lite"},
+            "a conversation flow with another region context": {"DEFAULT_COUNTRY_OF_USER": "Zambia",
+                                                                "BACKEND_CONVERSATION_FLOW_ID": "compass_lite",
+                                                                "BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID": "zambia_en"},
+        }
+        for given_case, given_overrides in given_cases.items():
+            with self.subTest(given_case=given_case):
+                # GIVEN settings where the region context fits the deployment
+                given_env = _valid_env(**given_overrides)
+
+                # WHEN the settings are checked for warnings
+                actual_warnings = warn_about_environment_variables(given_env)
+
+                # THEN there is no warning about the region context
+                self.assertFalse(any(w.startswith("BACKEND_CONVERSATION_FLOW_ID") for w in actual_warnings), actual_warnings)
+
+    def test_default_region_context_matches_the_backend(self):
+        # GIVEN the backend's default region context
+        app_config = (REPO_ROOT / "backend/app/app_config.py").read_text(encoding="utf-8")
+
+        # THEN it is the one the warning names
+        self.assertIn(f'DEFAULT_CONVERSATION_FLOW_REGION_CONTEXT_ID = "{DEFAULT_REGION_CONTEXT_ID}"', app_config)
 
     def test_does_not_warn_without_a_country(self):
         # GIVEN no country, which the template reports as missing

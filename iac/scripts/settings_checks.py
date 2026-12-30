@@ -162,13 +162,34 @@ def _is_supported_country(country: str) -> bool:
 def _warn_about_country(env: Mapping[str, Optional[str]]) -> list[str]:
     """
     A country the backend does not know is allowed, so that a partner in a new country can deploy: the backend
-    then runs as "Unspecified", with neutral content and no other country's terms or labour market context.
+    then runs as "Unspecified", with no country's terms or labour market context.
     """
     country = _value(env, "DEFAULT_COUNTRY_OF_USER")
     if not country or country != country.strip() or _is_supported_country(country):
         return []
     return [f"DEFAULT_COUNTRY_OF_USER is not one of the countries the backend knows ({', '.join(SUPPORTED_COUNTRIES)}), "
-            f"so the backend uses neutral content, with no country-specific terms or labour market context."]
+            f"so the backend runs as Unspecified, with neutral content and no country-specific terms or labour market context."]
+
+
+# The region context a conversation flow runs with when none is set, see backend/app/app_config.py.
+DEFAULT_REGION_CONTEXT_ID = "kenya_en"
+
+
+def _warn_about_region_context(env: Mapping[str, Optional[str]]) -> list[str]:
+    """
+    A conversation flow (BACKEND_CONVERSATION_FLOW_ID) runs with a region context, which is Kenyan unless one is set.
+    The legacy flow, used when no conversation flow is set, does not use one.
+    """
+    if not _value(env, "BACKEND_CONVERSATION_FLOW_ID"):
+        return []
+    region_context = _value(env, "BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID") or DEFAULT_REGION_CONTEXT_ID
+    country = _value(env, "DEFAULT_COUNTRY_OF_USER").strip().lower()
+    if region_context != DEFAULT_REGION_CONTEXT_ID or country == "kenya":
+        return []
+    return [f"BACKEND_CONVERSATION_FLOW_ID runs with the Kenyan region context {DEFAULT_REGION_CONTEXT_ID} "
+            f"(the default when BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID is empty), but DEFAULT_COUNTRY_OF_USER is not Kenya, "
+            f"so the conversation uses Kenyan terms and context. Set BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID to a region "
+            f"context in backend/app/conversation_flows/specs/region_contexts/ to change it."]
 
 
 # Returned by _parse_json when the value is not valid JSON, so that a valid JSON null is told apart from it.
@@ -308,4 +329,4 @@ def warn_about_environment_variables(env: Mapping[str, Optional[str]]) -> list[s
     Settings that are allowed but worth knowing about before going live. They do not stop the deployment.
     Like the problems, the warnings never contain a setting's value.
     """
-    return _warn_about_country(env)
+    return _warn_about_country(env) + _warn_about_region_context(env)
