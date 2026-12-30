@@ -525,8 +525,8 @@ Deployment can be done **automatically** via the GitHub pipeline (on push or rel
 
 1. **Prepare the Deployment**
    Run the [`prepare_env.py`](/iac/scripts/prepare.py) script to:  
-   - **Download artifacts** and configurations from the realm’s root project.  
-   - **Verify deployment configurations** against the uploaded artifacts using templates.
+   - **Check the settings** of every targeted environment before anything is downloaded (see [Settings checks](#settings-checks)).  
+   - **Download artifacts** and configurations from the realm’s root project.
 
     ```shell
     ./scripts/prepare_env.py --help
@@ -541,6 +541,21 @@ Deployment can be done **automatically** via the GitHub pipeline (on push or rel
     ```shell
     ./scripts/up.py --help
     ```
+
+#### Settings checks
+
+The GitHub Actions deployment stops before it deploys anything when a check fails, and its log names every setting or secret that failed and why, never its value:
+
+- **Secrets and variables** ([`check_deploy_secrets.py`](/iac/scripts/check_deploy_secrets.py), the first step of the deploy workflow): the GitHub Actions secrets and variables the deployment needs are set, and the Google Cloud service account secret is a service account key. Production deployments need `GCP_UPPER_ENVS_SERVICE_ACCOUNT_JSON`, the others `GCP_LOWER_ENVS_SERVICE_ACCOUNT_JSON`.
+- **Environment settings** ([`settings_checks.py`](/iac/scripts/settings_checks.py), run by `prepare.py`):
+  - Every key of the [env.template](/iac/templates/env.template) and the [stack config template](/iac/templates/stack_config.template.yaml) is set, and matches the template's format when the template gives one between `/` and `/`.
+  - `DEFAULT_COUNTRY_OF_USER` is a country the backend supports.
+  - The locales in `BACKEND_LANGUAGE_CONFIG`, `FRONTEND_DEFAULT_LOCALE` and `FRONTEND_SUPPORTED_LOCALES` are supported, the backend's date formats are valid and its default locale is one of its available locales.
+  - Flags such as `BACKEND_ENABLE_METRICS` are `True` or `False`. `BACKEND_ENABLE_SENTRY` must be exactly `True` or `False`, because the backend turns Sentry on only for `True`.
+  - Settings that hold JSON, such as `BACKEND_FEATURES` or `BACKEND_AB_TESTS`, are valid JSON when they are set.
+  - When `BACKEND_ENABLE_TELEGRAM_BOT` is `true`, `BACKEND_ENABLE_CHANNELS` is `true` and the bot token and webhook secret are set.
+
+Fix the settings in the environment's configurations, or the secrets in the repository's GitHub Actions settings, and run the deployment again.
 
 The deployment is done in the flowing flow.
 

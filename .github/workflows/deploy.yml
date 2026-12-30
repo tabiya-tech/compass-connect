@@ -61,6 +61,20 @@ jobs:
         with:
           ref: ${{ inputs.target-git-sha }}
 
+      # Check that the secrets and variables the deployment needs are set, before anything is installed or deployed.
+      # The settings of the environments are checked later, by prepare.py, before anything is downloaded.
+      - name: Check required secrets and variables
+        working-directory: iac
+        run: python3 scripts/check_deploy_secrets.py --env-type "$ENV_TYPE"
+        env:
+          ENV_TYPE: ${{ inputs.env-type }}
+          GCP_UPPER_ENVS_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_UPPER_ENVS_SERVICE_ACCOUNT_JSON }}
+          GCP_LOWER_ENVS_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_LOWER_ENVS_SERVICE_ACCOUNT_JSON }}
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          AWS_DNS_UPDATE_ACCESS_KEY: ${{ secrets.AWS_DNS_UPDATE_ACCESS_KEY }}
+          AWS_DNS_UPDATE_SECRET_ACCESS_KEY: ${{ secrets.AWS_DNS_UPDATE_SECRET_ACCESS_KEY }}
+          REALM_NAME: ${{ vars.REALM_NAME }}
+
       - name: Setup python
         uses: actions/setup-python@v5
         with:

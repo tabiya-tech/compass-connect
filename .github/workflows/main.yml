@@ -33,13 +33,16 @@ jobs:
     with:
       upload-artifacts: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/zambia-working-branch'  || contains(github.event.head_commit.message, '[pulumi up]'))) }}
 
+  iac-ci:
+    uses: ./.github/workflows/iac-ci.yml
+
   config-ci:
     uses: ./.github/workflows/config-ci.yml
     secrets: inherit
     if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/zambia-working-branch'  || contains(github.event.head_commit.message, '[pulumi up]'))) }}
 
   deploy:
-    needs: [ secret-scan, frontend-ci, admin-frontend-ci, backend-ci, config-ci ]
+    needs: [ secret-scan, frontend-ci, admin-frontend-ci, backend-ci, iac-ci, config-ci ]
     if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/zambia-working-branch'  || contains(github.event.head_commit.message, '[pulumi up]'))) }}
     uses: ./.github/workflows/deploy.yml
     secrets: inherit
