@@ -62,7 +62,11 @@ describe("getConfig", () => {
 
     test("should use the configured logos", () => {
       // GIVEN the env var configures the deployment's own logo
-      const givenLogo = { url: "/kazi-path-logo.png", docxStyles: { width: 120, height: 62 }, pdfStyles: { height: 46 } };
+      const givenLogo = {
+        url: "/kazi-path-logo.png",
+        docxStyles: { width: 120, height: 62 },
+        pdfStyles: { height: 46 },
+      };
       const givenConfig = JSON.stringify({ logos: [givenLogo] });
       (envService.getSkillsReportOutputConfigEnvVar as jest.Mock).mockReturnValue(givenConfig);
 
