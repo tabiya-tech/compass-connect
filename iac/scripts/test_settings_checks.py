@@ -230,7 +230,9 @@ class TestCheckEnvironmentVariables(unittest.TestCase):
         # AND one warning says the backend uses neutral content, with the countries it knows
         self.assertEqual(1, len(actual_warnings), actual_warnings)
         self.assertTrue(actual_warnings[0].startswith("DEFAULT_COUNTRY_OF_USER is not one of the countries the backend knows"))
-        self.assertIn("runs as Unspecified, with neutral content", actual_warnings[0])
+        self.assertIn("runs as Unspecified: what depends on the country is neutral", actual_warnings[0])
+        # AND it points to the region context setting, which a conversation flow uses instead
+        self.assertIn("BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID", actual_warnings[0])
         self.assertIn("Kenya", actual_warnings[0])
         # AND the warning does not quote the value
         self.assertNotIn("Mexico", actual_warnings[0])

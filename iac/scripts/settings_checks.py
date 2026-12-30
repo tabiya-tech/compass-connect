@@ -162,13 +162,16 @@ def _is_supported_country(country: str) -> bool:
 def _warn_about_country(env: Mapping[str, Optional[str]]) -> list[str]:
     """
     A country the backend does not know is allowed, so that a partner in a new country can deploy: the backend
-    then runs as "Unspecified", with no country's terms or labour market context.
+    then runs as "Unspecified", with no country's terms or labour market context. A conversation flow's region context
+    does not depend on the country: _warn_about_region_context covers it.
     """
     country = _value(env, "DEFAULT_COUNTRY_OF_USER")
     if not country or country != country.strip() or _is_supported_country(country):
         return []
     return [f"DEFAULT_COUNTRY_OF_USER is not one of the countries the backend knows ({', '.join(SUPPORTED_COUNTRIES)}), "
-            f"so the backend runs as Unspecified, with neutral content and no country-specific terms or labour market context."]
+            f"so the backend runs as Unspecified: what depends on the country is neutral, with no country-specific terms or "
+            f"labour market context. A conversation flow (BACKEND_CONVERSATION_FLOW_ID) takes its region context from "
+            f"BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID instead."]
 
 
 # The region context a conversation flow runs with when none is set, see backend/app/app_config.py.
