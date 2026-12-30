@@ -10,8 +10,8 @@ keep working unchanged.
 The projection is one-way (conversation flow -> legacy) and idempotent: it is keyed on the experience ``uuid``,
 so running it after every turn refreshes the same entries instead of piling up new ones, and an entry
 whose experience was merged away is removed. An experience the person deleted stays deleted. An edit
-the person makes through ``GET/PATCH /experiences`` while the conversation is still running is
-overwritten by the next turn, because until the interview ends the conversation flow ledger is the source of truth.
+the person makes through ``PATCH /experiences`` is stored on the ledger too, as ``user_edits``, and applied again
+by every projection, so it is never lost to the next turn. ``experiences_state`` keeps the unedited experience.
 """
 from app.agent.experience.experience_entity import ExperienceEntity
 from app.agent.experience.upgrade_experience import get_editable_experience
@@ -21,7 +21,7 @@ from app.agent.explore_experiences_agent_director import (
     ExperienceState,
     ExploreExperiencesAgentDirectorState,
 )
-from app.conversation_flows.skills import to_experience_entity
+from app.conversation_flows.skills import to_editable_experience, to_experience_entity
 from app.conversation_flows.state import ConversationFlowState
 
 
@@ -88,7 +88,7 @@ def sync_linked_skills_to_explore_state(flow_state: ConversationFlowState,
         entity = to_experience_entity(flow_experience)
         _apply_skills_to_experience_state(exp_state, entity, was_linking=was_linking)
         if explored is None:
-            editable = get_editable_experience(entity)
+            editable = to_editable_experience(flow_experience)
             target.explored_experiences.append(editable)
             explored_by_uuid[flow_experience.uuid] = editable
         else:
@@ -141,7 +141,7 @@ def project_to_explore_state(flow_state: ConversationFlowState,
         # scheduled) project as PROCESSED so the experience appears in explored_experiences.
         target.experiences_state[entity.uuid] = ExperienceState(dive_in_phase=DiveInPhase.PROCESSED,
                                                                 experience=entity)
-        editable = get_editable_experience(entity)
+        editable = to_editable_experience(flow_experience)
         index = explored_by_uuid.get(entity.uuid)
         if index is None:
             target.explored_experiences.append(editable)

@@ -182,6 +182,12 @@ class ConversationFlowExperience(_StateModel):
     """
     top_skills: list[SkillEntity] = Field(default_factory=list)
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
+    user_edits: dict[str, Any] = Field(default_factory=dict)
+    """
+    The fields the person changed through ``PATCH /experiences``, as ``ExperienceEntity`` field name -> dumped value.
+    Kept apart from the fields above, which hold what the conversation recorded, so that every projection can
+    apply the edits again and the original can still be restored. Turns never write it.
+    """
 
     @property
     def skills_linked(self) -> bool:

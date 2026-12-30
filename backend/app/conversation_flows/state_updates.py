@@ -9,7 +9,6 @@ from datetime import datetime
 from typing import Any
 
 from app.agent.experience.experience_entity import ExperienceEntity
-from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.explore_experiences_agent_director import DiveInPhase
 from app.application_state import StateUpdate
 from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
@@ -229,7 +228,29 @@ def linked_skills_update(experience_uuid: str,  # pylint: disable=too-many-argum
     )
 
 
-def linked_skills_explore_state_updates(entity: ExperienceEntity) -> list[StateUpdate]:
+def user_edits_update(experience_uuid: str,
+                      user_edits: dict[str, Any],
+                      *,
+                      updated_at: datetime | None = None) -> StateUpdate:
+    """
+    Build a :class:`StateUpdate` storing the person's edits of one experience, replacing the ones stored before.
+
+    Does nothing for an experience that is no longer recorded. Leaves ``turn_revision`` alone, so an edit never
+    makes a turn that is running at the same time fail, and that turn does not overwrite the edit either.
+    """
+    return StateUpdate(
+        collection=Collections.CONVERSATION_FLOW_STATE,
+        set_fields={
+            f"experiences.{experience_uuid}.user_edits": user_edits,
+            "updated_at": updated_at or truncate_microseconds(get_now()),
+        },
+        filter_conditions={f"experiences.{experience_uuid}": {"$exists": True}},
+    )
+
+
+def linked_skills_explore_state_updates(entity: ExperienceEntity,
+                                        *,
+                                        editable: ExperienceEntity[tuple[int, SkillEntity]]) -> list[StateUpdate]:
     """
     Build targeted :class:`StateUpdate` operations persisting a newly background-linked experience into
     ``explore_experiences_director_state`` without overwriting concurrent edits or other experiences.
@@ -238,6 +259,9 @@ def linked_skills_explore_state_updates(entity: ExperienceEntity) -> list[StateU
     2. Atomically ``$push``es the editable copy onto ``explored_experiences`` only when the experience is
        present in ``experiences_state``, ``explored_experiences`` is not ``None``, and the uuid is neither
        already in ``explored_experiences`` nor in ``deleted_experiences``.
+
+    :param entity: The linked experience as the conversation recorded it.
+    :param editable: The same experience as the person sees it, with their edits.
     """
     state_prefix = f"experiences_state.{entity.uuid}"
     set_fields: dict[str, Any] = {
@@ -254,7 +278,6 @@ def linked_skills_explore_state_updates(entity: ExperienceEntity) -> list[StateU
         filter_conditions={state_prefix: {"$exists": True}},
     )
 
-    editable = get_editable_experience(entity)
     push_explored_experience = StateUpdate(
         collection=Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE,
         push_fields={"explored_experiences": editable.model_dump()},

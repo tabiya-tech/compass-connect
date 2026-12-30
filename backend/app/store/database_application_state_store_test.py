@@ -24,6 +24,7 @@ from app.conversation_flows.state_updates import (
     linked_skills_explore_state_updates,
     linked_skills_update,
     release_skill_linking_update,
+    user_edits_update,
 )
 from app.conversation_memory.conversation_memory_types import ConversationHistory, ConversationTurn
 from app.countries import Country
@@ -1001,6 +1002,47 @@ class TestDatabaseApplicationStateStore:
         assert actual_state.conversation_flow_state.experiences[0].linking_started_at is None
 
     @pytest.mark.asyncio
+    async def test_update_state_stores_user_edits_that_a_running_turn_does_not_overwrite_in_mongodb(
+            self,
+            database_application_state_store: DatabaseApplicationStateStore,
+    ):
+        # GIVEN a session with one experience, stored in MongoDB
+        given_session_id = generate_new_session_id()
+        given_state = ApplicationState.new_state(session_id=given_session_id,
+                                                 conversation_flow_id=A_CONVERSATION_FLOW_ID)
+        given_experience = ConversationFlowExperience(
+            experience_id=next_experience_id(given_state.conversation_flow_state),
+            title="Washing cars", experience_type="FORMAL_SECTOR_WAGED_EMPLOYMENT")
+        given_state.conversation_flow_state.experiences = [given_experience]
+        await database_application_state_store.save_state(given_state)
+        # AND a turn that loaded it before the person edited the experience
+        given_flow_state_before = (await database_application_state_store.get_state(given_session_id)).conversation_flow_state
+        given_flow_state_after = given_flow_state_before.snapshot()
+        given_flow_state_after.experiences[0].responsibilities = ["I cleaned the seats"]
+
+        # WHEN the edit is stored, and then the turn is saved
+        given_user_edits = {"experience_title": "Car detailer", "timeline": {"start": "2019", "end": None}}
+        actual_edited = await database_application_state_store.update_state(
+            given_session_id, [user_edits_update(given_experience.uuid, given_user_edits)])
+        actual_turn_saved = await database_application_state_store.update_state(
+            given_session_id, [diff_flow_state(given_flow_state_before, given_flow_state_after)])
+
+        # THEN expect both to be applied and stored
+        assert actual_edited == [True]
+        assert actual_turn_saved == [True]
+        actual_state = await database_application_state_store.get_state(given_session_id)
+        actual_experience = actual_state.conversation_flow_state.experiences[0]
+        assert actual_experience.user_edits == given_user_edits
+        assert actual_experience.responsibilities == ["I cleaned the seats"]
+
+        # AND WHEN an experience that is not recorded is edited
+        actual_unknown_edited = await database_application_state_store.update_state(
+            given_session_id, [user_edits_update(str(uuid4()), given_user_edits)])
+
+        # THEN expect nothing to be stored
+        assert actual_unknown_edited == [False]
+
+    @pytest.mark.asyncio
     async def test_update_state_pushes_linked_skills_to_explore_state_without_duplicates_in_mongodb(
             self,
             database_application_state_store: DatabaseApplicationStateStore):
@@ -1028,7 +1070,8 @@ class TestDatabaseApplicationStateStore:
             "normalized_experience_title": "Car Washer",
             "top_skills": [given_skill],
         })
-        given_updates = linked_skills_explore_state_updates(given_linked_entity)
+        given_updates = linked_skills_explore_state_updates(
+            given_linked_entity, editable=get_editable_experience(given_linked_entity))
 
         # WHEN the updates are applied twice in MongoDB
         actual_first = await database_application_state_store.update_state(given_session_id, given_updates)

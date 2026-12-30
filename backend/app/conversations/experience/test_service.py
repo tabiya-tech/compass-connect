@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from unittest.mock import AsyncMock
 
 import pytest
@@ -10,7 +11,7 @@ from app.conversations.experience._types import UpdateExperienceRequest, SkillUp
 from app.conversation_flows._test_agent_doubles import FakeSkillLinker, a_skill
 from app.conversation_flows.projection import project_to_explore_state
 from app.conversation_flows.stages._test_fixtures import WAGED, make_bundle, make_experience, make_state
-from app.conversation_flows.state import MAX_LINKING_ATTEMPTS
+from app.conversation_flows.state import MAX_LINKING_ATTEMPTS, ConversationFlowExperience
 from app.conversation_flows.state_updates import diff_flow_state
 from app.conversations.experience.service import ExperienceService, ExperienceNotFoundError
 from app.countries import Country
@@ -723,6 +724,157 @@ def _make_flow_app_state(session_id: int, *, skill_linking_status: str = "PENDIN
     return app_state
 
 
+async def _run_turn(store: InMemoryApplicationStateStore,
+                    state: ApplicationState,
+                    record_answer: Callable[[ConversationFlowExperience], None]) -> None:
+    """Record an answer about the only experience of ``state``, then project and save as a conversation turn does."""
+    flow_state = state.conversation_flow_state
+    flow_state_before = flow_state.snapshot()
+    record_answer(flow_state.experiences[0])
+    project_to_explore_state(flow_state, state.explore_experiences_director_state)
+    await store.save_state(state)
+    await store.update_state(state.session_id, [diff_flow_state(flow_state_before, flow_state)])
+
+
+class TestEditingAnExperienceDuringAConversationFlow:
+    """An edit made while the conversation is still running must outlive the turns that follow it."""
+
+    @staticmethod
+    async def _given_service(metrics_service, *, skill_linking_status: str = "NOT_READY", top_skills=None):
+        """A service over a real in-memory store that holds a session with one experience."""
+        session_id = get_random_session_id()
+        state = _make_flow_app_state(session_id, skill_linking_status=skill_linking_status)
+        state.conversation_flow_state.experiences[0].top_skills = top_skills or []
+        project_to_explore_state(state.conversation_flow_state, state.explore_experiences_director_state)
+        store = InMemoryApplicationStateStore()
+        await store.save_state(state)
+        recorder = ApplicationStateMetricsRecorder(application_state_manager=ApplicationStateManager(store=store),
+                                                   metrics_service=metrics_service)
+        service = ExperienceService(application_state_metrics_recorder=recorder, metrics_service=metrics_service)
+        return service, store, session_id, state.conversation_flow_state.experiences[0].uuid
+
+    @pytest.mark.asyncio
+    async def test_the_next_turn_keeps_the_edited_fields_and_updates_the_others(self, mock_metrics_service):
+        # GIVEN a session whose person edited the title, the company, the dates and the type of an experience
+        service, given_store, given_session_id, given_uuid = await self._given_service(mock_metrics_service)
+        await service.update_experience(get_random_user_id(), given_session_id, given_uuid, UpdateExperienceRequest(
+            experience_title="Car detailer",
+            company="Shine Garage",
+            timeline=TimelineUpdate(start="2019", end="2021"),
+            work_type=WorkType.UNSEEN_UNPAID.name,
+            top_skills=[],  # the edit form always sends the skills, also when there are none yet
+        ))
+
+        # WHEN the next turn records another task and another location
+        def _record_answer(experience: ConversationFlowExperience):
+            experience.responsibilities.append("I cleaned the seats")
+            experience.location = "Kisumu"
+
+        await _run_turn(given_store, await given_store.get_state(given_session_id), _record_answer)
+
+        # THEN expect the edited fields to be as the person left them
+        actual_experience, _ = (await service.get_experiences_by_session_id(given_session_id))[0]
+        assert actual_experience.experience_title == "Car detailer"
+        assert actual_experience.company == "Shine Garage"
+        assert actual_experience.timeline == Timeline(start="2019", end="2021")
+        assert actual_experience.work_type == WorkType.UNSEEN_UNPAID
+        # AND expect what the turn recorded to have reached the fields they did not edit
+        assert actual_experience.responsibilities.responsibilities == ["I cleaned the seats"]
+        assert actual_experience.location == "Kisumu"
+        # AND expect the unedited experience to still be the one the conversation recorded
+        actual_unedited, _ = await service.get_unedited_experience_by_uuid(given_session_id, given_uuid)
+        assert actual_unedited.experience_title == WASHING_CARS
+        assert actual_unedited.company is None
+
+    @pytest.mark.asyncio
+    async def test_the_next_turn_keeps_the_edited_skills(self, mock_metrics_service):
+        # GIVEN a session with a linked experience, whose person removed one skill and renamed the other
+        given_removed_skill = _make_skill_entity("skill-1", "clean vehicles")
+        given_renamed_skill = _make_skill_entity("skill-2", "handle money")
+        service, given_store, given_session_id, given_uuid = await self._given_service(
+            mock_metrics_service, skill_linking_status="LINKED", top_skills=[given_removed_skill, given_renamed_skill])
+        await service.update_experience(get_random_user_id(), given_session_id, given_uuid, UpdateExperienceRequest(
+            top_skills=[SkillUpdate(UUID=given_renamed_skill.UUID, preferredLabel="take payments")]))
+
+        # WHEN the next turn records another task
+        await _run_turn(given_store, await given_store.get_state(given_session_id),
+                        lambda experience: experience.responsibilities.append("I cleaned the seats"))
+
+        # THEN expect the skills as the person left them, with the removed one still there to add back
+        actual_experience, _ = (await service.get_experiences_by_session_id(given_session_id))[0]
+        assert [skill.preferredLabel for _, skill in actual_experience.top_skills] == ["take payments"]
+        assert [skill.UUID for _, skill in actual_experience.remaining_skills] == [given_removed_skill.UUID]
+
+    @pytest.mark.asyncio
+    async def test_an_edit_made_before_the_skills_are_linked_is_kept_while_and_after_linking(self, mock_metrics_service):
+        # GIVEN a session whose person edited the title of an experience that has no skills yet
+        service, given_store, given_session_id, given_uuid = await self._given_service(mock_metrics_service)
+        given_user_id = get_random_user_id()
+        await service.update_experience(given_user_id, given_session_id, given_uuid,
+                                        UpdateExperienceRequest(experience_title="Car detailer", top_skills=[]))
+
+        # WHEN the next turn leaves the experience to background linking
+        def _leave_to_linking(experience: ConversationFlowExperience):
+            experience.skill_linking_status = "PENDING"
+
+        await _run_turn(given_store, await given_store.get_state(given_session_id), _leave_to_linking)
+
+        # THEN expect the edited title while its skills are being linked
+        actual_experience, actual_phase = (await service.get_experiences_by_session_id(given_session_id))[0]
+        assert actual_phase == DiveInPhase.LINKING_RANKING
+        assert actual_experience.experience_title == "Car detailer"
+
+        # AND when the skills are linked
+        await service.link_pending_skills(given_user_id, given_session_id, FakeSkillLinker())
+
+        # THEN expect the edited title and the linked skills
+        actual_experience, actual_phase = (await service.get_experiences_by_session_id(given_session_id))[0]
+        assert actual_phase == DiveInPhase.PROCESSED
+        assert actual_experience.experience_title == "Car detailer"
+        assert [skill.preferredLabel for _, skill in actual_experience.top_skills] == [f"top skill of {WASHING_CARS}"]
+
+    @pytest.mark.asyncio
+    async def test_an_edit_made_while_a_turn_is_running_is_back_after_the_next_turn(self, mock_metrics_service):
+        # GIVEN a turn that loaded its state before the person edited the title
+        service, given_store, given_session_id, given_uuid = await self._given_service(mock_metrics_service)
+        given_turn_state = (await given_store.get_state(given_session_id)).model_copy(deep=True)
+        await service.update_experience(get_random_user_id(), given_session_id, given_uuid,
+                                        UpdateExperienceRequest(experience_title="Car detailer"))
+
+        # WHEN that turn is saved, and another one follows
+        await _run_turn(given_store, given_turn_state,
+                        lambda experience: experience.responsibilities.append("I cleaned the seats"))
+        await _run_turn(given_store, await given_store.get_state(given_session_id),
+                        lambda experience: experience.responsibilities.append("I washed the windows"))
+
+        # THEN expect both answers and the edited title
+        actual_experience, _ = (await service.get_experiences_by_session_id(given_session_id))[0]
+        assert actual_experience.experience_title == "Car detailer"
+        assert actual_experience.responsibilities.responsibilities == ["I cleaned the seats", "I washed the windows"]
+
+    @pytest.mark.asyncio
+    async def test_an_experience_restored_to_its_original_follows_the_conversation_again(self, mock_metrics_service):
+        # GIVEN a session whose person edited an experience and then put every field back to the original
+        service, given_store, given_session_id, given_uuid = await self._given_service(mock_metrics_service)
+        given_user_id = get_random_user_id()
+        await service.update_experience(given_user_id, given_session_id, given_uuid, UpdateExperienceRequest(
+            experience_title="Car detailer", company="Shine Garage"))
+        await service.update_experience(given_user_id, given_session_id, given_uuid, UpdateExperienceRequest(
+            experience_title=WASHING_CARS, timeline=TimelineUpdate(start=None, end=None), company=None, location=None,
+            work_type=WorkType.FORMAL_SECTOR_WAGED_EMPLOYMENT.name, summary=None, top_skills=[]))
+
+        # WHEN the next turn records the company
+        def _record_company(experience: ConversationFlowExperience):
+            experience.company = "City Garage"
+
+        await _run_turn(given_store, await given_store.get_state(given_session_id), _record_company)
+
+        # THEN expect the original title and the company the conversation recorded
+        actual_experience, _ = (await service.get_experiences_by_session_id(given_session_id))[0]
+        assert actual_experience.experience_title == WASHING_CARS
+        assert actual_experience.company == "City Garage"
+
+
 class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
     @pytest.mark.asyncio
     async def test_pending_experience_is_returned_with_linking_ranking_phase(self, mock_metrics_recorder,
@@ -780,6 +932,7 @@ class TestExperiencesOfAConversationFlowThatLinksInTheBackground:
         given_experience.skill_linking_status = "LINKED"
         given_experience.top_skills = [given_skill]
         mock_metrics_recorder.get_state = AsyncMock(return_value=given_state)
+        mock_metrics_recorder.update_state = AsyncMock(return_value=[True])
         mock_metrics_recorder.save_state = AsyncMock()
         service = ExperienceService(application_state_metrics_recorder=mock_metrics_recorder,
                                     metrics_service=mock_metrics_service)
