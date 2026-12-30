@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 
 from settings_checks import (BACKEND_LOCALES, BOOLEAN_SETTINGS, FRONTEND_LOCALES, JSON_SETTINGS, SUPPORTED_COUNTRIES,
-                             check_environment_variables, find_keys_not_in_template, find_template_mismatches)
+                             check_environment_variables, find_keys_not_in_template, find_template_mismatches,
+                             warn_about_environment_variables)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -213,17 +214,36 @@ class TestCheckEnvironmentVariables(unittest.TestCase):
 
                 # THEN there are no problems
                 self.assertEqual([], actual_problems)
+                # AND no warnings
+                self.assertEqual([], warn_about_environment_variables(given_env))
 
-    def test_reports_an_unsupported_country(self):
-        # GIVEN a country the backend does not know, that it would silently replace with "Unspecified"
-        given_env = _valid_env(DEFAULT_COUNTRY_OF_USER="Kenia")
+    def test_warns_about_a_country_the_backend_does_not_know_without_stopping_the_deployment(self):
+        # GIVEN a partner in a country the backend does not know yet
+        given_env = _valid_env(DEFAULT_COUNTRY_OF_USER="Mexico")
 
         # WHEN the settings are checked
         actual_problems = check_environment_variables(given_env)
+        actual_warnings = warn_about_environment_variables(given_env)
 
-        # THEN the country is reported, with the supported countries
-        self.assert_one_problem_about("DEFAULT_COUNTRY_OF_USER", actual_problems)
-        self.assertIn("Kenya", actual_problems[0])
+        # THEN there are no problems, so the deployment carries on
+        self.assertEqual([], actual_problems)
+        # AND one warning says the backend uses neutral content, with the countries it knows
+        self.assertEqual(1, len(actual_warnings), actual_warnings)
+        self.assertTrue(actual_warnings[0].startswith("DEFAULT_COUNTRY_OF_USER is not one of the countries the backend knows"))
+        self.assertIn("neutral content", actual_warnings[0])
+        self.assertIn("Kenya", actual_warnings[0])
+        # AND the warning does not quote the value
+        self.assertNotIn("Mexico", actual_warnings[0])
+
+    def test_does_not_warn_without_a_country(self):
+        # GIVEN no country, which the template reports as missing
+        given_env = _valid_env(DEFAULT_COUNTRY_OF_USER="")
+
+        # WHEN the settings are checked for warnings
+        actual_warnings = warn_about_environment_variables(given_env)
+
+        # THEN there are none
+        self.assertEqual([], actual_warnings)
 
     def test_reports_a_flag_that_is_not_true_or_false(self):
         for given_setting in BOOLEAN_SETTINGS:

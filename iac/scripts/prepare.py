@@ -30,7 +30,8 @@ from lib import get_pulumi_stack_outputs, MAIN_SECRET_VERSION, construct_artifac
     download_generic_artifacts_file, get_file_as_string, Version
 from _common import add_select_environments_arguments, write_config_to_pulumi_yaml_file, \
     get_environment_stack_configurations, get_environment_environment_variables, find_environments
-from scripts.settings_checks import find_template_mismatches, find_keys_not_in_template, check_environment_variables
+from scripts.settings_checks import find_template_mismatches, find_keys_not_in_template, check_environment_variables, \
+    warn_about_environment_variables
 
 
 base_templates_dir = os.path.join(iac_folder, "templates")
@@ -187,6 +188,8 @@ def _check_environment_settings(*, environment: Environment, settings: _Environm
     problems.extend(find_template_mismatches(template=env_vars_template, actual_cfg=env_values, parent="env"))
     _warn_about_keys_not_in_template(template=env_vars_template, actual_cfg=env_values, parent="env")
     problems.extend(check_environment_variables(env_values))
+    for warning in warn_about_environment_variables(env_values):
+        print(f"::warning::{environment.stack_name}: {warning}")
 
     if not problems:
         print(f"info: The settings of environment {environment.stack_name} passed all checks.")

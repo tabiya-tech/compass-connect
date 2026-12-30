@@ -149,12 +149,26 @@ def _check_booleans(env: Mapping[str, Optional[str]]) -> list[str]:
 def _check_country(env: Mapping[str, Optional[str]]) -> list[str]:
     problems: list[str] = []
     country = _value(env, "DEFAULT_COUNTRY_OF_USER")
-    if not country or _has_spaces_around("DEFAULT_COUNTRY_OF_USER", country, problems):
-        return problems
-    known = {name.lower() for name in SUPPORTED_COUNTRIES} | {name.lower().replace(" ", "_") for name in SUPPORTED_COUNTRIES}
-    if country.lower() not in known:
-        problems.append(f"DEFAULT_COUNTRY_OF_USER is not a supported country. Supported: {', '.join(SUPPORTED_COUNTRIES)}.")
+    if country:
+        _has_spaces_around("DEFAULT_COUNTRY_OF_USER", country, problems)
     return problems
+
+
+def _is_supported_country(country: str) -> bool:
+    known = {name.lower() for name in SUPPORTED_COUNTRIES} | {name.lower().replace(" ", "_") for name in SUPPORTED_COUNTRIES}
+    return country.lower() in known
+
+
+def _warn_about_country(env: Mapping[str, Optional[str]]) -> list[str]:
+    """
+    A country the backend does not know is allowed, so that a partner in a new country can deploy: the backend
+    then runs as "Unspecified", with neutral content and no other country's terms or labour market context.
+    """
+    country = _value(env, "DEFAULT_COUNTRY_OF_USER")
+    if not country or country != country.strip() or _is_supported_country(country):
+        return []
+    return [f"DEFAULT_COUNTRY_OF_USER is not one of the countries the backend knows ({', '.join(SUPPORTED_COUNTRIES)}), "
+            f"so the backend uses neutral content, with no country-specific terms or labour market context."]
 
 
 # Returned by _parse_json when the value is not valid JSON, so that a valid JSON null is told apart from it.
@@ -287,3 +301,11 @@ def check_environment_variables(env: Mapping[str, Optional[str]]) -> list[str]:
     for check in _ENV_CHECKS:
         problems.extend(check(env))
     return problems
+
+
+def warn_about_environment_variables(env: Mapping[str, Optional[str]]) -> list[str]:
+    """
+    Settings that are allowed but worth knowing about before going live. They do not stop the deployment.
+    Like the problems, the warnings never contain a setting's value.
+    """
+    return _warn_about_country(env)

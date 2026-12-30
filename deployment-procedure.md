@@ -544,12 +544,12 @@ Deployment can be done **automatically** via the GitHub pipeline (on push or rel
 
 #### Settings checks
 
-The GitHub Actions deployment stops before it deploys anything when a check fails, and its log names every setting or secret that failed and why, never its value:
+The GitHub Actions deployment stops before it deploys anything when a check fails, and its log names every setting or secret that failed and why, never its value. Warnings are logged too, but the deployment carries on:
 
 - **Secrets and variables** ([`check_deploy_secrets.py`](/iac/scripts/check_deploy_secrets.py), the first step of the deploy workflow): the GitHub Actions secrets and variables the deployment needs are set, and the Google Cloud service account secret is a service account key. Production deployments need `GCP_UPPER_ENVS_SERVICE_ACCOUNT_JSON`, the others `GCP_LOWER_ENVS_SERVICE_ACCOUNT_JSON`.
 - **Environment settings** ([`settings_checks.py`](/iac/scripts/settings_checks.py), run by `prepare.py`):
   - Every key of the [env.template](/iac/templates/env.template) and the [stack config template](/iac/templates/stack_config.template.yaml) is set, and matches the template's format when the template gives one between `/` and `/`.
-  - `DEFAULT_COUNTRY_OF_USER` is a country the backend supports.
+  - `DEFAULT_COUNTRY_OF_USER` has no spaces around it. A country the backend does not know only gives a warning, so that a partner in a new country can deploy: the backend then uses neutral content, with no country-specific terms or labour market context.
   - The locales in `BACKEND_LANGUAGE_CONFIG`, `FRONTEND_DEFAULT_LOCALE` and `FRONTEND_SUPPORTED_LOCALES` are supported, the backend's date formats are valid and its default locale is one of its available locales.
   - Flags such as `BACKEND_ENABLE_METRICS` are `True` or `False`. `BACKEND_ENABLE_SENTRY` must be exactly `True` or `False`, because the backend turns Sentry on only for `True`.
   - Settings that hold JSON, such as `BACKEND_FEATURES` or `BACKEND_AB_TESTS`, are valid JSON when they are set.
