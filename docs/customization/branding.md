@@ -1,6 +1,8 @@
 # Branding
 
-Make the deployment look like your programme: its name, logos, images, colors and legal documents.
+Make the deployment look like your programme: its name, logos, images, colors, contact and legal documents.
+
+The [Branding Checklist](branding-checklist.md) lists what to collect from the programme manager, with sizes and formats.
 
 ## Name and Country
 
@@ -34,6 +36,16 @@ Put the files in `frontend/public/` and reference them as `/filename.ext`, or us
 
 ```bash
 FRONTEND_PARTNER_LOGOS=[{"src":"https://www.example.org/logo.svg","alt":"Example Organization","height":40}]
+```
+
+## Contact
+
+| Setting | `.env` variable | What it is |
+|---|---|---|
+| `branding.contactEmail` | `FRONTEND_CONTACT_EMAIL` | the footer's Contact link: an email address, or the address of a contact web page (`https://...`) |
+
+```bash
+FRONTEND_CONTACT_EMAIL=help@example.org
 ```
 
 ## Illustrations
@@ -93,5 +105,23 @@ The privacy policy and terms of use are chosen by `branding.appName` (case-insen
 2. Register them in `frontend/src/legal/legalDocumentLoader.ts`, under `documentsByProductName`.
 
 Without a match, the application shows the default documents.
+
+## When Something Is Missing
+
+When a setting is left out, the application uses a neutral fallback, never another programme's name, logos or contact:
+
+| Missing | What is shown |
+|---|---|
+| name | "Compass Connect" |
+| logo, logo for light backgrounds, app icon | the neutral Compass Connect logo |
+| favicon | the neutral Compass Connect icon |
+| chat avatar | the neutral Compass Connect avatar |
+| partner logos | no logos in the footer |
+| contact | no Contact link in the footer |
+| skills report logos | no logo in the report |
+| colors and fonts | the built-in theme in `frontend/src/styles/variables.css` |
+
+Two parts still name a programme when not set: the footer's collaboration line (change it with a
+[text override](texts.md) of `home.footer.collaboration`) and the legal documents (see above).
 
 Apply the changes as described in [Applying Changes](applying-changes.md).

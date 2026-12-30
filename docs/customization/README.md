@@ -10,7 +10,7 @@ Docker.
 |---|---|---|
 | **Modules** | offer only the skills conversation; hide Job Matching or the Help page | [modules.md](modules.md) |
 | **Interface texts** | reword the home page introduction; name your own partners | [texts.md](texts.md) |
-| **Branding** | name, country, logos, partner logos, images, colors, fonts, SEO, legal documents | [branding.md](branding.md) |
+| **Branding** | name, country, logos, partner logos, images, colors, fonts, SEO, contact, legal documents; what to collect: [checklist](branding-checklist.md) | [branding.md](branding.md) |
 | **Languages** | default language, languages of the switcher and of the conversation | [languages.md](languages.md) |
 | **Sign-in and registration** | login-only access, no Google sign-in, the personal data form | [sign-in.md](sign-in.md) |
 | **Skills report** | report logos, PDF and/or DOCX, which details it shows | [skills-report.md](skills-report.md) |

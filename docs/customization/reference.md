@@ -17,6 +17,7 @@ Every setting, its environment variable and its page. With Docker, set the varia
 | `branding.assets.appIcon` | `FRONTEND_APP_ICON_URL` | frontend | [Branding](branding.md#logos-and-icons) |
 | `branding.assets.chatAvatar` | `FRONTEND_CHAT_AVATAR_URL` | frontend | [Branding](branding.md#logos-and-icons) |
 | `branding.partnerLogos` | `FRONTEND_PARTNER_LOGOS` | frontend | [Branding](branding.md#logos-and-icons) |
+| `branding.contactEmail` | `FRONTEND_CONTACT_EMAIL` | frontend | [Branding](branding.md#contact) |
 | `branding.illustrations` | `FRONTEND_ILLUSTRATIONS` | frontend | [Branding](branding.md#illustrations) |
 | `branding.theme` | `FRONTEND_THEME_CSS_VARIABLES` | frontend | [Branding](branding.md#colors-and-fonts) |
 | `modules.disabled` | `FRONTEND_DISABLED_MODULES` | frontend | [Modules](modules.md) |

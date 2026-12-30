@@ -2,7 +2,20 @@
   "description": "All personal info, every work type, summaries, multi-page skills glossary",
   "locale": "en-GB",
   "appName": "Compass",
-  "config": {},
+  "config": {
+    "logos": [
+      {
+        "url": "/njila-logo-dark.svg",
+        "docxStyles": {
+          "width": 120,
+          "height": 62
+        },
+        "pdfStyles": {
+          "height": 46
+        }
+      }
+    ]
+  },
   "props": {
     "name": "Amina Wanjiru",
     "email": "amina.wanjiru@example.com",

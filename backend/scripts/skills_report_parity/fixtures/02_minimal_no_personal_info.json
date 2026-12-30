@@ -2,7 +2,20 @@
   "description": "No personal information, a single uncategorized experience without skills, summary, dates, company or location",
   "locale": "en-US",
   "appName": "Compass",
-  "config": {},
+  "config": {
+    "logos": [
+      {
+        "url": "/njila-logo-dark.svg",
+        "docxStyles": {
+          "width": 120,
+          "height": 62
+        },
+        "pdfStyles": {
+          "height": 46
+        }
+      }
+    ]
+  },
   "props": {
     "name": "",
     "email": "",

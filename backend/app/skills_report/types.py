@@ -97,9 +97,8 @@ class ReportConfig(_Model):
                                                               alias="experienceDetails")
 
 
-DEFAULT_LOGOS: list[dict] = [
-    {"url": "/njila-logo-dark.svg", "docxStyles": {"width": 120, "height": 62}, "pdfStyles": {"height": 46}},
-]
+# no logo unless the deployment configures its own, so a report never carries another partner's logo
+DEFAULT_LOGOS: list[dict] = []
 
 
 class SkillsReportOutputConfig(_Model):

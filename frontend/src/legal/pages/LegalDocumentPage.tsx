@@ -2,7 +2,8 @@ import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Box, Container, Typography, useTheme } from "@mui/material";
 import MarkdownReader from "src/knowledgeHub/components/MarkdownReader/MarkdownReader";
-import { getDarkLogoUrl, getLogoUrl, getProductName } from "src/envService";
+import { getProductName } from "src/envService";
+import { getLightBackgroundLogoUrl } from "src/branding/brandLogos";
 import { getLegalDocument } from "src/legal/legalDocumentLoader";
 import type { LegalDocumentVariant } from "src/legal/legalDocumentLoader";
 import { routerPaths } from "src/app/routerPaths";
@@ -29,8 +30,7 @@ const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({ variant }) => {
   const { title, markdown } = useMemo(() => getLegalDocument(variant), [variant]);
   const markdownWithAppName = useMemo(() => applyAppNamePlaceholders(markdown, appName), [markdown, appName]);
 
-  const logoUrlFromEnv = getDarkLogoUrl() || getLogoUrl();
-  const logoSrc = logoUrlFromEnv || `${process.env.PUBLIC_URL}/njila-logo-dark.svg`;
+  const logoSrc = getLightBackgroundLogoUrl();
 
   return (
     <Box

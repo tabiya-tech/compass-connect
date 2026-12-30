@@ -1,19 +1,8 @@
 import { DownloadFormat, SkillsReportOutputConfig } from "./types";
-import { ReportContent } from "src/experiences/report/reportContent";
 
 export const defaultSkillsReportOutputConfig: SkillsReportOutputConfig = {
-  logos: [
-    {
-      url: ReportContent.IMAGE_URLS.NJILA_LOGO,
-      docxStyles: {
-        width: 120,
-        height: 62,
-      },
-      pdfStyles: {
-        height: 46,
-      },
-    },
-  ],
+  // no logo unless the deployment configures its own, so a report never carries another partner's logo
+  logos: [],
   downloadFormats: [DownloadFormat.DOCX, DownloadFormat.PDF],
   report: {
     summary: {

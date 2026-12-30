@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from app.skills_report.types import ReportExperience, ReportWorkType, merge_skills_report_config
+from app.skills_report.types import ReportExperience, ReportWorkType, SkillsReportOutputConfig, merge_skills_report_config
 from app.skills_report.utils import (capitalize_first_letter, format_date, get_date_range_text, get_display_title,
                                      get_education_text, get_unique_skills, group_experiences_by_work_type,
                                      prettify_text)
@@ -122,8 +122,14 @@ class TestMergeSkillsReportConfig:
         assert actual.report.experience_details.title is True
         assert actual.report.summary.show is True
 
-    def test_uses_the_default_logo_without_override(self):
+    def test_uses_no_logo_without_override(self):
         # WHEN the config is merged without override
         actual = merge_skills_report_config(None)
-        # THEN the default logo is used
-        assert [logo.url for logo in actual.logos] == ["/njila-logo-dark.svg"]
+        # THEN no logo is used, so the report carries no other partner's logo
+        assert actual.logos == []
+
+    def test_uses_no_logo_by_default(self):
+        # WHEN the config is created without any value
+        actual = SkillsReportOutputConfig()
+        # THEN no logo is used
+        assert actual.logos == []

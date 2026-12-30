@@ -2,7 +2,20 @@
   "description": "es-ES translations, accented and mixed-case skill labels (alphabetical sorting), program without school",
   "locale": "es-ES",
   "appName": "Njila",
-  "config": {},
+  "config": {
+    "logos": [
+      {
+        "url": "/njila-logo-dark.svg",
+        "docxStyles": {
+          "width": 120,
+          "height": 62
+        },
+        "pdfStyles": {
+          "height": 46
+        }
+      }
+    ]
+  },
   "props": {
     "name": "José Martínez Núñez",
     "email": "jose@example.es",

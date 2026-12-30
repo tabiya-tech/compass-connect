@@ -2,7 +2,20 @@
   "description": "Typographic quotes, dashes, ampersands, HTML-like text, apostrophes, hyphenated words, non-latin-1 latin letters, empty normalized title",
   "locale": "en-US",
   "appName": "Compass & Co",
-  "config": {},
+  "config": {
+    "logos": [
+      {
+        "url": "/njila-logo-dark.svg",
+        "docxStyles": {
+          "width": 120,
+          "height": 62
+        },
+        "pdfStyles": {
+          "height": 46
+        }
+      }
+    ]
+  },
   "props": {
     "name": "Zoë O’Connor-Smith",
     "email": "zoe+cv@example.com",
