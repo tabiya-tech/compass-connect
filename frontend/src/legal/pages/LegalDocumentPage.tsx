@@ -1,11 +1,13 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Box, Container, Typography, useTheme } from "@mui/material";
 import MarkdownReader from "src/knowledgeHub/components/MarkdownReader/MarkdownReader";
 import { getDarkLogoUrl, getLogoUrl, getProductName } from "src/envService";
-import { getLegalDocument } from "src/legal/legalDocumentLoader";
-import type { LegalDocumentVariant } from "src/legal/legalDocumentLoader";
+import { loadLegalDocument } from "src/legal/legalDocumentLoader";
+import type { LegalDocument, LegalDocumentVariant } from "src/legal/legalDocumentLoader";
 import { routerPaths } from "src/app/routerPaths";
+import ErrorPage from "src/error/errorPage/ErrorPage";
 
 const uniqueId = "b2c9e1a4-6f3d-4b8e-9c2a-1d5e7f0a4b6c";
 
@@ -24,13 +26,38 @@ const applyAppNamePlaceholders = (text: string, appName: string): string => text
 
 const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({ variant }) => {
   const theme = useTheme();
+  const { t } = useTranslation();
   const appName = getProductName();
 
-  const { title, markdown } = useMemo(() => getLegalDocument(variant), [variant]);
-  const markdownWithAppName = useMemo(() => applyAppNamePlaceholders(markdown, appName), [markdown, appName]);
+  const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
+  const [hasFailedToLoad, setHasFailedToLoad] = useState(false);
+
+  useEffect(() => {
+    let isCurrent = true;
+    setLegalDocument(null);
+    setHasFailedToLoad(false);
+    loadLegalDocument(variant)
+      .then((loadedDocument) => isCurrent && setLegalDocument(loadedDocument))
+      .catch((error) => {
+        console.error(error);
+        if (isCurrent) setHasFailedToLoad(true);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [variant]);
+
+  const markdownWithAppName = useMemo(
+    () => applyAppNamePlaceholders(legalDocument?.markdown ?? "", appName),
+    [legalDocument, appName]
+  );
 
   const logoUrlFromEnv = getDarkLogoUrl() || getLogoUrl();
   const logoSrc = logoUrlFromEnv || `${process.env.PUBLIC_URL}/njila-logo-dark.svg`;
+
+  if (hasFailedToLoad) {
+    return <ErrorPage errorMessage={t("knowledgeHub.documentNotFound")} />;
+  }
 
   return (
     <Box
@@ -62,7 +89,7 @@ const LegalDocumentPage: React.FC<LegalDocumentPageProps> = ({ variant }) => {
         </Link>
 
         <Typography variant="h2" textAlign="center" data-testid={DATA_TEST_ID.LEGAL_PAGE_TITLE}>
-          {title}
+          {legalDocument?.title}
         </Typography>
 
         <Box data-testid={DATA_TEST_ID.LEGAL_PAGE_BODY}>

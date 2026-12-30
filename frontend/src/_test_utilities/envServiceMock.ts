@@ -37,6 +37,7 @@ jest.mock("src/envService", () => ({
   getGtmContainerId: jest.fn(() => ""),
   getGtmEnabled: jest.fn(() => "false"),
   getChatAvatarUrl: jest.fn(() => ""),
+  getPartnerFiles: jest.fn(() => []),
   getFaqTutorialVideoUrl: jest.fn(() => ""),
   getProgramSkillsVisibility: jest.fn(() => true),
   getIllustrationUrls: jest.fn(() => ({

@@ -13,6 +13,7 @@ from app.conversation_flows.config.loader import (
     load_spec,
 )
 from app.conversation_flows.config.schemas import FlowConfig, FlowSpecError, RegionContextConfig
+from app.partner_package import PARTNER_DIR_ENV_VAR
 
 LITE_FLOW_ID = "compass_lite"
 REGION_CONTEXT_ID = "kenya_en"
@@ -305,3 +306,44 @@ class TestListFlowIds:
 
         # THEN expect an empty list
         assert not actual_flow_ids
+
+
+class TestPartnerRegionContext:
+    """Tests for a region context that comes from the partner package."""
+
+    @pytest.fixture(name="given_partner_region_contexts_dir")
+    def _given_partner_region_contexts_dir(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        region_contexts_dir = tmp_path / "partner" / "private" / "conversation" / "region_contexts"
+        region_contexts_dir.mkdir(parents=True)
+        monkeypatch.setenv(PARTNER_DIR_ENV_VAR, str(tmp_path / "partner"))
+        return region_contexts_dir
+
+    def test_loads_a_region_context_of_the_partner_package(self, given_partner_region_contexts_dir: Path):
+        # GIVEN a partner package with a region context that is not bundled
+        given_file = given_partner_region_contexts_dir / "example_es.yaml"
+        given_file.write_text(
+            'kind: region_context\nschema_version: 1\nid: example_es\nversion: "1.0.0"\nlocale: es-MX\nregion: Example\n',
+            encoding="utf-8")
+
+        # WHEN the bundled lite flow is loaded with it
+        actual_bundle = load_flow_bundle(LITE_FLOW_ID, "example_es")
+
+        # THEN expect the partner's region context with the hash of its file
+        assert actual_bundle.region_context.config.region == "Example"
+        assert actual_bundle.region_context.hash == hashlib.sha256(given_file.read_bytes()).hexdigest()
+
+    @pytest.mark.usefixtures("given_partner_region_contexts_dir")
+    def test_still_loads_the_bundled_region_contexts(self):
+        # GIVEN a partner package without region contexts
+        # WHEN the lite flow is loaded with a bundled one
+        actual_bundle = load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID)
+        # THEN expect the bundled region context
+        assert actual_bundle.region_context.config.id == REGION_CONTEXT_ID
+
+    def test_raises_when_the_id_is_bundled_too(self, given_partner_region_contexts_dir: Path):
+        # GIVEN a partner package that reuses the id of a bundled region context
+        shutil.copy(SPECS_DIR / "region_contexts" / f"{REGION_CONTEXT_ID}.yaml", given_partner_region_contexts_dir)
+        # WHEN it is loaded
+        # THEN expect an error that asks to rename it
+        with pytest.raises(FlowSpecError, match="rename it"):
+            load_flow_bundle(LITE_FLOW_ID, REGION_CONTEXT_ID)

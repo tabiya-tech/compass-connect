@@ -1,4 +1,4 @@
-import { getProductName } from "src/envService";
+import { getPartnerFiles, getProductName } from "src/envService";
 import { parseYamlFrontmatter } from "src/utils/parseYamlFrontmatter";
 
 import privacyPolicyMd from "!!raw-loader!./documents/privacy-policy.md";
@@ -21,13 +21,40 @@ const documentsByProductName: Record<string, Record<LegalDocumentVariant, string
   "compass connect": { privacy: privacyPolicyCompassConnectMd, terms: termsOfUseCompassConnectMd },
 };
 
-export const getLegalDocument = (variant: LegalDocumentVariant): LegalDocument => {
-  const key = getProductName().toLowerCase();
-  const registry = documentsByProductName[key] ?? documentsByProductName["njila"];
-  const raw = registry[variant];
+const partnerFileByVariant: Record<LegalDocumentVariant, string> = {
+  privacy: "legal/privacy-policy.md",
+  terms: "legal/terms-of-use.md",
+};
+
+const parseLegalDocument = (raw: string): LegalDocument => {
   const { data, content } = parseYamlFrontmatter(raw);
   return {
     title: data.title,
     markdown: content.trimStart(),
   };
+};
+
+const getBundledLegalDocument = (variant: LegalDocumentVariant): LegalDocument => {
+  const key = getProductName().toLowerCase();
+  const registry = documentsByProductName[key] ?? documentsByProductName["njila"];
+  return parseLegalDocument(registry[variant]);
+};
+
+/**
+ * The legal document of this deployment: the partner package's when it has one, otherwise the bundled one.
+ *
+ * @throws when the partner package has the document but it cannot be loaded. Showing the bundled document instead would
+ * present another organization's policy as the partner's.
+ */
+export const loadLegalDocument = async (variant: LegalDocumentVariant): Promise<LegalDocument> => {
+  const partnerFile = partnerFileByVariant[variant];
+  if (!getPartnerFiles().includes(partnerFile)) {
+    return getBundledLegalDocument(variant);
+  }
+
+  const response = await fetch(`${process.env.PUBLIC_URL}/partner/${partnerFile}`);
+  if (!response.ok) {
+    throw new Error(`Failed to load the partner's legal document ${partnerFile}: ${response.status}`);
+  }
+  return parseLegalDocument(await response.text());
 };

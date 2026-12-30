@@ -20,6 +20,7 @@ ARG BUILD_DATE=unknown
 
 COPY --from=builder /app/build /usr/share/nginx/html
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=755 docker/30-load-partner-package.sh /docker-entrypoint.d/30-load-partner-package.sh
 COPY --chmod=755 docker/40-generate-env-js.sh /docker-entrypoint.d/40-generate-env-js.sh
 
 USER root
@@ -28,9 +29,9 @@ RUN apk add --no-cache jq \
     && mv /usr/share/nginx/html/index.html /usr/share/nginx/html/index.template.html \
     && touch /usr/share/nginx/html/index.html \
     && chown nginx:nginx /usr/share/nginx/html/index.html \
-    && mkdir -p /usr/share/nginx/html/data \
+    && mkdir -p /usr/share/nginx/html/data /usr/share/nginx/html/partner \
     && printf '{"date":"%s","sha":"%s"}\n' "$BUILD_DATE" "$GIT_SHA" > /usr/share/nginx/html/data/version.json \
-    && chown -R nginx:nginx /usr/share/nginx/html/data
+    && chown -R nginx:nginx /usr/share/nginx/html/data /usr/share/nginx/html/partner
 USER nginx
 
 EXPOSE 8080

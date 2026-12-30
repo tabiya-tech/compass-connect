@@ -5,6 +5,9 @@ Specs are found by ID: ``<specs_dir>/<kind dir>/<id>.yaml``, and the ``id`` insi
 the file stem. The SHA-256 of the raw file bytes is kept next to each config so a session can pin the
 exact spec it started with.
 
+A deployment can add region contexts in its partner package (see ``app/partner_package.py``), in
+``<partner dir>/private/conversation/region_contexts/``. Their IDs must differ from the bundled ones.
+
 Loaded bundles are cached for the life of the process. A changed spec file is picked up after a restart
 (a deploy), or after ``clear_spec_cache()`` in tests.
 """
@@ -26,6 +29,7 @@ from app.conversation_flows.config.schemas import (
     RegionContextConfig,
 )
 from app.conversation_flows.config.validation import validate_flow_against_experience_types
+from app.partner_package import get_partner_dir
 
 SPECS_DIR = Path(__file__).parent.parent / "specs"
 """The specs bundled with the app."""
@@ -35,6 +39,9 @@ SPEC_FILE_SUFFIX = ".yaml"
 FLOWS_DIR_NAME = "flows"
 EXPERIENCE_TYPES_DIR_NAME = "experience_types"
 REGION_CONTEXTS_DIR_NAME = "region_contexts"
+
+PARTNER_SPECS_DIR = Path("private") / "conversation"
+"""The specs of a partner package, relative to its folder."""
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -123,7 +130,7 @@ def load_flow_bundle(flow_id: str, region_context_id: str, *, specs_dir: Path = 
     :param specs_dir: Root of the specs. Tests and evaluations pass a temporary folder.
     :raises FlowSpecError: when a spec is missing or invalid, or the flow refers to experience types that do not exist.
     """
-    return _load_flow_bundle_cached(flow_id, region_context_id, specs_dir)
+    return _load_flow_bundle_cached(flow_id, region_context_id, specs_dir, get_partner_dir())
 
 
 def list_flow_ids(*, specs_dir: Path = SPECS_DIR) -> list[str]:
@@ -140,18 +147,37 @@ def clear_spec_cache() -> None:
 
 
 @lru_cache(maxsize=32)
-def _load_flow_bundle_cached(flow_id: str, region_context_id: str, specs_dir: Path) -> FlowBundle:
+def _load_flow_bundle_cached(flow_id: str, region_context_id: str, specs_dir: Path,
+                             partner_dir: Path | None) -> FlowBundle:
     flow = load_spec(_spec_path(specs_dir, FLOWS_DIR_NAME, flow_id, "flow"), FlowConfig)
     experience_types = load_spec(
         _spec_path(specs_dir, EXPERIENCE_TYPES_DIR_NAME, flow.config.experience_types, "experience types"),
         ExperienceTypesConfig)
     region_context = load_spec(
-        _spec_path(specs_dir, REGION_CONTEXTS_DIR_NAME, region_context_id, "region context"),
+        _region_context_path(specs_dir, partner_dir, region_context_id),
         RegionContextConfig)
 
     validate_flow_against_experience_types(flow.config, experience_types.config)
 
     return FlowBundle(flow=flow, experience_types=experience_types, region_context=region_context)
+
+
+def _region_context_path(specs_dir: Path, partner_dir: Path | None, region_context_id: str) -> Path:
+    """
+    The file of a region context: the partner package's when it has one with this ID, otherwise the bundled one.
+
+    :raises FlowSpecError: when no file has this ID, or when both the partner package and the bundled specs have one.
+        Sessions and transcripts name a region context by its ID, so one ID must never mean two files.
+    """
+    if partner_dir is not None:
+        partner_specs_dir = partner_dir / PARTNER_SPECS_DIR
+        file_name = f"{region_context_id}{SPEC_FILE_SUFFIX}"
+        if (partner_specs_dir / REGION_CONTEXTS_DIR_NAME / file_name).is_file():
+            if (specs_dir / REGION_CONTEXTS_DIR_NAME / file_name).is_file():
+                raise FlowSpecError(f"the partner package's region context '{region_context_id}' has the id of a "
+                                    f"bundled one: rename it")
+            return _spec_path(partner_specs_dir, REGION_CONTEXTS_DIR_NAME, region_context_id, "region context")
+    return _spec_path(specs_dir, REGION_CONTEXTS_DIR_NAME, region_context_id, "region context")
 
 
 def _spec_path(specs_dir: Path, kind_dir_name: str, spec_id: str, kind_label: str) -> Path:

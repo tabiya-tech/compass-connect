@@ -18,6 +18,8 @@ from urllib.parse import urlparse
 
 from PIL import Image as PILImage
 
+from app.partner_package import PARTNER_PUBLIC_URL_PATH, get_partner_public_file
+
 ASSETS_DIR = Path(__file__).parent / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 IMAGES_DIR = ASSETS_DIR / "images"
@@ -70,7 +72,14 @@ def _image_search_dirs() -> list[Path]:
 
 
 def _resolve_image_path(url: str) -> Path:
-    name = os.path.basename(urlparse(url).path)
+    url_path = urlparse(url).path
+    if url_path.startswith(PARTNER_PUBLIC_URL_PATH):
+        partner_file = get_partner_public_file(url_path)
+        if partner_file is None:
+            raise ImageNotFoundError(f"Skills report image not found in the partner package: {url}")
+        return partner_file
+
+    name = os.path.basename(url_path)
     for directory in _image_search_dirs():
         candidate = directory / name
         if candidate.is_file():

@@ -1,0 +1,28 @@
+# Adds a partner package to the stack: the partner's logos, documents and conversation files, from outside this repo.
+#
+#   PARTNER_DIR=/srv/compass/partner docker compose -f docker-compose.yml -f docker-compose.partner.yml up -d
+#
+# The frontend only gets the package's public/ folder. After changing a file, restart the services that read it:
+#   docker compose -f docker-compose.yml -f docker-compose.partner.yml restart backend frontend
+services:
+  backend:
+    environment:
+      COMPASS_PARTNER_DIR: /partner
+    volumes:
+      - type: bind
+        source: ${PARTNER_DIR:?set PARTNER_DIR to the folder of the partner package}
+        target: /partner
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: z
+
+  frontend:
+    volumes:
+      - type: bind
+        source: ${PARTNER_DIR:?set PARTNER_DIR to the folder of the partner package}/public
+        target: /partner/public
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: z

@@ -35,6 +35,7 @@ import {
   getCountryName,
   getProgramSkillsVisibility,
   getSpeechConfig,
+  getPartnerFiles,
   DEFAULT_MAX_RECORDING_SECONDS,
   DEFAULT_MAX_TEXT_BYTES,
   MIN_MAX_TEXT_BYTES,
@@ -499,6 +500,30 @@ describe("FRONTEND_SPEECH_CONFIG Getter (getSpeechConfig) tests", () => {
       expect(console.error).toHaveBeenCalledWith(expectedError);
     }
   );
+});
+
+describe("FRONTEND_PARTNER_FILES Getter (getPartnerFiles) tests", () => {
+  const setPartnerFiles = (encodedValue?: string) =>
+    Object.defineProperty(window, "tabiyaConfig", {
+      value: { FRONTEND_PARTNER_FILES: encodedValue },
+      writable: true,
+    });
+
+  test("should return the files of the partner package", () => {
+    // GIVEN a deployment with a partner package
+    setPartnerFiles(btoa('["branding/logo.svg"]'));
+    // WHEN the files are read
+    // THEN expect the list
+    expect(getPartnerFiles()).toEqual(["branding/logo.svg"]);
+  });
+
+  test("should return an empty list when there is no partner package", () => {
+    // GIVEN a deployment without a partner package
+    setPartnerFiles();
+    // WHEN the files are read
+    // THEN expect no files
+    expect(getPartnerFiles()).toEqual([]);
+  });
 });
 
 describe("Ensure Required Environment Variables", () => {

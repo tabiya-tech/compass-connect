@@ -45,6 +45,7 @@ export enum EnvVariables {
   FRONTEND_HIDE_PROGRAM_SKILLS = "FRONTEND_HIDE_PROGRAM_SKILLS",
   GLOBAL_COUNTRY_NAME = "GLOBAL_COUNTRY_NAME",
   FRONTEND_SPEECH_CONFIG = "FRONTEND_SPEECH_CONFIG",
+  FRONTEND_PARTNER_FILES = "FRONTEND_PARTNER_FILES",
 }
 
 export const requiredEnvVariables = [
@@ -561,6 +562,24 @@ export const getThemeCssVariables = (): ThemeCssVariables => {
   } catch (e) {
     console.error(new EnvError(`Error parsing FRONTEND_THEME_CSS_VARIABLES JSON`, e));
     return {};
+  }
+};
+
+/**
+ * The public files of the deployment's partner package, e.g. `["branding/logo.svg", "legal/privacy-policy.md"]`.
+ * Written when the package is loaded, not set by hand. Empty when the deployment has no partner package.
+ */
+export const getPartnerFiles = (): string[] => {
+  const jsonString = getEnv(EnvVariables.FRONTEND_PARTNER_FILES);
+  if (!jsonString) {
+    return [];
+  }
+
+  try {
+    return JSON.parse(jsonString) as string[];
+  } catch (e) {
+    console.error(new EnvError(`Error parsing FRONTEND_PARTNER_FILES JSON`, e));
+    return [];
   }
 };
 

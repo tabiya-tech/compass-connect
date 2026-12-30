@@ -20,6 +20,7 @@ from lib import base64_encode, getenv, get_realm_and_env_name_from_stack, \
     download_generic_artifacts_file, Version
 
 from scripts.formatters import construct_artifacts_version
+from frontend.partner_files import add_partner_files
 
 # The actual frontend build artifact filename is specified in the iac/scripts/build-and-upload-fe.sh script.
 frontend_build_artifact_filename = "frontend-build.tar.gz"
@@ -194,6 +195,11 @@ def _construct_env_js_content(*, artifacts_dir: str, stack_name: str):
     frontend_gtm_enabled: Optional[str] = getenv("FRONTEND_GTM_ENABLED", False, False)
     custom_backend_url: Optional[str] = getenv("CUSTOM_BACKEND_URL", False, False)
 
+    # The public files of the partner package, when the deployment has one. PARTNER_DIR is the path of the package on
+    # the machine that runs the deployment. The frontend service serves them under /partner/, like the Docker image.
+    partner_dir: Optional[str] = getenv("PARTNER_DIR", False, False)
+    partner_files = add_partner_files(partner_dir=partner_dir, frontend_dir=artifacts_dir) if partner_dir else []
+
     # validations, apart from the keys are required, some values also need to be validated
     # the sensitive encryption key should be a valid RSA public key.
     _validate_rsa_public_key(sensitive_personal_data_rsa_encryption_key.encode("utf-8"))
@@ -253,6 +259,7 @@ def _construct_env_js_content(*, artifacts_dir: str, stack_name: str):
         "FRONTEND_GTM_ENABLED": base64_encode(frontend_gtm_enabled or ""),
         "FRONTEND_FAQ_TUTORIAL_VIDEO_URL": base64_encode(frontend_faq_tutorial_video_url or ""),
         "FRONTEND_ILLUSTRATIONS": base64_encode(frontend_illustrations or ""),
+        "FRONTEND_PARTNER_FILES": base64_encode(json.dumps(partner_files)),
     }
 
     env_json_content = f"""window.tabiyaConfig = {json.dumps(frontend_env_json, indent=4)};"""

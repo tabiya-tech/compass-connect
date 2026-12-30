@@ -1,0 +1,15 @@
+# The region context of the example partner package. Select it with
+# BACKEND_CONVERSATION_FLOW_REGION_CONTEXT_ID=example_es
+kind: region_context
+schema_version: 1
+id: example_es
+version: "1.0.0"
+
+locale: es-MX
+language: "Spanish"
+region: "Example Region"
+cultural_framing: "Use plain, everyday Spanish suitable for reading on a phone."
+
+glossary:
+  "Chamba": "Work or a job, often informal."
+  "Changarro": "A small shop or stall."
