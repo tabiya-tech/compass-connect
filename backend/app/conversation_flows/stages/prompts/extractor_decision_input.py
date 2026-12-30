@@ -71,8 +71,9 @@ def gate_questions() -> tuple[ChoiceQuestion, YesNoQuestion]:
                        options=tuple(extractor_prompt.INTENT_DESCRIPTIONS),
                        descriptions=dict(extractor_prompt.INTENT_DESCRIPTIONS)),
         YesNoQuestion(id=RECORDS_WORK_QUESTION_ID,
-                      question="Does the latest answer mention any work, task or responsibility, or correct "
-                               "something already recorded, that should be recorded?"),
+                      question="Does the latest answer mention any work, task or responsibility, who some work was "
+                               "for, where or when it was done, or correct something already recorded, that "
+                               "should be recorded?"),
     )
 
 

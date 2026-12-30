@@ -13,6 +13,7 @@ from app.conversation_flows.config.schemas import (
     UNKNOWN_EXPERIENCE_TYPE,
 )
 from app.conversation_flows.state import (
+    EXPERIENCE_DETAIL_FIELDS,
     AddExperienceCall,
     ConversationFlowExperience,
     ConversationFlowState,
@@ -92,6 +93,22 @@ def _reported_under_topic_id(state: ConversationFlowState) -> str | None:
     return None
 
 
+def _record_details(experience: ConversationFlowExperience,
+                    source: AddExperienceCall | UpdateExperienceCall | ConversationFlowExperience,
+                    *,
+                    overwrite: bool) -> None:
+    """
+    Copy the company, location and timeline ``source`` has onto ``experience``.
+
+    A detail ``source`` does not have never clears a recorded one. One that is already recorded is replaced only
+    with ``overwrite``, which is for a call that is about this very experience.
+    """
+    for field in EXPERIENCE_DETAIL_FIELDS:
+        detail = (getattr(source, field) or "").strip()
+        if detail and (overwrite or not getattr(experience, field)):
+            setattr(experience, field, detail)
+
+
 def add_experience(state: ConversationFlowState,
                    call: AddExperienceCall,
                    *,
@@ -117,6 +134,7 @@ def add_experience(state: ConversationFlowState,
         # If the incoming call has a known type and the target was UNKNOWN, adopt the known type.
         if merge_target.experience_type == UNKNOWN_EXPERIENCE_TYPE and call.experience_type != UNKNOWN_EXPERIENCE_TYPE:
             merge_target.experience_type = call.experience_type
+        _record_details(merge_target, call, overwrite=False)
         return ToolResult(ok=True, tool=call.tool, experience_id=merge_target.experience_id)
 
     experience = ConversationFlowExperience(
@@ -128,6 +146,7 @@ def add_experience(state: ConversationFlowState,
         reported_under_topic_id=_reported_under_topic_id(state),
         status="COLLECTING",
     )
+    _record_details(experience, call, overwrite=True)
     state.experiences.append(experience)
     return ToolResult(ok=True, tool=call.tool, experience_id=experience.experience_id)
 
@@ -138,10 +157,10 @@ def update_experience(state: ConversationFlowState,
                       types: ExperienceTypesConfig,
                       flow: FlowConfig) -> ToolResult:  # noqa: ARG001 — kept for the uniform tool signature
     """
-    Change an experience's title and/or type, or merge it into another experience.
+    Change an experience's title, type or details, or merge it into another experience.
 
-    When ``merge_into_id`` is set, the source experience's responsibilities and Q&A are moved into the
-    target and the source is removed. Title and type changes also apply to the target in that case.
+    When ``merge_into_id`` is set, the source experience's responsibilities, Q&A and the details the target
+    lacks are moved into the target and the source is removed. Changes in the call also apply to the target in that case.
     Without a type change, a target whose type is ``UNKNOWN`` takes the source's known type, so the merge
     never loses what we knew about the work.
     """
@@ -174,6 +193,8 @@ def update_experience(state: ConversationFlowState,
             target.experience_type = call.experience_type
         elif target.experience_type == UNKNOWN_EXPERIENCE_TYPE:
             target.experience_type = experience.experience_type
+        _record_details(target, experience, overwrite=False)
+        _record_details(target, call, overwrite=True)
         state.experiences.remove(experience)
         return ToolResult(ok=True, tool=call.tool, experience_id=target.experience_id)
 
@@ -182,4 +203,5 @@ def update_experience(state: ConversationFlowState,
         experience.normalized_title = normalize_title(call.title)
     if call.experience_type is not None:
         experience.experience_type = call.experience_type
+    _record_details(experience, call, overwrite=True)
     return ToolResult(ok=True, tool=call.tool, experience_id=experience.experience_id)

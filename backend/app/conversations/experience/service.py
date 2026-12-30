@@ -6,7 +6,10 @@ from app.agent.skill_linker.linker import ISkillLinker
 from app.application_state import ApplicationState
 from app.context_vars import client_id_ctx_var
 from app.conversation_flows.projection import sync_linked_skills_to_explore_state
-from app.conversation_flows.skills import LinkPendingResult, link_pending_experiences
+from app.conversation_flows.skills import LinkPendingResult, link_pending_experiences, to_editable_experience, \
+    user_edits_of
+from app.conversation_flows.state import ConversationFlowExperience
+from app.conversation_flows.state_updates import user_edits_update
 from app.conversations.experience._types import UpdateExperienceRequest, ExperienceEntity
 from app.conversations.experience.utils import update_experience_entity, compute_top_skill_changes, \
     get_work_type_from_experience
@@ -14,6 +17,14 @@ from app.metrics.application_state_metrics_recorder.recorder import IApplication
 from app.metrics.application_state_metrics_recorder.types import ApplicationStatesOfInterest
 from app.metrics.services.service import IMetricsService
 from app.metrics.types import ExperienceChangedEvent, ExperienceExploredEvent, SkillChangedEvent, ActionLiteral
+
+
+def _find_flow_experience(state: ApplicationState, experience_uuid: str) -> ConversationFlowExperience | None:
+    """The conversation flow's own record of an experience, or None for a session that does not run a flow."""
+    if state.conversation_flow_state is None:
+        return None
+    return next((experience for experience in state.conversation_flow_state.experiences
+                 if experience.uuid == experience_uuid), None)
 
 
 class ExperienceNotFoundError(Exception):
@@ -225,6 +236,14 @@ class ExperienceService(IExperienceService):
         # Update the experience entity with the remaining update data
         update_experience_entity(experience_to_update, update_data)
 
+        # A turn projects its own experiences over the explored ones, so it needs the edits to apply them again.
+        flow_experience = _find_flow_experience(state, experience_uuid)
+        if flow_experience is not None:
+            await self._application_state_metrics_recorder.update_state(
+                session_id,
+                [user_edits_update(experience_uuid, user_edits_of(experience_to_update, flow_experience))],
+            )
+
         await self._application_state_metrics_recorder.save_state(state, user_id)
 
         # Record metrics for the update
@@ -257,7 +276,9 @@ class ExperienceService(IExperienceService):
             if exp_state.dive_in_phase == DiveInPhase.PROCESSED:
                 continue  # Skip ones we already explored
 
-            experiences.append((exp_state.experience, exp_state.dive_in_phase))
+            flow_experience = _find_flow_experience(state, uuid)
+            experience = to_editable_experience(flow_experience) if flow_experience is not None else exp_state.experience
+            experiences.append((experience, exp_state.dive_in_phase))
 
         return experiences
 

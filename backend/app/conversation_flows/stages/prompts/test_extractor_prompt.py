@@ -179,6 +179,20 @@ class TestBuildUserMessage:
         for topic_id in given_state.topic_coverage:
             assert topic_id in actual_message
 
+    def test_renders_the_details_that_are_recorded_and_no_others(self):
+        # GIVEN a session with one experience whose company and timeline are known
+        given_state = _given_state()
+        given_state.experiences[0].company = "City Garage"
+        given_state.experiences[0].timeline = "2019 to 2021"
+
+        # WHEN the user message is built
+        actual_message = extractor_prompt.build_user_message(state=given_state,
+                                                             conversation=A_TRANSCRIPT,
+                                                             user_message="I cleaned the seats and the windows.")
+
+        # THEN expect both to be shown with the experience, and nothing about the location
+        assert "(company: City Garage | timeline: 2019 to 2021)" in actual_message
+        assert "location:" not in actual_message
 
     def test_names_the_topic_the_last_question_asked_about(self):
         # GIVEN a session whose last question asked about the first topic of the flow

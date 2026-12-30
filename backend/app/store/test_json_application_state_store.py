@@ -8,6 +8,7 @@ import pytest
 
 from app.agent.agent_director.abstract_agent_director import ConversationPhase
 from app.agent.experience.experience_entity import ExperienceEntity
+from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.explore_experiences_agent_director import DiveInPhase, ExperienceState
 from app.application_state import ApplicationState, StateConflictError
 from app.conversation_flows.state import LINKING_LEASE_SECONDS, ConversationFlowExperience
@@ -401,7 +402,8 @@ async def test_json_store_update_state_supports_push_fields_and_array_ne_filter(
     given_state.explore_experiences_director_state.explored_experiences = []
     await store.save_state(given_state)
 
-    given_updates = linked_skills_explore_state_updates(given_entity)
+    given_updates = linked_skills_explore_state_updates(
+        given_entity, editable=get_editable_experience(given_entity))
 
     # WHEN applied twice
     actual_first = await store.update_state(given_session_id, given_updates)

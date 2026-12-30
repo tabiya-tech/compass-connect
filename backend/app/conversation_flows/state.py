@@ -182,6 +182,12 @@ class ConversationFlowExperience(_StateModel):
     """
     top_skills: list[SkillEntity] = Field(default_factory=list)
     remaining_skills: list[SkillEntity] = Field(default_factory=list)
+    user_edits: dict[str, Any] = Field(default_factory=dict)
+    """
+    The fields the person changed through ``PATCH /experiences``, as ``ExperienceEntity`` field name -> dumped value.
+    Kept apart from the fields above, which hold what the conversation recorded, so that every projection can
+    apply the edits again and the original can still be restored. Turns never write it.
+    """
 
     @property
     def skills_linked(self) -> bool:
@@ -346,21 +352,38 @@ def next_experience_id(state: ConversationFlowState) -> str:
 # Stage 2 -> Stage 3: tool calls and extraction (spec sections 4.2, 6.2)
 # ==============================================================================
 
+EXPERIENCE_DETAIL_FIELDS = ("company", "location", "timeline")
+"""The fields that say where and when an experience took place. Each is recorded only when the person said it."""
+
+_Company = Annotated[str | None, Field(
+    description="Who the work was for or the name of the business, as the person said it. Null when they did not.")]
+_Location = Annotated[str | None, Field(
+    description="The place where they did the work, as the person said it. Null when they did not.")]
+_Timeline = Annotated[str | None, Field(
+    description="When they did the work, as the person said it, e.g. '2019 to 2021'. Null when they did not.")]
+
+
 class AddExperienceCall(_StateModel):
     """Record a new experience. Stage 3 merges it into an existing one when the titles match."""
     tool: Literal["add_experience"] = "add_experience"
     title: str
     experience_type: str
     responsibilities: list[str] = Field(default_factory=list)
+    company: _Company = None
+    location: _Location = None
+    timeline: _Timeline = None
 
 
 class UpdateExperienceCall(_StateModel):
-    """Change an experience's title or type, or merge it into another experience."""
+    """Change an experience's title, type or details, or merge it into another experience."""
     tool: Literal["update_experience"] = "update_experience"
     experience_id: str
     title: str | None = None
     experience_type: str | None = None
     merge_into_id: str | None = None
+    company: _Company = None
+    location: _Location = None
+    timeline: _Timeline = None
 
 
 class AddResponsibilitiesCall(_StateModel):

@@ -391,7 +391,8 @@ class TestLinkedSkillsExploreStateUpdates:
         given_doc = given_explore_state.model_dump()
 
         # WHEN applying the updates
-        actual_updates = linked_skills_explore_state_updates(given_entity)
+        actual_updates = linked_skills_explore_state_updates(
+            given_entity, editable=get_editable_experience(given_entity))
         assert [u.collection for u in actual_updates] == [
             Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE,
             Collections.EXPLORE_EXPERIENCES_DIRECTOR_STATE,
@@ -415,7 +416,8 @@ class TestLinkedSkillsExploreStateUpdates:
             experience_title="Washing cars",
             top_skills=[a_skill("wash vehicles")],
         )
-        given_push_update = linked_skills_explore_state_updates(given_entity)[1]
+        given_push_update = linked_skills_explore_state_updates(
+            given_entity, editable=get_editable_experience(given_entity))[1]
 
         # CASE 1: already present in explored_experiences
         doc_already_explored = ExploreExperiencesAgentDirectorState(

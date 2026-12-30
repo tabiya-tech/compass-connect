@@ -18,11 +18,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 import time
-from typing import Awaitable, Callable, Literal
+from typing import Any, Awaitable, Callable, Literal
 
 from app.agent.agent_types import LLMStats
 from app.agent.experience.experience_entity import ExperienceEntity, ResponsibilitiesData
 from app.agent.experience.timeline import Timeline
+from app.agent.experience.upgrade_experience import get_editable_experience
 from app.agent.experience.work_type import WorkType
 from app.agent.skill_linker.linker import ISkillLinker, SkillLinkerResponse, SkillLinkerUnavailableError
 from app.application_state import StateUpdate
@@ -55,6 +56,18 @@ class LinkPendingResult:
     failed_uuids: tuple[str, ...] = ()
 
 logger = logging.getLogger(__name__)
+
+_USER_EDITABLE_FIELDS = {
+    "experience_title",
+    "company",
+    "location",
+    "timeline",
+    "work_type",
+    "summary",
+    "top_skills",
+    "remaining_skills",
+}
+"""The :class:`ExperienceEntity` fields ``PATCH /experiences`` changes. Editing the top skills moves the others."""
 
 
 def work_type_of(experience: ConversationFlowExperience) -> WorkType | None:
@@ -95,6 +108,27 @@ def to_experience_entity(flow_experience: ConversationFlowExperience) -> Experie
         top_skills=list(flow_experience.top_skills),
         remaining_skills=list(flow_experience.remaining_skills),
     )
+
+
+def to_editable_experience(flow_experience: ConversationFlowExperience) -> ExperienceEntity[tuple[int, SkillEntity]]:
+    """One conversation flow experience as the person sees and edits it: the recorded one with their edits on top."""
+    editable = get_editable_experience(to_experience_entity(flow_experience))
+    if not flow_experience.user_edits:
+        return editable
+    return ExperienceEntity[tuple[int, SkillEntity]].model_validate(
+        {**editable.model_dump(), **flow_experience.user_edits})
+
+
+def user_edits_of(edited: ExperienceEntity[tuple[int, SkillEntity]],
+                  flow_experience: ConversationFlowExperience) -> dict[str, Any]:
+    """
+    The editable fields of ``edited`` that differ from what the conversation recorded, ready to store as ``user_edits``.
+
+    A field that is back to its recorded value is not an edit, so restoring the original leaves none.
+    """
+    recorded = get_editable_experience(to_experience_entity(flow_experience)).model_dump(include=_USER_EDITABLE_FIELDS)
+    return {field: value for field, value in edited.model_dump(include=_USER_EDITABLE_FIELDS).items()
+            if value != recorded[field]}
 
 
 async def link_experiences(state: ConversationFlowState,
@@ -365,7 +399,8 @@ async def _link_and_persist(session_id: int,  # pylint: disable=too-many-argumen
         "normalized_title": normalized_title or experience.normalized_title,
         "skill_linking_status": "LINKED",
     })
-    explore_updates = linked_skills_explore_state_updates(to_experience_entity(linked_experience))
+    explore_updates = linked_skills_explore_state_updates(to_experience_entity(linked_experience),
+                                                          editable=to_editable_experience(linked_experience))
     try:
         await update_state(session_id, explore_updates)
     except Exception as error:  # pylint: disable=broad-exception-caught  # flow state already holds the skills

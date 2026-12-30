@@ -8,7 +8,7 @@ last, after the transcript (spec section 6.1).
 Like everything in this package it is flow-agnostic: it renders whatever experiences and topics the
 pinned specs produced.
 """
-from app.conversation_flows.state import ConversationFlowExperience, ConversationFlowState
+from app.conversation_flows.state import EXPERIENCE_DETAIL_FIELDS, ConversationFlowExperience, ConversationFlowState
 
 NO_EXPERIENCES = "(none recorded yet)"
 NO_RESPONSIBILITIES = "(no tasks recorded yet)"
@@ -39,6 +39,9 @@ def _render_experiences(experiences: list[ConversationFlowExperience]) -> str:
 def _render_experience(experience: ConversationFlowExperience) -> str:
     lines = [f'- {experience.experience_id} | "{experience.title}" '
              f'| type: {experience.experience_type} | status: {experience.status}']
+    details = [f"{field}: {detail}" for field in EXPERIENCE_DETAIL_FIELDS if (detail := getattr(experience, field))]
+    if details:
+        lines.append(f"    ({' | '.join(details)})")
     if experience.responsibilities:
         lines.extend(f"    - {responsibility}" for responsibility in experience.responsibilities)
     else:
