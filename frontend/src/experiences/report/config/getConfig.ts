@@ -52,16 +52,11 @@ const validateDownloadFormats = (formats: DownloadFormat[]): DownloadFormat[] =>
 };
 
 /**
- * Validates that logos is an array and optionally warns if empty or contains invalid items.
+ * Validates that logos is an array and warns about invalid items. An empty list is valid: the report has no logo.
  */
 const validateLogos = (logos: any[]): void => {
   if (!Array.isArray(logos)) {
     console.warn("SKILLS_REPORT_OUTPUT_CONFIG.logos must be an array, falling back to defaults");
-    return;
-  }
-
-  if (logos.length === 0) {
-    console.warn("SKILLS_REPORT_OUTPUT_CONFIG.logos is empty");
     return;
   }
 
