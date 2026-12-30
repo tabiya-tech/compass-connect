@@ -117,7 +117,7 @@ const NavBar: React.FC<NavBarProps> = ({ headerColor = "primary" }) => {
   const textColor = paletteColor?.contrastText ?? theme.palette.primary.contrastText;
 
   const logoUrlFromEnv = getAppIconUrl();
-  const logoSrc = logoUrlFromEnv || NEUTRAL_BRANDING_ASSETS.logo;
+  const logoSrc = logoUrlFromEnv || NEUTRAL_BRANDING_ASSETS.logoOnDarkBackground;
 
   const currentLocale = i18n.language?.split("-")[0]?.toUpperCase() || "EN";
 

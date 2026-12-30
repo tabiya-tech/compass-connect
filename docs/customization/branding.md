@@ -82,8 +82,8 @@ The seven brand colors:
 | `brand-neutral` | navigation bar |
 | `brand-highlight` | skill tags and programme chips |
 
-Each one has variants with the suffixes `-light`, `-dark` and `-contrast-text`. When only the main value is set, the
-variants are derived from it.
+Each one has variants with the suffixes `-light`, `-dark` and `-contrast-text`. Set them together with the main value:
+a variant that is left out keeps its built-in value from `frontend/src/styles/variables.css`.
 
 The theme also takes:
 
@@ -113,7 +113,7 @@ When a setting is left out, the application uses a neutral fallback, never anoth
 | Missing | What is shown |
 |---|---|
 | name | "Compass Connect" |
-| logo, logo for light backgrounds, app icon | the neutral Compass Connect logo |
+| logo, logo for light backgrounds, app icon | the neutral Compass Connect logo (white in the navigation bar) |
 | favicon | the neutral Compass Connect icon |
 | chat avatar | the neutral Compass Connect avatar |
 | partner logos | no logos in the footer |
@@ -121,7 +121,16 @@ When a setting is left out, the application uses a neutral fallback, never anoth
 | skills report logos | no logo in the report |
 | colors and fonts | the built-in theme in `frontend/src/styles/variables.css` |
 
-Two parts still name a programme when not set: the footer's collaboration line (change it with a
-[text override](texts.md) of `home.footer.collaboration`) and the legal documents (see above).
+These parts still name a programme whatever the settings, so review them before going live:
+
+- the footer's collaboration line: change it with a [text override](texts.md) of `home.footer.collaboration`
+- the legal documents (see above)
+- the Help page (FAQ), whose documents in `frontend/src/faq/documents/` describe Njila and Zambia: turn the `faq`
+  [module](modules.md) off, or change the documents in code
+- the installed app's name and icon on phones, in `frontend/public/manifest.json`
+
+With Docker, a variable that is left out of `.env` gets the fallback above. With the inject script, a setting left out
+of your config file keeps the value already in `env.js`, for example the example contact and partner logos. To clear
+them, set them empty in your file: `"contactEmail": ""` and `"partnerLogos": []`.
 
 Apply the changes as described in [Applying Changes](applying-changes.md).

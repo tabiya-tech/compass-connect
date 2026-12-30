@@ -25,7 +25,7 @@ as full URLs.
 |---|---|---|
 | Logo | wide logo, readable at 28 px tall; SVG or PNG | `branding.assets.logo` |
 | Logo for light backgrounds | the same logo in a dark color, for the sign-in, consent and legal pages | `branding.assets.darkLogo` |
-| App icon | shown 28 px tall in the navigation bar, and as the icon when the site is saved to a phone's home screen | `branding.assets.appIcon` |
+| App icon | shown 28 px tall in the navigation bar, and as the icon when the site is added to an iPhone's home screen (the installed app's own icon and name are in `frontend/public/manifest.json`, which needs a code change) | `branding.assets.appIcon` |
 | Favicon | square, at least 32 × 32 px; SVG or PNG | `branding.assets.favicon` |
 | Chat avatar | square, at least 88 × 88 px, shown as a 44 px circle next to the assistant's messages | `branding.assets.chatAvatar` |
 | Partner logos (footer) | one file per partner, with the partner's name; shown 36 px tall unless a height is given | `branding.partnerLogos` |
@@ -38,7 +38,7 @@ as full URLs.
 |---|---|---|
 | Main color | RGB values, e.g. `0 255 145` (from `#00FF91`) | `branding.theme` `brand-primary` |
 | Accent color | RGB values | `branding.theme` `brand-accent` |
-| Other brand colors (optional) | RGB values; the light and dark variants are derived when left out | `branding.theme` |
+| Other brand colors (optional) | RGB values, with their `-light`, `-dark` and `-contrast-text` variants; a variant left out keeps the built-in value | `branding.theme` |
 | Fonts (optional) | CSS font families for headings and body text, e.g. `"Plus Jakarta Sans", sans-serif` | `branding.theme` `font-heading`, `font-body` |
 
 Check that text on the chosen colors meets WCAG AA contrast (4.5 : 1 for body text).

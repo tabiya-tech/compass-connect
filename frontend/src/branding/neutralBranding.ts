@@ -9,6 +9,8 @@ export const NEUTRAL_PRODUCT_NAME = "Compass Connect";
 export const NEUTRAL_BRANDING_ASSETS = {
   /** logo for light backgrounds, used wherever the dark logo, the logo or the app icon is not set */
   logo: `${process.env.PUBLIC_URL}/compass-connect-logo-dark.svg`,
+  /** logo for dark backgrounds, used in the navigation bar when the app icon is not set */
+  logoOnDarkBackground: `${process.env.PUBLIC_URL}/compass-connect-logo-light.svg`,
   /** browser tab icon */
   favicon: `${process.env.PUBLIC_URL}/compass-connect-favicon.svg`,
   /** avatar of the AI assistant in the chat */
