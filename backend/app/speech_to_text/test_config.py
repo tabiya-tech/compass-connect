@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -6,6 +7,8 @@ from pydantic import ValidationError
 from app.i18n.types import Locale
 from app.speech_to_text.config import parse_speech_to_text_config
 from app.speech_to_text.types import SpeechToTextConfig
+
+DEFAULT_DEPLOYMENT_CONFIG_PATH = Path(__file__).resolve().parents[3] / "config" / "default.json"
 
 
 def _given_enabled_config(**overrides) -> dict:
@@ -161,3 +164,22 @@ class TestSpeechToTextConfig:
         # THEN expect a validation error that names the key
         with pytest.raises(ValidationError, match=given_unknown_key):
             SpeechToTextConfig.model_validate(given_config)
+
+
+class TestDefaultDeploymentConfig:
+    def test_offers_voice_input_in_every_interface_locale_of_the_conversation_languages(self):
+        # GIVEN the default config of a deployment
+        given_config = json.loads(DEFAULT_DEPLOYMENT_CONFIG_PATH.read_text(encoding="utf-8"))
+        # AND the languages its conversation runs in, e.g. "en"
+        given_conversation_languages = {available["locale"].split("-")[0]
+                                        for available in given_config["i18n"]["conversation"]["available_locales"]}
+
+        # WHEN its voice input settings are parsed
+        actual_config = parse_speech_to_text_config(json.dumps(given_config["speech"]["speechToText"]))
+
+        # THEN expect voice input in every interface locale of those languages, e.g. en-GB beside en-US: the frontend
+        # only shows the microphone when the exact locale of the interface is offered
+        expected_locales = {Locale(locale) for locale in given_config["i18n"]["ui"]["supportedLocales"]
+                            if locale.split("-")[0] in given_conversation_languages}
+        assert expected_locales
+        assert expected_locales <= actual_config.enabled_locales

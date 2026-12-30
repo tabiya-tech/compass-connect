@@ -41,6 +41,9 @@ docker compose up -d --build
 Use `--build` the first time after updating to a version that includes voice input in the Docker frontend. After that,
 changing the variables only needs `docker compose up -d`.
 
+List every interface locale that should have the button, also the variants of one language: with only `en-US`, a user
+whose interface is in `en-GB` gets no microphone button.
+
 Set both variables with the same locales. If only the frontend one is set, the button shows but every recording is
 refused (the backend answers 404). If only the backend one is set, nothing shows.
 
