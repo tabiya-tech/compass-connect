@@ -55,6 +55,28 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      # Check that the secrets and variables the deployment needs are set, before anything else runs.
+      # The check runs from this workflow's revision, not the deployment target's, because an older target does not
+      # have the script. The settings of the environments are checked later, by prepare.py, before anything is downloaded.
+      - name: Checkout the deployment checks
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .deploy-checks
+          sparse-checkout: iac/scripts/check_deploy_secrets.py
+          sparse-checkout-cone-mode: false
+
+      - name: Check required secrets and variables
+        run: python3 .deploy-checks/iac/scripts/check_deploy_secrets.py --env-type "$ENV_TYPE"
+        env:
+          ENV_TYPE: ${{ inputs.env-type }}
+          GCP_UPPER_ENVS_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_UPPER_ENVS_SERVICE_ACCOUNT_JSON }}
+          GCP_LOWER_ENVS_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_LOWER_ENVS_SERVICE_ACCOUNT_JSON }}
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          AWS_DNS_UPDATE_ACCESS_KEY: ${{ secrets.AWS_DNS_UPDATE_ACCESS_KEY }}
+          AWS_DNS_UPDATE_SECRET_ACCESS_KEY: ${{ secrets.AWS_DNS_UPDATE_SECRET_ACCESS_KEY }}
+          REALM_NAME: ${{ vars.REALM_NAME }}
+
       # 1. checkout.
       - name: Checkout code
         uses: actions/checkout@v4

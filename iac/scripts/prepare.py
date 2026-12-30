@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 
+import io
 import os
 import sys
 import uuid
 import datetime
+from dataclasses import dataclass
 from textwrap import dedent
 
 import yaml
@@ -22,19 +24,18 @@ from frontend.prepare_frontend import download_frontend_bundle
 from admin_frontend.prepare_admin_frontend import download_admin_frontend_bundle
 
 from environment.env_types import EnvironmentTypes
-from _iac_types import IaCModules, Environment, StackConfigs
+from _iac_types import IaCModules, Environment, StackConfigs, Secret
 from scripts.formatters import construct_artifacts_version
 from lib import get_pulumi_stack_outputs, MAIN_SECRET_VERSION, construct_artifacts_dir, \
     download_generic_artifacts_file, get_file_as_string, Version
 from _common import add_select_environments_arguments, write_config_to_pulumi_yaml_file, \
-    get_environment_stack_configurations, get_environment_environment_variables, compare_to_template, find_environments
+    get_environment_stack_configurations, get_environment_environment_variables, find_environments
+from scripts.settings_checks import find_template_mismatches, find_keys_not_in_template, check_environment_variables, \
+    warn_about_environment_variables
 
 
 base_templates_dir = os.path.join(iac_folder, "templates")
 templates_dir = os.path.join(iac_folder, "scripts", "_tmp")
-environment_variables_added_by_the_script = ["DEPLOYMENT_RUN_NUMBER", "TARGET_GIT_BRANCH_NAME",
-                                             "TARGET_GIT_SHA", "PREPARE_TIME", "ENV_VARS_SECRETS_PATH",
-                                             "STACK_CONFIG_SECRET_PATH"]
 
 
 def _download_templates(*,
@@ -98,12 +99,29 @@ def _download_artifacts_and_config(_realm_name: str, _artifacts_version: Version
     )
 
 
+@dataclass(frozen=True)
+class _EnvironmentSettings:
+    """
+    The settings of an environment, downloaded once, so that the deployment is prepared with the settings that were checked.
+    """
+    stack_configs_secret: Secret
+    env_vars_secret: Secret
+
+
+def _download_environment_settings(environment: Environment, artifacts_version: Version) -> _EnvironmentSettings:
+    return _EnvironmentSettings(
+        stack_configs_secret=get_environment_stack_configurations(environment.stack_name, artifacts_version),
+        env_vars_secret=get_environment_environment_variables(environment.stack_name, artifacts_version),
+    )
+
+
 def _prepare_env_file(
         stack_name: str,
         deployment_run_number: str,
-        artifacts_version: Version):
-    env_file_content_secret = get_environment_environment_variables(stack_name, artifacts_version)
-    stack_configs_secret = get_environment_stack_configurations(stack_name, artifacts_version)
+        artifacts_version: Version,
+        settings: _EnvironmentSettings):
+    env_file_content_secret = settings.env_vars_secret
+    stack_configs_secret = settings.stack_configs_secret
 
     # add environment variables to prepare the deployment.
     env_file_content = env_file_content_secret.value
@@ -129,10 +147,60 @@ def _prepare_env_file(
     return env_file_path
 
 
+def _warn_about_keys_not_in_template(*, template: dict, actual_cfg: dict, parent: str) -> None:
+    for path in find_keys_not_in_template(template=template, actual_cfg=actual_cfg, parent=parent):
+        print(f"Warning: {path} is not in the template configuration.")
+
+
+def _check_environment_settings(*, environment: Environment, settings: _EnvironmentSettings) -> list[str]:
+    """
+    Check the stack config and the environment variables of an environment against the templates,
+    and check the values of the environment variables.
+
+    :return: the problems, each prefixed with the environment's stack name. Never contains a setting's value.
+    """
+    print(f"info: Checking the settings of environment: {environment.stack_name}")
+    problems: list[str] = []
+
+    stack_configs_secret = settings.stack_configs_secret
+    try:
+        stack_config = yaml.safe_load(stack_configs_secret.value)
+    except yaml.YAMLError as e:
+        # The position is safe to log, the message of the error is not: it can quote the value.
+        mark = getattr(e, "problem_mark", None)
+        position = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
+        problems.append(f"stack config ({stack_configs_secret.name}) is not valid YAML{position}.")
+        stack_config = None
+    else:
+        if not isinstance(stack_config, dict):
+            problems.append(f"stack config ({stack_configs_secret.name}) is not a YAML mapping.")
+            stack_config = None
+    if stack_config is not None:
+        stack_config_template = yaml.safe_load(get_file_as_string(os.path.join(base_templates_dir, "stack_config.template.yaml")))
+        problems.extend(find_template_mismatches(template=stack_config_template, actual_cfg=stack_config, parent="stack_config"))
+        _warn_about_keys_not_in_template(template=stack_config_template, actual_cfg=stack_config, parent="stack_config")
+
+    env_values = dotenv_values(stream=io.StringIO(settings.env_vars_secret.value))
+    env_vars_template = dotenv_values(os.path.join(base_templates_dir, "env.template"))
+
+    # Keys missing from the template are allowed: if they were not, a key added on a branch would block deployments
+    # of other branches until it is merged, see find_template_mismatches.
+    problems.extend(find_template_mismatches(template=env_vars_template, actual_cfg=env_values, parent="env"))
+    _warn_about_keys_not_in_template(template=env_vars_template, actual_cfg=env_values, parent="env")
+    problems.extend(check_environment_variables(env_values))
+    for warning in warn_about_environment_variables(env_values):
+        print(f"::warning::{environment.stack_name}: {warning}")
+
+    if not problems:
+        print(f"info: The settings of environment {environment.stack_name} passed all checks.")
+    return [f"{environment.stack_name}: {problem}" for problem in problems]
+
+
 def _prepare_environment_deployment(*,
                                     environment: Environment,
                                     deployment_run_number: str,
-                                    artifacts_version: Version):
+                                    artifacts_version: Version,
+                                    settings: _EnvironmentSettings):
     """
     Prepares the deployment of an environment
      -> creating the required yaml files for the environment in the sub iac-projects,
@@ -141,43 +209,15 @@ def _prepare_environment_deployment(*,
 
     print(f"info: Preparing environment: {environment.stack_name}")
 
-    # 1. Download the configs/Environment variables
-    print("info: Downloading the configurations and environment variables")
-    stack_configs_secret = get_environment_stack_configurations(environment.stack_name, artifacts_version)
-    stack_configs = StackConfigs.from_dict(environment, yaml.safe_load(stack_configs_secret.value))
+    # 1. Use the configs/Environment variables that _check_environment_settings checked.
+    stack_configs = StackConfigs.from_dict(environment, yaml.safe_load(settings.stack_configs_secret.value))
 
-    env_file_path = _prepare_env_file(
+    _prepare_env_file(
         environment.stack_name,
         deployment_run_number,
         artifacts_version,
+        settings,
     )
-
-    # 2. Compare the configs with the templates.
-
-    env_vars_template = dotenv_values(os.path.join(base_templates_dir, "env.template"))
-
-    # Remove keys that are added by prepare.py
-    env_values = dotenv_values(env_file_path)
-    for key in environment_variables_added_by_the_script:
-        env_values.pop(key)
-
-    stack_config_template_value = get_file_as_string(os.path.join(base_templates_dir, "stack_config.template.yaml"))
-    stack_config_template = yaml.safe_load(stack_config_template_value)
-
-    # Do not use strict comparison to allow for additional keys in the actual configs (stack config and env).
-    # Preventing new keys can hinder development. If a required key is missing from the environment secrets or stack config,
-    # deployments may break when merging the code that introduces it.
-    # Additionally, if a developer adds the key before merging, it could block other code from being merged until their changes are included,
-    # creating unnecessary pressure.
-    if not compare_to_template(template=stack_config_template, actual_cfg=stack_configs.raw_config):
-        raise ValueError("The stack config template is not a subset of the actual stack config.")
-    else:
-        print("info: stack config template matches the actual stack config.")
-
-    if not compare_to_template(template=env_vars_template, actual_cfg=env_values):
-        raise ValueError("The env vars template is not a subset of the actual env vars.")
-    else:
-        print("info: env vars template matches the actual env vars.")
 
     # 2. Save the modules yaml configs.
     write_config_to_pulumi_yaml_file(
@@ -242,6 +282,22 @@ def _main(*, realm_name: str, env_name: str, env_type: EnvironmentTypes, target_
     # and prepared for the correct deployment run, if different deployments occur concurrently,
     deployment_number = uuid.uuid4().__str__()
 
+    # Check the settings of every targeted environment before anything is downloaded or deployed,
+    # and report every problem at once, so that they can all be fixed before running the deployment again.
+    print("info: Downloading the configurations and environment variables")
+    settings_by_stack_name = {environment.stack_name: _download_environment_settings(environment, target_version)
+                              for environment in targeted_environments}
+    problems: list[str] = []
+    for environment in targeted_environments:
+        problems.extend(_check_environment_settings(environment=environment,
+                                                    settings=settings_by_stack_name[environment.stack_name]))
+    if problems:
+        for problem in problems:
+            print(f"::error::{problem}")
+        print(f"error: {len(problems)} setting(s) failed the checks. Fix them in the environment's configurations "
+              f"and run the deployment again. Nothing was deployed.")
+        exit(1)
+
     print(f"Preparing the deployment of version: {target_version}, deployment number: {deployment_number}")
     _download_artifacts_and_config(realm_name, target_version, deployment_number)
 
@@ -250,7 +306,8 @@ def _main(*, realm_name: str, env_name: str, env_type: EnvironmentTypes, target_
         _prepare_environment_deployment(
             environment=environment,
             deployment_run_number=deployment_number,
-            artifacts_version=target_version)
+            artifacts_version=target_version,
+            settings=settings_by_stack_name[environment.stack_name])
 
 
 if __name__ == "__main__":

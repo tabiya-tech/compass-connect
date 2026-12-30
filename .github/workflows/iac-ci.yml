@@ -1,0 +1,21 @@
+name: IaC scripts CI
+
+on:
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14.10'
+
+      # The tests only need the standard library.
+      - name: Test the deployment checks
+        working-directory: iac
+        run: python -m unittest discover -s scripts -p "test_*.py" -v
