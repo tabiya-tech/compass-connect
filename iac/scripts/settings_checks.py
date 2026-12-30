@@ -28,6 +28,11 @@ _DATE_FORMAT_REGEX = re.compile(r"^(YYYY|YY|MM|DD)(?:([-/.])(YYYY|YY|MM|DD)(\2(Y
 # Flags that the backend or the frontend read as "true" or "false" in any case.
 BOOLEAN_SETTINGS = ["BACKEND_ENABLE_METRICS", "FRONTEND_ENABLE_METRICS", "FRONTEND_ENABLE_SENTRY"]
 
+# Settings the deployment reads as required, exactly as they are set, see getenv in iac/lib/std_pulumi.py.
+# The deployment trims every other setting, and treats "none" or "null" in any case as unset.
+REQUIRED_SETTINGS = ["BACKEND_ENABLE_METRICS", "BACKEND_ENABLE_SENTRY", "DEFAULT_COUNTRY_OF_USER",
+                     "BACKEND_LANGUAGE_CONFIG", "FRONTEND_DEFAULT_LOCALE", "FRONTEND_SUPPORTED_LOCALES"]
+
 # Optional settings that hold JSON. The applications ignore invalid JSON with a warning, or fail to start.
 JSON_SETTINGS = [
     "BACKEND_SENTRY_CONFIG",
@@ -106,31 +111,54 @@ def find_keys_not_in_template(*, template: Mapping[str, Any], actual_cfg: Mappin
 
 
 def _value(env: Mapping[str, Optional[str]], key: str) -> str:
-    return (env.get(key) or "").strip()
+    """
+    The value of a setting as the deployment passes it on: a required setting exactly as it is set,
+    an optional one trimmed, and empty when it is "none" or "null" in any case.
+    """
+    value = env.get(key) or ""
+    if key in REQUIRED_SETTINGS:
+        return value
+    value = value.strip()
+    return "" if value.lower() in ("none", "null") else value
+
+
+def _has_spaces_around(key: str, value: str, problems: list[str]) -> bool:
+    """The applications compare these values exactly, so spaces around a value make it unknown to them."""
+    if value != value.strip():
+        problems.append(f"{key} has spaces around its value, which the applications do not remove.")
+        return True
+    return False
 
 
 def _check_booleans(env: Mapping[str, Optional[str]]) -> list[str]:
-    problems = []
+    problems: list[str] = []
     for key in BOOLEAN_SETTINGS:
         value = _value(env, key)
-        if value and value.lower() not in ("true", "false"):
+        if not value or _has_spaces_around(key, value, problems):
+            continue
+        if value.lower() not in ("true", "false"):
             problems.append(f"{key} must be True or False.")
 
     # The backend turns Sentry on only for exactly "True", so "true" would silently leave it off.
     sentry = _value(env, "BACKEND_ENABLE_SENTRY")
-    if sentry and sentry not in ("True", "False"):
+    if sentry and not _has_spaces_around("BACKEND_ENABLE_SENTRY", sentry, problems) and sentry not in ("True", "False"):
         problems.append("BACKEND_ENABLE_SENTRY must be exactly True or False: the backend turns Sentry on only for True.")
     return problems
 
 
 def _check_country(env: Mapping[str, Optional[str]]) -> list[str]:
+    problems: list[str] = []
     country = _value(env, "DEFAULT_COUNTRY_OF_USER")
-    if not country:
-        return []
+    if not country or _has_spaces_around("DEFAULT_COUNTRY_OF_USER", country, problems):
+        return problems
     known = {name.lower() for name in SUPPORTED_COUNTRIES} | {name.lower().replace(" ", "_") for name in SUPPORTED_COUNTRIES}
     if country.lower() not in known:
-        return [f"DEFAULT_COUNTRY_OF_USER is not a supported country. Supported: {', '.join(SUPPORTED_COUNTRIES)}."]
-    return []
+        problems.append(f"DEFAULT_COUNTRY_OF_USER is not a supported country. Supported: {', '.join(SUPPORTED_COUNTRIES)}.")
+    return problems
+
+
+# Returned by _parse_json when the value is not valid JSON, so that a valid JSON null is told apart from it.
+_INVALID_JSON = object()
 
 
 def _parse_json(env: Mapping[str, Optional[str]], key: str, problems: list[str]) -> Any:
@@ -139,7 +167,7 @@ def _parse_json(env: Mapping[str, Optional[str]], key: str, problems: list[str])
     except json.JSONDecodeError as e:
         # The position is safe to log, the message of the error is not: it can quote the value.
         problems.append(f"{key} is not valid JSON (line {e.lineno}, column {e.colno}).")
-        return None
+        return _INVALID_JSON
 
 
 def _check_json_settings(env: Mapping[str, Optional[str]]) -> list[str]:
@@ -157,7 +185,7 @@ def _check_backend_language_config(env: Mapping[str, Optional[str]]) -> list[str
 
     problems: list[str] = []
     config = _parse_json(env, key, problems)
-    if config is None:
+    if config is _INVALID_JSON:
         return problems
     if not isinstance(config, dict):
         return [f"{key} must be a JSON object with default_locale and available_locales."]
@@ -205,14 +233,15 @@ def _check_frontend_locales(env: Mapping[str, Optional[str]]) -> list[str]:
     supported = ", ".join(FRONTEND_LOCALES)
 
     default_locale = _value(env, "FRONTEND_DEFAULT_LOCALE")
-    if default_locale and default_locale not in FRONTEND_LOCALES:
+    if default_locale and not _has_spaces_around("FRONTEND_DEFAULT_LOCALE", default_locale, problems) \
+            and default_locale not in FRONTEND_LOCALES:
         problems.append(f"FRONTEND_DEFAULT_LOCALE is not a supported locale. Supported: {supported}.")
 
     key = "FRONTEND_SUPPORTED_LOCALES"
     if not _value(env, key):
         return problems  # Required by the template, reported there.
     locales = _parse_json(env, key, problems)
-    if locales is None:
+    if locales is _INVALID_JSON:
         return problems
     if not isinstance(locales, list) or len(locales) == 0:
         problems.append(f"{key} must be a non-empty JSON list of locales, e.g. [\"en-GB\"].")
@@ -251,7 +280,8 @@ def check_environment_variables(env: Mapping[str, Optional[str]]) -> list[str]:
     """
     Check the values of an environment's variables beyond what the template checks:
     flags, the country, locales, JSON settings and the settings that depend on each other.
-    Empty optional settings are not checked, the template decides which settings are required.
+    Empty optional settings, and optional settings set to "none" or "null", are not checked:
+    the deployment treats them as unset, and the template decides which settings are required.
     """
     problems: list[str] = []
     for check in _ENV_CHECKS:

@@ -151,6 +151,57 @@ class TestCheckEnvironmentVariables(unittest.TestCase):
         # THEN there are no problems, the template decides which settings are required
         self.assertEqual([], actual_problems)
 
+    def test_does_not_check_optional_settings_the_deployment_treats_as_unset(self):
+        for given_value in ["None", "NONE", "null", "Null", "  "]:
+            with self.subTest(given_value=given_value):
+                # GIVEN every optional flag and JSON setting set to a value the deployment treats as unset
+                given_env = _valid_env(**{key: given_value for key in ["FRONTEND_ENABLE_METRICS", "FRONTEND_ENABLE_SENTRY", *JSON_SETTINGS]})
+
+                # WHEN the settings are checked
+                actual_problems = check_environment_variables(given_env)
+
+                # THEN there are no problems
+                self.assertEqual([], actual_problems)
+
+    def test_reports_required_flags_set_to_none(self):
+        for given_setting in ["BACKEND_ENABLE_METRICS", "BACKEND_ENABLE_SENTRY"]:
+            with self.subTest(given_setting=given_setting):
+                # GIVEN a required backend flag set to None, which the deployment passes on as it is
+                given_env = _valid_env(**{given_setting: "None"})
+
+                # WHEN the settings are checked
+                actual_problems = check_environment_variables(given_env)
+
+                # THEN the flag is reported
+                self.assert_one_problem_about(given_setting, actual_problems)
+
+    def test_reports_spaces_around_values_the_applications_compare_exactly(self):
+        given_cases = {"BACKEND_ENABLE_METRICS": "True ", "BACKEND_ENABLE_SENTRY": " True",
+                       "DEFAULT_COUNTRY_OF_USER": "Kenya ", "FRONTEND_DEFAULT_LOCALE": " en-GB"}
+        for given_setting, given_value in given_cases.items():
+            with self.subTest(given_setting=given_setting):
+                # GIVEN a required setting with spaces around its value, which the deployment passes on as it is
+                given_env = _valid_env(**{given_setting: given_value})
+
+                # WHEN the settings are checked
+                actual_problems = check_environment_variables(given_env)
+
+                # THEN the setting is reported for its spaces
+                self.assertEqual([f"{given_setting} has spaces around its value, which the applications do not remove."],
+                                 actual_problems)
+
+    def test_reports_json_null_where_an_object_or_a_list_is_required(self):
+        for given_setting in ["BACKEND_LANGUAGE_CONFIG", "FRONTEND_SUPPORTED_LOCALES"]:
+            with self.subTest(given_setting=given_setting):
+                # GIVEN a required JSON setting set to JSON null
+                given_env = _valid_env(**{given_setting: "null"})
+
+                # WHEN the settings are checked
+                actual_problems = check_environment_variables(given_env)
+
+                # THEN the setting is reported
+                self.assert_one_problem_about(given_setting, actual_problems)
+
     def test_accepts_every_supported_country_by_value_or_name_in_any_case(self):
         for given_country in [*SUPPORTED_COUNTRIES, "south_africa", "SOUTH AFRICA", "kenya"]:
             with self.subTest(given_country=given_country):
